@@ -1,0 +1,50 @@
+name: Engine checks
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  native:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6.0.3
+        with:
+          fetch-depth: 0
+      - run: rustup component add rustfmt clippy
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev mesa-vulkan-drivers xauth xvfb
+      - run: python3 tools/test-suite.py quick
+        shell: bash
+      - run: python3 tools/test-suite.py native
+        shell: bash
+      - if: runner.os == 'Linux'
+        run: |
+          build_root=$(mktemp -d)
+          trap 'rm -rf "$build_root"' EXIT
+          target/debug/rgine --project fixtures/contracts export --development --target linux --output "$build_root/game"
+          cd "$build_root"
+          timeout 60s xvfb-run -a game/bin/rgine-player --window-frames 12 > frame-report.json
+          python3 -c 'import json; report=json.load(open("frame-report.json")); assert report["backend"]=="Vulkan" and report["presentedFrames"]==12, report'
+  migration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6.0.3
+        with:
+          fetch-depth: 0
+      - run: python3 -m pip install --target .toolchain/python PyYAML==6.0.3
+      - run: python3 tools/test-suite.py migration
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6.0.3
+        with:
+          fetch-depth: 0
+      - run: python3 tools/check-tree.py --staged
+      - run: rustup target add wasm32-unknown-unknown
+      - run: tools/cargo check --locked --target wasm32-unknown-unknown -p rgine-runtime --features physics-2d,physics-3d
+      - run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
+      - run: npm install --prefix .toolchain --no-save playwright-core@1.66.0
+      - run: python3 tools/test-suite.py web

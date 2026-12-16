@@ -1,0 +1,76 @@
+[package]
+name = "rgine-render"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["rlib","cdylib"]
+
+[features]
+physics-2d = ["rgine-runtime/physics-2d"]
+physics-3d = ["rgine-runtime/physics-3d"]
+desktop-player = ["rgine-host/sqlite", "dep:winit", "dep:gilrs", "dep:objc2", "dep:objc2-foundation", "dep:objc2-game-controller", "dep:objc2-ui-kit", "rgine-host/audio-device"]
+android-player = ["rgine-host/sqlite", "dep:winit", "dep:jni", "rgine-host/audio-device"]
+# Tools draw authored projects. Players read their shaders from the package.
+embedded-shaders = ["dep:naga"]
+# Count the graphics memory that buffers and textures occupy.
+gpu-counters = ["wgpu/counters"]
+scene-inspector = ["rgine-runtime/scene-inspector"]
+
+[[bin]]
+name = "rgine-player"
+required-features = ["desktop-player"]
+
+[dependencies]
+anyhow.workspace = true
+rgine-host.workspace = true
+rgine-runtime.workspace = true
+wgpu = { version = "26", features = ["webgl"] }
+bytemuck = { version = "1", features = ["derive"] }
+glam.workspace = true
+serde.workspace = true
+blake3 = "1"
+fontdue = "0.9.5"
+# Checks game shaders. The version must match the one in wgpu.
+naga = { version = "26", features = ["wgsl-in", "glsl-out"], optional = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+pollster = "0.4"
+png = "0.18"
+
+[target.'cfg(any(target_os = "macos", target_os = "ios", target_os = "windows"))'.dependencies]
+winit = { version = "0.30", default-features = false, features = ["rwh_06"], optional = true }
+serde_json.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+winit = { version = "0.30", default-features = false, features = ["rwh_06", "x11"], optional = true }
+serde_json.workspace = true
+
+# Controllers. iOS and Android have their own readers in native_gamepads.rs.
+[target.'cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))'.dependencies]
+gilrs = { version = "0.11", optional = true }
+
+[target.'cfg(target_os = "android")'.dependencies]
+winit = { version = "0.30", default-features = false, features = ["rwh_06", "android-native-activity"], optional = true }
+serde_json.workspace = true
+jni = { version = "0.22", optional = true }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+# These match the versions that winit uses.
+objc2-foundation = { version = "0.2.2", default-features = false, features = ["std", "NSString"], optional = true }
+objc2 = { version = "0.5.2", optional = true }
+objc2-game-controller = { version = "0.2.2", default-features = false, features = ["std", "GCController", "GCControllerAxisInput", "GCControllerButtonInput", "GCControllerDirectionPad", "GCControllerElement", "GCDevice", "GCExtendedGamepad", "GCPhysicalInputProfile"], optional = true }
+objc2-ui-kit = { version = "0.2.2", default-features = false, features = ["std", "UIPasteboard"], optional = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = ["HtmlCanvasElement"] }
+serde_json.workspace = true
+
+[dev-dependencies]
+naga = { version = "26", features = ["wgsl-in", "glsl-out"] }
+tempfile = "3"

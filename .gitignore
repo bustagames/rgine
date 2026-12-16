@@ -1,0 +1,15 @@
+/.toolchain/
+/target/
+# Local compatibility workbench; do not include in engine releases.
+/references/
+**/.codex/config.toml
+/.claude/settings.local.json
+/.claude/projects/
+/.claude/transcripts/
+/.codex/agents/
+**/*-rgine/
+.DS_Store
+**/.rgine/
+# Release symbol archives. Keep them with the release, not in the source tree.
+**/symbols/
+**/__pycache__/

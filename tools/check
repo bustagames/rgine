@@ -1,0 +1,33 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+python3 tools/check-tree.py
+tools/cargo fmt --all --check
+python3 tools/licenses.py
+tools/cargo clippy --locked --workspace --all-targets -- -D warnings
+tools/cargo clippy --locked -p rgine-runtime --features physics-2d,physics-3d --all-targets -- -D warnings
+tools/cargo test --locked --workspace
+tools/cargo test --locked -p rgine-runtime --no-default-features
+# The host as a closed platform builds it, without the save database.
+tools/cargo clippy --locked -p rgine-host --no-default-features --all-targets -- -D warnings
+tools/cargo test --locked -p rgine-host --no-default-features
+tools/cargo test --locked -p rgine-runtime --features scene-inspector inspector::tests
+tools/cargo clippy --locked -p rgine-runtime --features scene-inspector,physics-2d,physics-3d --all-targets -- -D warnings
+tools/cargo test --locked -p rgine-runtime --features scene-inspector,physics-2d,physics-3d --lib inspector
+tools/cargo test --locked -p rgine-runtime --features physics-2d physics2d --lib
+tools/cargo test --locked -p rgine-runtime --features physics-3d physics3d --lib
+# The workspace build leaves out the native player and its audio device.
+tools/cargo clippy --locked -p rgine-render --features desktop-player --all-targets -- -D warnings
+tools/cargo test --locked -p rgine-render --features desktop-player
+tools/cargo test --locked -p rgine-runtime --features audio-device audio --lib
+tools/cargo build --locked -p rgine
+python3 tools/test-mcp.py
+python3 tools/test-batch.py
+python3 tools/test-jobs.py
+python3 tools/test-cook.py
+target/debug/rgine --project fixtures/physics test --scenario crossing --target web
+python3 tools/test-instance-grid.py
+python3 samples/gallery/game/signal-vault/source/generate.py --check
+python3 tools/test-cli.py
+python3 tools/test-next.py --lane quick
+python3 tools/test-native-stream.py --quick
