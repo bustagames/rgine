@@ -1,6 +1,9 @@
 //! Stylesheets of HUDs that need document layout: selectors, media queries,
 //! the cascade and computed values. Lengths resolve to physical pixels.
-use crate::{ui_html::HudMarkupNode, ui_layout::HudRect};
+use crate::{
+    ui_html::HudMarkupNode,
+    ui_layout::{HeldControl, HudRect},
+};
 use anyhow::{Result, ensure};
 use rgine_runtime::Viewport;
 use std::{cmp::Ordering, collections::BTreeMap, sync::Arc};
@@ -24,12 +27,20 @@ background:#10122170;color:#fff;bottom:calc(env(safe-area-inset-bottom) + 24px)}
 [data-stick]{width:clamp(96px,25vmin,152px);aspect-ratio:1;left:calc(env(safe-area-inset-left) + 24px)}
 [data-stick=\"look\"]{left:auto;right:calc(env(safe-area-inset-right) + 24px)}
 [data-stick]::after{content:\"\";position:absolute;inset:32%;background:currentColor;border-radius:50%;
-box-shadow:0 2px 12px #0005;opacity:.85}
+transform:translate(var(--stick-x,0px),var(--stick-y,0px));box-shadow:0 2px 12px #0005;opacity:.85}
 [data-button]{width:clamp(64px,17vmin,92px);aspect-ratio:1;right:calc(env(safe-area-inset-right) + 24px);font:bold 16px system-ui}
 [data-safe-area] [data-stick],[data-safe-area] [data-button]{bottom:24px}
 [data-safe-area] [data-stick]{left:24px}
 [data-safe-area] [data-stick=\"look\"]{left:auto;right:24px}
 [data-safe-area] [data-button]{right:24px}
+[data-stick][data-floating]{left:0;right:auto;top:0;bottom:0;width:50%;aspect-ratio:auto;border:0;border-radius:0;background:none;opacity:.5}
+[data-stick][data-floating]::before,[data-stick][data-floating]::after{content:\"\";position:absolute;inset:auto;box-sizing:border-box;
+border-radius:50%;left:var(--anchor-x,calc(env(safe-area-inset-left) + 88px));top:var(--anchor-y,calc(100% - env(safe-area-inset-bottom) - 88px))}
+[data-stick][data-floating]::before{width:128px;height:128px;margin:-64px 0 0 -64px;border:1px solid #ffffff8c;background:#10122170}
+[data-stick][data-floating]::after{width:46px;height:46px;margin:-23px 0 0 -23px}
+[data-safe-area] [data-floating]::before,[data-safe-area] [data-floating]::after{left:var(--anchor-x,88px);top:var(--anchor-y,calc(100% - 88px))}
+[data-active]{background:#39436faa;border-color:currentColor}
+[data-stick][data-floating][data-active]{background:none;opacity:1}
 [hidden]{display:none}
 [data-safe-area]{position:fixed!important;box-sizing:border-box;top:env(safe-area-inset-top)!important;
 right:env(safe-area-inset-right)!important;bottom:env(safe-area-inset-bottom)!important;left:env(safe-area-inset-left)!important}
@@ -60,6 +71,9 @@ pub(crate) struct Shown {
     pub hidden: bool,
     pub pressed: bool,
     pub empty: bool,
+    /// A finger or the mouse holds this control, and moved the knob of a stick
+    /// by these authored pixels.
+    pub contact: Option<HeldControl>,
 }
 
 pub(crate) fn elements(markup: &[HudMarkupNode]) -> Vec<Element> {
@@ -107,7 +121,7 @@ pub(crate) fn elements(markup: &[HudMarkupNode]) -> Vec<Element> {
     output
 }
 
-fn decode_entities(text: &str) -> String {
+pub(crate) fn decode_entities(text: &str) -> String {
     let mut output = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(start) = rest.find('&') {
@@ -250,20 +264,21 @@ impl Selector {
         })
     }
 
-    fn matches(&self, document: &[Element], shown: &[Shown], element: usize) -> bool {
+    fn matches(&self, document: &[Element], shown: &[Shown], element: usize, rtl: bool) -> bool {
         fn outer(
             parts: &[(Combinator, Compound)],
             document: &[Element],
             shown: &[Shown],
             element: usize,
+            rtl: bool,
         ) -> bool {
             let Some((relation, compound)) = parts.first() else {
                 return true;
             };
             let mut at = document[element].parent;
             while let Some(ancestor) = at {
-                if compound.matches(document, shown, ancestor)
-                    && outer(&parts[1..], document, shown, ancestor)
+                if compound.matches(document, shown, ancestor, rtl)
+                    && outer(&parts[1..], document, shown, ancestor, rtl)
                 {
                     return true;
                 }
@@ -274,9 +289,13 @@ impl Selector {
             }
             false
         }
-        self.parts[0].1.matches(document, shown, element)
-            && outer(&self.parts[1..], document, shown, element)
+        self.parts[0].1.matches(document, shown, element, rtl)
+            && outer(&self.parts[1..], document, shown, element, rtl)
     }
+}
+
+fn direction(rtl: bool) -> &'static str {
+    if rtl { "rtl" } else { "ltr" }
 }
 
 fn name_length(source: &str) -> usize {
@@ -383,7 +402,7 @@ impl Compound {
         [classes, tags]
     }
 
-    fn matches(&self, document: &[Element], shown: &[Shown], index: usize) -> bool {
+    fn matches(&self, document: &[Element], shown: &[Shown], index: usize, rtl: bool) -> bool {
         let element = &document[index];
         if self.tag.as_ref().is_some_and(|tag| *tag != element.tag) {
             return false;
@@ -395,6 +414,12 @@ impl Compound {
         let has_attribute = |(name, value): &(String, Option<String>)| {
             if name == "hidden" {
                 return shown[index].hidden && value.is_none();
+            }
+            if name == "data-active" {
+                return shown[index].contact.is_some() && value.is_none();
+            }
+            if name == "dir" && index == 0 {
+                return value.as_ref().is_none_or(|value| value == direction(rtl));
             }
             if name == "aria-pressed" && element.attributes.contains_key("data-locale") {
                 let pressed = shown[index].pressed.to_string();
@@ -422,7 +447,7 @@ impl Compound {
                 Pseudo::Empty => shown[index].empty,
                 Pseudo::First => sibling(false),
                 Pseudo::Last => sibling(true),
-                Pseudo::Not(inner) => !inner.matches(document, shown, index),
+                Pseudo::Not(inner) => !inner.matches(document, shown, index, rtl),
                 Pseudo::Never => false,
             })
     }
@@ -502,6 +527,8 @@ pub(crate) struct Screen {
     /// Physical pixels in an authored one.
     pub scale: f32,
     pub touch: bool,
+    /// The language runs from right to left.
+    pub rtl: bool,
 }
 
 impl Screen {
@@ -694,7 +721,7 @@ impl Sheet {
             .filter(|(_, rule)| {
                 rule.selector.generated == generated
                     && rule.media.iter().all(|media| screen.matches(media))
-                    && rule.selector.matches(document, shown, index)
+                    && rule.selector.matches(document, shown, index, screen.rtl)
             })
             .map(|(order, rule)| {
                 let key = (rule.authored, rule.selector.specificity, order);
@@ -707,9 +734,30 @@ impl Sheet {
             .get("style")
             .filter(|_| generated.is_none())
             .map(|style| parse_declarations(style));
+        let knob = shown[index].contact.filter(|_| generated.is_none());
+        let knob: Vec<_> = knob
+            .into_iter()
+            .flat_map(
+                |HeldControl {
+                     knob: [x, y],
+                     anchor,
+                 }| {
+                    let anchor = anchor.map(|[x, y]| [("--anchor-x", x), ("--anchor-y", y)]);
+                    [("--stick-x", x), ("--stick-y", y)]
+                        .into_iter()
+                        .chain(anchor.into_iter().flatten())
+                },
+            )
+            .map(|(name, offset)| Declaration {
+                name: name.into(),
+                value: format!("{offset}px"),
+                important: false,
+            })
+            .collect();
         let mut declarations: Vec<&Declaration> = matched
             .iter()
             .flat_map(|(_, list)| list.iter())
+            .chain(&knob)
             .chain(inline.iter().flatten())
             .collect();
         declarations.sort_by(|a, b| match (a.important, b.important) {
@@ -733,6 +781,7 @@ impl Sheet {
             },
             scale: 1.,
             touch: false,
+            rtl: false,
         };
         let mut problems = self.unsupported.clone();
         let inline: Vec<_> = document
@@ -798,8 +847,11 @@ pub(crate) enum LineHeight {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Align {
+    /// Where lines begin in the language of the text.
     Start,
+    Left,
     Center,
+    Right,
     End,
 }
 
@@ -861,6 +913,8 @@ pub(crate) struct Computed {
     pub line_height: LineHeight,
     pub letter_spacing: f32,
     pub uppercase: bool,
+    /// Text and columns run from right to left.
+    pub rtl: bool,
     pub align: Align,
     pub wrap: bool,
     pub text_shadow: Vec<Glow>,
@@ -1207,7 +1261,7 @@ const WITHOUT_EFFECT: &[&str] = &[
 ];
 
 impl Computed {
-    fn initial(screen: &Screen) -> Self {
+    pub fn initial(screen: &Screen) -> Self {
         Self {
             variables: BTreeMap::new(),
             color: [1.; 4],
@@ -1217,6 +1271,7 @@ impl Computed {
             line_height: LineHeight::Normal,
             letter_spacing: 0.,
             uppercase: false,
+            rtl: screen.rtl,
             align: Align::Start,
             wrap: true,
             text_shadow: Vec::new(),
@@ -1276,6 +1331,7 @@ impl Computed {
             line_height: parent.line_height,
             letter_spacing: parent.letter_spacing,
             uppercase: parent.uppercase,
+            rtl: parent.rtl,
             align: parent.align,
             wrap: parent.wrap,
             text_shadow: parent.text_shadow.clone(),
@@ -1308,6 +1364,10 @@ impl Computed {
                 }
                 "font" => {
                     style.set_font(value, parent, screen, true);
+                }
+                // `inset-inline-start` and its like depend on it.
+                "direction" => {
+                    style.apply(name, value, parent, screen);
                 }
                 _ => {}
             }
@@ -1660,11 +1720,20 @@ impl Computed {
             }
             return true;
         }
+        let (first, last) = if self.rtl { (1, 3) } else { (3, 1) };
         let edge = |prefix: &str| {
-            name.strip_prefix(prefix)
-                .and_then(|edge| EDGES.iter().position(|name| *name == edge))
+            let edge = name.strip_prefix(prefix)?;
+            match edge {
+                "block-start" => Some(0),
+                "inline-end" => Some(last),
+                "block-end" => Some(2),
+                "inline-start" => Some(first),
+                _ if prefix == "inset-" => None,
+                _ => EDGES.iter().position(|name| *name == edge),
+            }
+            .filter(|_| !prefix.is_empty() || !edge.contains('-'))
         };
-        if let Some(edge) = edge("") {
+        if let Some(edge) = edge("inset-").or_else(|| edge("")) {
             return set(&mut self.inset[edge], auto(value));
         }
         if let Some(edge) = edge("margin-") {
@@ -1703,10 +1772,10 @@ impl Computed {
                 },
             ),
             "inset" => set(&mut self.inset, list(value).and_then(|v| edges(&v))),
-            "inset-block-start" => set(&mut self.inset[0], auto(value)),
-            "inset-inline-end" => set(&mut self.inset[1], auto(value)),
-            "inset-block-end" => set(&mut self.inset[2], auto(value)),
-            "inset-inline-start" => set(&mut self.inset[3], auto(value)),
+            "direction" => {
+                self.rtl = value == "rtl";
+                matches!(value, "rtl" | "ltr")
+            }
             "margin" => set(&mut self.margin, list(value).and_then(|v| edges(&v))),
             "padding" => {
                 let sizes: Option<Vec<_>> =
@@ -1729,6 +1798,10 @@ impl Computed {
             "min-height" => set(&mut self.min[1], auto(value)),
             "max-width" => set(&mut self.max[0], auto(value)),
             "max-height" => set(&mut self.max[1], auto(value)),
+            "aspect-ratio" if value == "auto" => {
+                self.aspect = None;
+                true
+            }
             "aspect-ratio" => {
                 let (width, height) = value.split_once('/').unwrap_or((value, "1"));
                 let ratio = units.number(width).zip(units.number(height));
@@ -1801,9 +1874,11 @@ impl Computed {
             "text-align" => set(
                 &mut self.align,
                 match value {
-                    "left" | "start" => Some(Align::Start),
+                    "start" => Some(Align::Start),
+                    "left" => Some(Align::Left),
                     "center" => Some(Align::Center),
-                    "right" | "end" => Some(Align::End),
+                    "right" => Some(Align::Right),
+                    "end" => Some(Align::End),
                     _ => None,
                 },
             ),
@@ -1986,6 +2061,7 @@ mod tests {
             },
             scale: 2.,
             touch: false,
+            rtl: false,
         }
     }
 

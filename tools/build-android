@@ -2,6 +2,12 @@
 set -eu
 cd "$(dirname "$0")/.."
 
+clean_commit() {
+    test -e .git && test -z "$(git status --porcelain=v1 --untracked-files=all)" &&
+        git rev-parse --verify 'HEAD^{commit}'
+}
+
+before=$(clean_commit || true)
 features=${1:-}
 case "$features" in
     ""|physics-2d|physics-3d|physics-2d,physics-3d) ;;
@@ -26,16 +32,34 @@ if [ -z "${toolchain:-}" ]; then
     exit 2
 fi
 
-host="target/android-host${features:+/$features}"
+# `rgine modules build` sets this to the generated crate that adds the Rust
+# modules of a game. Everything it makes stays in the project of that game.
+package=rgine-render
+library=rgine_render
+output=target
+hosts=target
+if [ -n "${RGINE_GAME_MODULES:-}" ]; then
+    package=rgine-game-player
+    library=rgine_game
+    output=$RGINE_GAME_MODULES/target
+    hosts=$RGINE_GAME_MODULES/players
+fi
+host="$hosts/android-host${features:+/$features}"
 mkdir -p "$host"
+receipt="$host/rgine-host.lock"
+printf 'development\n' > "$receipt"
 export CC_aarch64_linux_android="$toolchain/bin/aarch64-linux-android26-clang"
 export AR_aarch64_linux_android="$toolchain/bin/llvm-ar"
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_aarch64_linux_android"
 # Function names and lines go to a file that exports keep out of the package.
 export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
 export CARGO_PROFILE_RELEASE_STRIP=none
-tools/cargo build --locked --release --target aarch64-linux-android -p rgine-render --lib --features "android-player${features:+,$features}"
-built=target/aarch64-linux-android/release/librgine_render.so
+# Match the browser player, which link-time optimization makes larger.
+export CARGO_PROFILE_RELEASE_LTO=false
+tools/cargo rustc --locked --release --target aarch64-linux-android \
+    ${RGINE_GAME_MODULES:+--manifest-path "$RGINE_GAME_MODULES/Cargo.toml" --target-dir "$output"} \
+    -p "$package" --lib --crate-type cdylib --features "android-player${features:+,$features}"
+built="$output/aarch64-linux-android/release/lib$library.so"
 mkdir -p "$host/symbols"
 "$toolchain/bin/llvm-objcopy" --only-keep-debug "$built" "$host/symbols/librgine_render.so"
 "$toolchain/bin/llvm-strip" --strip-all -o "$host/librgine_render.so" "$built"
@@ -45,4 +69,7 @@ if [ ! -f "$host/debug.keystore" ]; then
     keytool=${JAVA_HOME:+$JAVA_HOME/bin/keytool}
     "${keytool:-keytool}" -genkeypair -keystore "$host/debug.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Rgine Development,O=Rgine,C=US' >/dev/null
 fi
-printf 'development\n' > "$host/rgine-host.lock"
+if [ -n "$before" ] && [ "$before" = "$(clean_commit || true)" ]; then
+    hashes=$(git hash-object --no-filters -- "$host/librgine_render.so" "$host/NOTICES.txt")
+    printf '%s\n%s\n%s\n' "$before" "$features" "$hashes" > "$receipt"
+fi

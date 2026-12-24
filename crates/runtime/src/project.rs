@@ -11,6 +11,12 @@ use std::sync::Arc;
 #[serde(deny_unknown_fields)]
 pub struct Manifest {
     pub version: u32,
+    /// The lowest rendering tier that the game runs on. Players use the best one
+    /// that the device has.
+    #[serde(default, skip_serializing_if = "crate::Tier::is_portable")]
+    pub tier: crate::Tier,
+    #[serde(skip)]
+    pub(crate) forced_tier: Option<crate::Tier>,
     #[serde(default, skip_serializing_if = "crate::ServiceConfig::is_empty")]
     pub services: crate::ServiceConfig,
     /// Limit of decoded asset payloads in CPU memory on every target.
@@ -24,11 +30,20 @@ pub struct Manifest {
     pub audio_budget_bytes: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pixel: Option<crate::PixelGrid>,
+    /// Enlarges the HUDs with the screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ui_scale: Option<crate::UiScale>,
+    /// What players see while the game or a scene loads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loading: Option<crate::Loading>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub save_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub localization: Option<Localization>,
     pub name: String,
+    /// Project-relative square PNG used by exported apps and browser tabs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
     pub description: String,
     pub entry: String,
     pub actions: Vec<String>,
@@ -56,16 +71,40 @@ pub struct Manifest {
     /// with an error when any other pool overflows.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub allow_overflow: BTreeSet<crate::Pool>,
+    /// Rust crates of the game that take part in the simulation.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub modules: Vec<crate::NativeModule>,
     #[serde(default)]
     pub tests: BTreeMap<String, String>,
     /// Engine shaders in a cooked package. The cook step writes this list.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     #[schemars(skip)]
     pub shaders: BTreeSet<String>,
+    /// Fonts for the HUDs of a cooked native package, in the order that they
+    /// are searched. The cook step writes this list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(skip)]
+    pub fonts: Vec<String>,
+}
+
+impl Manifest {
+    /// Physical pixels in one authored HUD pixel. `display` is the number of
+    /// physical pixels in a logical one.
+    pub fn hud_scale(&self, viewport: crate::Viewport, display: f32) -> f32 {
+        self.ui_scale.map_or(display, |scale| {
+            let [width, height] = [viewport.width, viewport.height].map(|n| n as f32 / display);
+            // The range that the HUD layout accepts.
+            (display * scale.factor(width, height)).clamp(0.25, 16.)
+        })
+    }
 }
 
 fn shader_path(name: &str) -> String {
     format!("rgine/shaders/{name}.wgsl")
+}
+
+fn font_path(name: &str) -> String {
+    format!("rgine/fonts/{name}")
 }
 
 /// Game-owned UI message catalogs. The fallback catalog supplies keys omitted
@@ -75,6 +114,11 @@ fn shader_path(name: &str) -> String {
 pub struct Localization {
     pub default: String,
     pub fallback: String,
+    /// TTF or OTF files for characters that the engine's fonts lack, searched
+    /// in this order. Native builds contain only the glyphs that the project's
+    /// texts use. Browsers use the fonts of the system.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fonts: Vec<String>,
     pub locales: BTreeMap<String, Locale>,
 }
 
@@ -99,6 +143,9 @@ pub struct Asset {
     /// Source coordinate space when an atlas is cooked at reduced resolution.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sprite_grid: Option<[u32; 2]>,
+    /// Sprite sampling on both axes. Defaults to nearest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sprite_filter: Option<MaterialFilter>,
     #[serde(default)]
     pub dependencies: Vec<String>,
 }
@@ -197,6 +244,9 @@ pub struct PerformanceBudget {
     pub max_live_particles: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_particle_update_p95_us: Option<f64>,
+    /// All native modules of a tick together.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_module_update_p95_us: Option<f64>,
 }
 
 impl PerformanceBudget {
@@ -216,6 +266,7 @@ impl PerformanceBudget {
                 "max_particle_update_p95_us",
                 self.max_particle_update_p95_us,
             ),
+            ("max_module_update_p95_us", self.max_module_update_p95_us),
         ]
         .into_iter()
         .filter_map(|(name, limit)| Some((name, limit?)))
@@ -233,8 +284,22 @@ pub struct Scene {
     pub presentation_capacity: usize,
     pub id: String,
     pub script: String,
+    /// Order of the scene's native modules. Defaults to the order of `game.toml`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub module_order: Vec<String>,
+    /// Places of the scene's modules in the manifest, in the order they run.
+    #[serde(skip)]
+    pub(crate) modules: Vec<usize>,
+    /// Entity IDs that the modules receive. Empty in a scene without any.
+    #[serde(skip)]
+    pub(crate) entity_ids: Arc<[String]>,
     #[serde(default)]
     pub atlas: Option<String>,
+    /// Additional PNG assets available to scripted sprites.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sprite_atlases: Vec<String>,
+    #[serde(skip)]
+    sprite_grids: Vec<[u32; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tilemap: Option<crate::Tilemap>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -266,6 +331,10 @@ pub struct Scene {
     pub yaw: f32,
     #[serde(default)]
     pub fixed_camera: bool,
+    /// A click on the scene leaves the mouse free and reaches the script as a
+    /// pointer, for example to pick something under it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub free_mouse: bool,
     /// Style of the cameras that do not set their own. Defaults to the
     /// `[pixel]` grid of `game.toml`, or to the full display resolution.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -314,6 +383,13 @@ pub struct Scene {
     pub fog: Option<[f32; 2]>,
     #[serde(default)]
     pub required: Vec<String>,
+    /// Lease only the selected mesh family for distance LOD on movable entities.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stream_distance_lod: bool,
+    #[serde(skip)]
+    pub(crate) streamed_lod_entities: Vec<usize>,
+    #[serde(skip)]
+    lod_assets: Vec<String>,
     #[serde(default)]
     pub streamed: Vec<String>,
     /// Assets that a likely next scene needs. They load while this scene plays
@@ -324,11 +400,22 @@ pub struct Scene {
     pub entities: Vec<Entity>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub skeletons: BTreeMap<String, crate::Skeleton>,
+    /// Many figures walking along paths, by ID.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub crowds: BTreeMap<String, crate::Crowd>,
     #[serde(skip)]
     pub(crate) rigs: BTreeMap<String, crate::animation::Rig>,
 }
 
 impl Scene {
+    /// Resolved sprite IDs and source grids, default atlas first.
+    pub fn sprite_sheets(&self) -> impl Iterator<Item = (&String, [u32; 2])> {
+        self.atlas
+            .iter()
+            .chain(&self.sprite_atlases)
+            .zip(self.sprite_grids.iter().copied())
+    }
+
     /// The camera that follows the player and receives the pointers.
     pub fn main_view(&self) -> &crate::SceneView {
         self.views
@@ -401,7 +488,7 @@ fn white() -> [f32; 3] {
 impl ViewVolume {
     pub fn contains(&self, point: [f32; 3]) -> bool {
         let [x, y, z] = std::array::from_fn(|i| point[i] - self.center[i]);
-        let (sin, cos) = self.yaw.to_radians().sin_cos();
+        let (sin, cos) = crate::math::sin_cos(self.yaw.to_radians());
         let local = [x * cos + z * sin, y, z * cos - x * sin];
         local
             .iter()
@@ -504,6 +591,9 @@ pub struct Components {
     pub color: Option<[u8; 3]>,
     pub solid: Option<bool>,
     pub asset: Option<String>,
+    /// Meshes a script can show instead of `asset`, numbered from 1.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub frames: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lod: Vec<MeshLod>,
     #[serde(default)]
@@ -521,6 +611,27 @@ pub struct Components {
 }
 
 impl Components {
+    pub(crate) fn streams_lod(&self, enabled: bool) -> bool {
+        enabled
+            && self
+                .lod
+                .first()
+                .is_some_and(|level| level.distance.is_some())
+    }
+
+    /// The selected mesh family, including all of its animation frames.
+    pub fn mesh_family(&self, level: usize) -> (&str, &[String]) {
+        if level == 0 {
+            (
+                self.asset.as_deref().expect("validated movable mesh"),
+                &self.frames,
+            )
+        } else {
+            let alternative = &self.lod[level - 1];
+            (&alternative.asset, &alternative.frames)
+        }
+    }
+
     /// Whether the entity draws solid geometry that can carry an outline.
     pub fn can_highlight(&self) -> bool {
         let boxed = self.bounds.is_some() && self.color.is_some();
@@ -540,6 +651,77 @@ pub struct MeshLod {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub screen_height: Option<f32>,
     pub asset: String,
+    /// Meshes that follow `asset` when the detailed mesh has frames. A shorter
+    /// list plays in the same time.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub frames: Vec<String>,
+}
+
+/// Meshes one entity or crowd member can switch between.
+pub const MAX_MESH_FRAMES: usize = 64;
+
+/// Check the frames and LOD of a mesh. Returns every mesh it uses.
+fn check_meshes<'a>(
+    manifest: &Manifest,
+    asset: &'a String,
+    frames: &'a [String],
+    lod: &'a [MeshLod],
+) -> Result<Vec<&'a String>> {
+    ensure!(
+        lod.len() <= 4 && frames.len() < MAX_MESH_FRAMES,
+        "a mesh can have at most four LOD alternatives and {MAX_MESH_FRAMES} frames"
+    );
+    let registered = |id: &String| {
+        let asset = manifest.assets.get(id);
+        asset.is_some_and(|asset| asset.path.ends_with(".rgm"))
+    };
+    let mut seen = BTreeSet::from([asset]);
+    let mut meshes: Vec<_> = frames.iter().collect();
+    let screen = lod.first().is_some_and(|l| l.screen_height.is_some());
+    let mut previous = if screen { f32::INFINITY } else { 0. };
+    for level in lod {
+        ensure!(
+            level.screen_height.is_some() == screen && level.distance.is_some() != screen,
+            "use one LOD threshold per level and the same rule for every level"
+        );
+        if let Some(height) = level.screen_height {
+            ensure!(
+                (0.0001..=1.).contains(&height) && height < previous,
+                "LOD screen heights must decrease and be in [0.0001,1]"
+            );
+            previous = height;
+        } else if let Some(distance) = level.distance {
+            ensure!(
+                distance > previous && distance <= 1.0e6,
+                "LOD distances must increase and be in (0,1000000]"
+            );
+            previous = distance;
+        }
+        ensure!(
+            seen.insert(&level.asset) && registered(&level.asset),
+            "LOD asset {} must be a distinct registered mesh",
+            level.asset
+        );
+        ensure!(
+            level.frames.len() <= frames.len(),
+            "a LOD level cannot have more frames than the detailed mesh"
+        );
+        meshes.push(&level.asset);
+        meshes.extend(&level.frames);
+    }
+    meshes.push(asset);
+    for id in &meshes {
+        ensure!(registered(id), "{id} must be a registered mesh");
+    }
+    Ok(meshes)
+}
+
+fn require(required: &mut Vec<String>, meshes: Vec<&String>) {
+    for id in meshes {
+        if !required.contains(id) {
+            required.push(id.clone());
+        }
+    }
 }
 
 /// Scalar metallic-roughness model for solid surfaces.
@@ -552,6 +734,14 @@ pub struct Pbr {
     /// Optional height range derived from linear albedo luminance, in world units.
     #[serde(default)]
     pub relief: f32,
+}
+
+impl Pbr {
+    fn valid(self) -> bool {
+        [self.roughness, self.metallic, self.relief]
+            .iter()
+            .all(|value| (0.0..=1.0).contains(value))
+    }
 }
 
 /// Entities one tick can highlight.
@@ -742,6 +932,8 @@ pub struct Project {
     deferred: BTreeSet<String>,
     pub(crate) decoded: Option<BTreeMap<String, crate::assets::Resident>>,
     provider: Option<BlobReader>,
+    /// Hash of each native module's crate. Packages have none.
+    pub module_sources: BTreeMap<String, String>,
 }
 
 pub fn schemas() -> Value {
@@ -749,6 +941,8 @@ pub fn schemas() -> Value {
         "game.toml": schema_for!(Manifest),
         "scene": schema_for!(Scene),
         "tileEdit": schema_for!(crate::TileEdit),
+        "sprite": schema_for!(crate::Sprite),
+        "spriteCamera": schema_for!([i32; 2]),
         "particleBurst": schema_for!(crate::ParticleBurst),
         "prefab": schema_for!(Components),
         "scenario": schema_for!(Scenario),
@@ -878,6 +1072,9 @@ fn resolve_entities(scene: &mut Scene, prefabs: &BTreeMap<String, Components>) -
             components.color = components.color.or(base.color);
             components.solid = components.solid.or(base.solid);
             components.asset = components.asset.clone().or_else(|| base.asset.clone());
+            if components.frames.is_empty() {
+                components.frames.clone_from(&base.frames);
+            }
             if components.lod.is_empty() {
                 components.lod.clone_from(&base.lod);
             }
@@ -910,6 +1107,7 @@ fn resolve_entities(scene: &mut Scene, prefabs: &BTreeMap<String, Components>) -
             );
         }
         if let Some(asset) = &components.asset
+            && !components.streams_lod(scene.stream_distance_lod)
             && !scene.required.contains(asset)
         {
             scene.required.push(asset.clone());
@@ -1004,13 +1202,36 @@ impl Project {
         }
     }
 
+    /// Fonts that the cook step packed with the game.
+    pub fn packed_fonts(&self) -> Vec<(String, Arc<[u8]>)> {
+        let fonts = self.manifest.fonts.iter();
+        fonts
+            .filter_map(|name| Some((name.clone(), self.sources.get(&font_path(name))?.clone())))
+            .collect()
+    }
+
+    /// Replace the fonts in the output of `cook`.
+    pub fn pack_fonts(
+        manifest: &mut Manifest,
+        sources: &mut Sources,
+        fonts: impl IntoIterator<Item = (String, Arc<[u8]>)>,
+    ) {
+        manifest.fonts.clear();
+        for (name, bytes) in fonts {
+            sources.insert(font_path(&name), bytes);
+            manifest.fonts.push(name);
+        }
+    }
+
     pub fn stream_plan(&self) -> Result<Value> {
         let mut start = BTreeSet::from(["game.toml".to_owned()]);
         start.extend(self.manifest.scenes.values().cloned());
         start.extend(self.manifest.prefabs.values().cloned());
         start.extend(self.manifest.tests.values().cloned());
         start.extend(self.manifest.shaders.iter().map(|name| shader_path(name)));
-        start.extend(self.manifest.materials.values().map(|m| m.shader.clone()));
+        start.extend(self.manifest.fonts.iter().map(|name| font_path(name)));
+        let materials = self.manifest.materials.values();
+        start.extend(materials.flat_map(|m| m.shaders(self.manifest.tier).map(|(_, s)| s.clone())));
         start.extend(self.scenes.values().map(|s| s.script.clone()));
         let documents = start.clone();
         for id in &self.scenes[&self.manifest.entry].required {
@@ -1021,7 +1242,7 @@ impl Project {
         let grids: BTreeMap<_, _> = self
             .scenes
             .values()
-            .filter_map(|s| s.atlas.as_ref().map(|id| (id, s.atlas_size)))
+            .flat_map(Scene::sprite_sheets)
             .collect();
         let material_grids: BTreeMap<_, _> = self
             .scenes
@@ -1151,6 +1372,19 @@ impl Project {
         let manifest: Manifest =
             toml::from_str(std::str::from_utf8(&load("game.toml")?)?).context("game.toml")?;
         ensure!(manifest.version == 1, "unsupported game.toml version");
+        if let Some(path) = &manifest.icon {
+            ensure!(path.ends_with(".png"), "game.toml: icon must be a PNG path");
+            if index.is_none() {
+                let bytes = load(path)?;
+                let image = crate::Image::decode(&bytes).with_context(|| path.clone())?;
+                ensure!(
+                    image.width == image.height && (256..=2048).contains(&image.width),
+                    "game.toml: icon {path} must be a square PNG from 256 to 2048 pixels"
+                );
+            } else {
+                validate_path(path)?;
+            }
+        }
         if let Some(import) = &manifest.model_import {
             ensure!(
                 index.is_none(),
@@ -1165,19 +1399,36 @@ impl Project {
         for name in &manifest.shaders {
             load(&shader_path(name))?;
         }
+        for name in &manifest.fonts {
+            load(&font_path(name))?;
+        }
+        if let Some(localization) = &manifest.localization {
+            for path in &localization.fonts {
+                ensure!(
+                    path.ends_with(".ttf") || path.ends_with(".otf"),
+                    "localization font {path} is not a TTF or OTF file"
+                );
+                load(path)?;
+            }
+        }
         manifest.validate_memory()?;
+        manifest.validate_modules()?;
+        for path in manifest.modules.iter().filter_map(|m| m.path.as_ref()) {
+            validate_path(path)?;
+        }
         check_names(manifest.materials.keys())?;
         for (id, material) in &manifest.materials {
             material
-                .validate()
+                .validate(manifest.tier)
                 .with_context(|| format!("game.toml: material {id}"))?;
-            let source = load(&material.shader)?;
-            ensure!(
-                source.len() <= crate::material::MAX_SHADER_BYTES
-                    && std::str::from_utf8(&source).is_ok(),
-                "{}: expected UTF-8 text up to 256 KiB",
-                material.shader
-            );
+            for (_, shader) in material.shaders(manifest.tier) {
+                let source = load(shader)?;
+                ensure!(
+                    source.len() <= crate::material::MAX_SHADER_BYTES
+                        && std::str::from_utf8(&source).is_ok(),
+                    "{shader}: expected UTF-8 text up to 256 KiB"
+                );
+            }
         }
         for (target, budget) in &manifest.budgets {
             ensure!(
@@ -1231,6 +1482,12 @@ impl Project {
                 pixel.width > 0 && pixel.height > 0,
                 "game.toml: pixel dimensions must be positive"
             );
+        }
+        if let Some(scale) = manifest.ui_scale {
+            scale.validate()?;
+        }
+        if let Some(loading) = &manifest.loading {
+            loading.validate()?;
         }
         ensure!(
             manifest.save_id.as_deref().is_none_or(valid_id),
@@ -1392,55 +1649,52 @@ impl Project {
                 "{path}: invalid light direction"
             );
             resolve_entities(&mut scene, &prefabs).with_context(|| path.clone())?;
-            for entity in &scene.entities {
-                let lod = &entity.components.lod;
-                if lod.is_empty() {
+            scene.modules = manifest.scene_modules(id, &scene.module_order)?;
+            if !scene.modules.is_empty() {
+                scene.entity_ids = scene.entities.iter().map(|e| e.id.clone()).collect();
+            }
+            for (index, entity) in scene.entities.iter().enumerate() {
+                let Components {
+                    asset, frames, lod, ..
+                } = &entity.components;
+                if lod.is_empty() && frames.is_empty() {
                     continue;
                 }
                 ensure!(
-                    entity.movable && entity.skin.is_none() && lod.len() <= 4,
-                    "{path}: LOD for {} requires an unskinned movable mesh and at most four alternatives",
+                    entity.movable && entity.skin.is_none(),
+                    "{path}: {} requires an unskinned movable mesh for frames and LOD",
                     entity.id
                 );
-                let mut seen = BTreeSet::new();
-                seen.extend(entity.components.asset.iter().map(String::as_str));
-                let screen = lod[0].screen_height.is_some();
-                let mut previous = if screen { f32::INFINITY } else { 0. };
-                for level in lod {
+                let asset = asset
+                    .as_ref()
+                    .with_context(|| format!("{path}: {} needs an asset", entity.id))?;
+                let meshes = check_meshes(&manifest, asset, frames, lod)
+                    .with_context(|| format!("{path}: {}", entity.id))?;
+                if entity.components.streams_lod(scene.stream_distance_lod) {
+                    scene.streamed_lod_entities.push(index);
+                    require(&mut scene.lod_assets, meshes);
+                } else {
+                    require(&mut scene.required, meshes);
+                }
+            }
+            for (id, crowd) in &mut scene.crowds {
+                ensure!(valid_id(id), "{path}: invalid crowd ID {id:?}");
+                crowd
+                    .compile()
+                    .with_context(|| format!("{path}: crowd {id}"))?;
+                for member in &crowd.members {
                     ensure!(
-                        level.screen_height.is_some() == screen
-                            && level.distance.is_some() != screen,
-                        "{path}: use one LOD threshold per level and the same rule for every level of {}",
-                        entity.id
+                        member.lod.iter().all(|level| level.distance.is_some()),
+                        "{path}: crowd {id} supports LOD by distance only"
                     );
-                    if let Some(height) = level.screen_height {
-                        ensure!(
-                            (0.0001..=1.).contains(&height) && height < previous,
-                            "{path}: LOD screen heights for {} must decrease and be in [0.0001,1]",
-                            entity.id
-                        );
-                        previous = height;
-                    } else if let Some(distance) = level.distance {
-                        ensure!(
-                            distance > previous && distance <= 1.0e6,
-                            "{path}: LOD distances for {} must increase and be in (0,1000000]",
-                            entity.id
-                        );
-                        previous = distance;
-                    }
+                    let meshes =
+                        check_meshes(&manifest, &member.asset, &member.frames, &member.lod)
+                            .with_context(|| format!("{path}: crowd {id}"))?;
                     ensure!(
-                        seen.insert(&level.asset)
-                            && manifest
-                                .assets
-                                .get(&level.asset)
-                                .is_some_and(|asset| asset.path.ends_with(".rgm")),
-                        "{path}: LOD asset {} for {} must be a distinct registered mesh",
-                        level.asset,
-                        entity.id
+                        member.pbr.is_none_or(Pbr::valid),
+                        "{path}: crowd {id} has an invalid pbr surface"
                     );
-                    if !scene.required.contains(&level.asset) {
-                        scene.required.push(level.asset.clone());
-                    }
+                    require(&mut scene.required, meshes);
                 }
             }
             ensure!(
@@ -1547,9 +1801,7 @@ impl Project {
                         entity.id
                     );
                     ensure!(
-                        (0.0..=1.0).contains(&pbr.roughness)
-                            && (0.0..=1.0).contains(&pbr.metallic)
-                            && (0.0..=1.0).contains(&pbr.relief),
+                        pbr.valid(),
                         "{path}: {} PBR roughness, metallic and relief must be in [0,1]",
                         entity.id
                     );
@@ -1632,25 +1884,34 @@ impl Project {
                     entity.id
                 );
             }
-            if let Some(id) = &scene.atlas {
+            ensure!(
+                scene.sprite_atlases.is_empty() || scene.atlas.is_some(),
+                "{path}: sprite_atlases requires atlas"
+            );
+            ensure!(
+                scene.sprite_atlases.len() < 16,
+                "{path}: at most 16 sprite atlases per scene"
+            );
+            let mut declared = BTreeSet::new();
+            for id in scene.atlas.iter().chain(&scene.sprite_atlases) {
+                ensure!(declared.insert(id), "{path}: duplicate sprite atlas {id}");
+                let grid;
                 let asset = manifest
                     .assets
                     .get(id)
                     .with_context(|| format!("{path}: missing atlas {id}"))?;
                 ensure!(asset.path.ends_with(".png"), "{path}: expected a PNG atlas");
                 if let Some(index) = index {
-                    scene.atlas_size = *index
+                    grid = *index
                         .grids
                         .get(id)
                         .with_context(|| format!("{path}: missing atlas grid {id}"))?;
                     ensure!(
-                        scene.atlas_size.iter().all(|n| (1..=2048).contains(n)),
+                        grid.iter().all(|n| (1..=2048).contains(n)),
                         "{path}: invalid atlas grid"
                     );
                     ensure!(
-                        asset
-                            .sprite_grid
-                            .is_none_or(|size| size == scene.atlas_size),
+                        asset.sprite_grid.is_none_or(|size| size == grid),
                         "{path}: atlas grid mismatch"
                     );
                 } else {
@@ -1662,16 +1923,20 @@ impl Project {
                         w <= 2048 && h <= 2048 && info.info().animation_control.is_none(),
                         "{path}: portable atlas must be static and at most 2048 pixels per side"
                     );
-                    scene.atlas_size = asset.sprite_grid.unwrap_or([w, h]);
-                    let [x, y] = scene.atlas_size;
+                    grid = asset.sprite_grid.unwrap_or([w, h]);
+                    let [x, y] = grid;
                     ensure!(
                         x >= w && y >= h && x <= 2048 && y <= 2048,
                         "{path}: invalid sprite_grid"
                     );
                 }
+                scene.sprite_grids.push(grid);
                 if !scene.required.contains(id) {
                     scene.required.push(id.clone());
                 }
+            }
+            if let Some(grid) = scene.sprite_grids.first() {
+                scene.atlas_size = *grid;
             }
             if let Some(tilemap) = &scene.tilemap {
                 tilemap
@@ -1821,7 +2086,6 @@ impl Project {
             }
             tests.insert(name.clone(), scenario);
         }
-        let mut hash = blake3::Hasher::new();
         let mut source_hashes = BTreeMap::new();
         for (path, bytes) in &sources {
             let digest = previous
@@ -1845,8 +2109,8 @@ impl Project {
                 "bundle inventory mismatch"
             );
         }
-        for (path, digest) in &source_hashes {
-            if let Some(index) = index {
+        if let Some(index) = index {
+            for (path, digest) in &source_hashes {
                 ensure!(
                     index
                         .portable_hash(path)
@@ -1854,22 +2118,29 @@ impl Project {
                     "content hash mismatch for {path}"
                 );
             }
-            hash.update(path.as_bytes())
-                .update(&[0])
-                .update(digest.as_bytes());
         }
+        let mut module_sources =
+            previous.map_or_else(BTreeMap::new, |project| project.module_sources.clone());
+        module_sources.retain(|id, _| manifest.modules.iter().any(|module| &module.id == id));
         Ok(Self {
             provider: None,
             decoded: None,
             deferred,
             manifest,
-            revision: hash.finalize().to_hex().to_string(),
+            revision: revision(&source_hashes, &module_sources),
             sources,
             source_hashes,
             scripts,
             scenes,
             tests,
+            module_sources,
         })
+    }
+
+    /// Record the hash of each module's crate, which the revision then covers.
+    pub fn set_module_sources(&mut self, sources: BTreeMap<String, String>) {
+        self.revision = revision(&self.source_hashes, &sources);
+        self.module_sources = sources;
     }
 
     /// One player runs every registered scene, including deferred scenes.
@@ -1902,6 +2173,7 @@ impl Project {
 
     pub fn web_build_command(&self) -> String {
         match self.web_features() {
+            _ if !self.manifest.modules.is_empty() => "rgine modules build --target web".to_owned(),
             "" => "tools/build-web".to_owned(),
             features => format!("tools/build-web {features}"),
         }
@@ -1918,8 +2190,13 @@ impl Project {
             })
             .collect();
         let folders = folders.into_iter().collect::<Vec<_>>().join(", ");
+        let modules = if self.manifest.modules.is_empty() {
+            ""
+        } else {
+            "\nThis game has native Rust modules, listed under `modules` in `game.toml`. After you change one, run `rgine modules build`, or queue the `build_modules` task with `job_start`, and restart the MCP server. Rhai reads the committed state in `event.modules`.\n"
+        };
         format!(
-            "# {}\n\n{}\n\nEntry scene: {}. Actions: {}.\nScenes: {}.\nPrefabs: {}.\nAssets: {}.\nScenarios: {}.\n\n## Agent workflow\n\n- Read `rgine://project/schemas` and inspect the project with `project_inspect`. Use its `assets`, `prefabs`, `tests`, `scenes/ID`, `prefabs/ID`, `assets/ID`, and `tests/ID` views to find content and fixtures.\n- Read a registered gameplay script or `ui-*` HTML file with `project_read_source` before changing it. Use `project_plan_source` and `project_apply_source` for source edits. For entity collections, parenting, lighting or coordinated changes, inspect `source-scenes/ID` for local positions and overrides, then use `project_plan_batch` and `project_apply_batch` with the same batch and both returned revisions. `scenes/ID` shows world positions and inherited components. Use `project_plan_edit` and `project_apply_edit` for scene JSON fields, or `project_plan_prefab_edit` and `project_apply_prefab_edit` for prefab component fields. Apply the exact planned revision and a unique operation ID.\n- Create and move files with the batch changes `create_scene`, `create_script`, `create_prefab`, `create_hud` and `move_file`, or with `rgine create` and `rgine move`. They create missing folders, register the file in `game.toml` and keep every ID. Keep authored files in `game/`, grouped as `scenes/`, `scripts/`, `prefabs/`, `ui/`, `tests/`, `source/` and `assets/` with `textures/`, `sprites/`, `models/`, `audio/` and `fonts/`. A project with several small games repeats these folders in `game/NAME/`. Existing projects may use another arrangement. Follow the one in use. Builds, exports and caches go to the ignored `.rgine/`. `rgine new` adds root-only ignore rules for common generated outputs and local settings; keep authored source files in version control. `rgine validate` warns about generated files that Git would add or already tracks. An export outside the ignored workspace reports a warning if Git would add it. The registered files are in {folders}.\n- Show a project PNG in a HUD with `data-image=\"ID\"` and list it in the scene's `required`. A HUD cannot load `url()` addresses or linked stylesheets.\n- Start a preview with `preview_start`, reload validated changes with `preview_reload`, and check the returned `appliedRevision`. Use `preview_snapshot` to inspect state and `preview_input` or `preview_step` to advance the simulation. Verify the changed behavior. Refresh cached scene parameters from `event.data` on both `enter` and `reload` in Rhai. Use `print` and `debug` in a script and read the lines in the `log` field of the result. Reading a missing map property is an error, so read an optional one with `state.get(\"key\")`.\n- For a separate playable browser session, run `rgine --project PATH preview` from the engine checkout after `{build}`. The tab automatically reloads compatible changes. For physics, read `physicsCommands` in the schemas resource and inspect `event.physics` in Rhai. Return commands only while `event.physics.active` is true. Restart the active scene after editing its physics declaration.\n- Run each relevant named scenario with `test_run`. Pass its optional `target` to replay cooked content in the native simulator and inspect `bundleReads` and `bundleStreaming` for read and decode timings, peak staging bytes and outstanding transfers. Use `profile_run` for a repeatable CPU or optional render profile.\n- Inspect the manifest's cook settings and use `asset_cook` with a target from `cookTargets` to prepare the bundle and compare asset bytes. `bootstrapBytes` covers the initial content set.\n- For long runs, submit `job_start` with the inspected revision, a fresh operation ID and a test, profile or cook task. Use `build_export` for a web-static or itch-html5-zip target and explicit development or release profile. Poll `job_status` by jobId until terminal. Request `job_cancel` to stop early. Read the successful build result’s `manifestUri` to verify the exported revision.\n\nFrom the project folder, run `rgine validate`, then `rgine test --scenario NAME`. Use `rgine://project/capabilities` to check the available runner, export and profiling features.\n",
+            "# {}\n\n{}\n\nEntry scene: {}. Actions: {}.\nScenes: {}.\nPrefabs: {}.\nAssets: {}.\nScenarios: {}.\n\n## Agent workflow\n\n- Read `rgine://project/schemas` and inspect the project with `project_inspect`. Use its `assets`, `prefabs`, `tests`, `scenes/ID`, `prefabs/ID`, `assets/ID`, and `tests/ID` views to find content and fixtures.\n- Read a registered gameplay script or `ui-*` HTML file with `project_read_source` before changing it. Use `project_plan_source` and `project_apply_source` for source edits. For entity collections, parenting, lighting or coordinated changes, inspect `source-scenes/ID` for local positions and overrides, then use `project_plan_batch` and `project_apply_batch` with the same batch and both returned revisions. `scenes/ID` shows world positions and inherited components. Use `project_plan_edit` and `project_apply_edit` for scene JSON fields, or `project_plan_prefab_edit` and `project_apply_prefab_edit` for prefab component fields. Apply the exact planned revision and a unique operation ID.\n- Create and move files with the batch changes `create_scene`, `create_script`, `create_prefab`, `create_hud` and `move_file`, or with `rgine create` and `rgine move`. They create missing folders, register the file in `game.toml` and keep every ID. Keep authored files in `game/`, grouped as `scenes/`, `scripts/`, `prefabs/`, `ui/`, `tests/`, `source/` and `assets/` with `textures/`, `sprites/`, `models/`, `audio/` and `fonts/`. A project with several small games repeats these folders in `game/NAME/`. Existing projects may use another arrangement. Follow the one in use. Builds, exports and caches go to the ignored `.rgine/`. `rgine new` adds root-only ignore rules for common generated outputs and local settings; keep authored source files in version control. `rgine validate` warns about generated files that Git would add or already tracks. An export outside the ignored workspace reports a warning if Git would add it. The registered files are in {folders}.\n- Show a project PNG in a HUD with `data-image=\"ID\"` and list it in the scene's `required`. A HUD cannot load `url()` addresses or linked stylesheets.\n- Start a preview with `preview_start`, reload validated changes with `preview_reload`, and check the returned `appliedRevision`. Use `preview_snapshot` to inspect state and `preview_input` or `preview_step` to advance the simulation. Verify the changed behavior. Refresh cached scene parameters from `event.data` on both `enter` and `reload` in Rhai. Use `print` and `debug` in a script and read the lines in the `log` field of the result. Reading a missing map property is an error, so read an optional one with `state.get(\"key\")`.\n- For a separate playable browser session, run `rgine --project PATH preview` from the engine checkout after `{build}`. The tab automatically reloads compatible changes. For physics, read `physicsCommands` in the schemas resource and inspect `event.physics` in Rhai. Return commands only while `event.physics.active` is true. Restart the active scene after editing its physics declaration.\n- Run each relevant named scenario with `test_run`. Pass its optional `target` to replay cooked content in the native simulator and inspect `bundleReads` and `bundleStreaming` for read and decode timings, peak staging bytes and outstanding transfers. Use `profile_run` for a repeatable CPU or optional render profile.\n- Inspect the manifest's cook settings and use `asset_cook` with a target from `cookTargets` to prepare the bundle and compare asset bytes. `bootstrapBytes` covers the initial content set.\n- For long runs, submit `job_start` with the inspected revision, a fresh operation ID and a test, profile or cook task. Use `build_export` for a web-static or itch-html5-zip target and explicit development or release profile. Poll `job_status` by jobId until terminal. Request `job_cancel` to stop early. Read the successful build result’s `manifestUri` to verify the exported revision.\n\nFrom the project folder, run `rgine validate`, then `rgine test --scenario NAME`. Use `rgine://project/capabilities` to check the available runner, export and profiling features.\n{modules}",
             self.manifest.name,
             self.manifest.description,
             self.manifest.entry,
@@ -1955,10 +2232,16 @@ impl Project {
         manifest.build_profiles.clear();
         manifest.model_import = None;
         manifest.tests.clear();
+        if let Some(localization) = &mut manifest.localization {
+            localization.fonts.clear();
+        }
+        for module in &mut manifest.modules {
+            module.path = None;
+        }
         let mut used = BTreeSet::new();
         for scene in self.scenes.values() {
             let assets = scene.required.iter().chain(&scene.streamed);
-            for asset in assets.chain(&scene.preload) {
+            for asset in assets.chain(&scene.preload).chain(&scene.lod_assets) {
                 used.extend(dependencies(&manifest.assets, asset)?);
             }
         }
@@ -1977,6 +2260,9 @@ impl Project {
                 .filter_map(|entity| entity.components.custom_material.as_ref())
                 .any(|custom| custom.id == *key)
         });
+        for material in manifest.materials.values_mut() {
+            material.tiers.retain(|tier, _| *tier <= target.tier());
+        }
         manifest.prefabs.retain(|key, _| {
             self.scenes.values().any(|scene| {
                 scene
@@ -1998,6 +2284,23 @@ impl Project {
         })?;
         Ok((manifest, cooked.sources))
     }
+}
+
+fn revision(
+    sources: &BTreeMap<String, blake3::Hash>,
+    modules: &BTreeMap<String, String>,
+) -> String {
+    let mut hash = blake3::Hasher::new();
+    for (path, digest) in sources {
+        hash.update(path.as_bytes())
+            .update(&[0])
+            .update(digest.as_bytes());
+    }
+    for (id, digest) in modules {
+        // No source path contains a colon.
+        hash.update(format!("module:{id}\0{digest}").as_bytes());
+    }
+    hash.finalize().to_hex().to_string()
 }
 
 pub fn dependencies(assets: &BTreeMap<String, Asset>, id: &str) -> Result<BTreeSet<String>> {

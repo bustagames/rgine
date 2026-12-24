@@ -15,6 +15,8 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 PYTHON = sys.executable
 CLI = "target/debug/rgine"
+# Matches `patience` in browser-host.mjs: software rendering needs longer limits.
+PATIENCE = 10 if os.environ.get("RGINE_SOFTWARE_GPU") == "1" else 1
 WEB = {
     "fixtures/animation": ["animation"],
     "fixtures/lod": ["lod"],
@@ -24,8 +26,9 @@ WEB = {
     "fixtures/physics": ["physics"],
     "fixtures/outline": ["outline"],
     "fixtures/players": ["players"],
-    "samples/gallery": ["sunwake", "signal-vault", "target-run", "save-recovery",
-                        "orchard", "verdant", "decode", "arcade", "stream"],
+    "fixtures/signal-vault": ["signal-vault"],
+    "samples/gallery": ["sunwake", "target-run", "save-recovery",
+                        "orchard", "verdant", "decode", "arcade", "stream", "loading"],
 }
 
 
@@ -61,6 +64,7 @@ def native():
             "--features", "desktop-player", "--bin", "rgine-player", "--", "-D", "warnings")
         run(f"tools/build-{desktop}")
         run(PYTHON, "tools/test-next.py", "--lane", f"native-{desktop}")
+        run(PYTHON, "tools/test-modules.py", "--desktop", timeout=3600)
 
 
 def web():
@@ -82,6 +86,7 @@ def web():
                     for path in Path(area).glob("*/game.toml")}
         required = WEB.keys() | json.loads(Path("tools/replay-baseline.json").read_text()).keys()
         assert required <= projects, f"missing browser projects: {required - projects}"
+        projects.remove("fixtures/modules")  # Needs players of its own, see below.
         for project in sorted(projects):
             folder = root / project
             folder.parent.mkdir(exist_ok=True)
@@ -106,18 +111,21 @@ def web():
                 run(CLI, "--project", project, "export", "--development", "--output", static, capture=True)
                 files = lambda path: {p.name: p.read_bytes() for p in path.iterdir()}
                 assert files(static) == files(folder), "static and zipped game differ"
-            run(PYTHON, "tools/test-parity.py", project, "--package", folder)
+            run(PYTHON, "tools/test-parity.py", project, "--package", folder, timeout=1800 * PATIENCE)
             for test in WEB.get(project, []):
-                run("node", f"tools/test-{test}.mjs", folder, timeout=240)
+                run("node", f"tools/test-{test}.mjs", folder, timeout=240 * PATIENCE)
         run("tools/build-web", "--inspector", "physics-2d,physics-3d")
         inspected = root / "inspected"
         run(CLI, "--project", "fixtures/physics", "export", "--development", "--inspector",
             "--output", inspected, capture=True)
-        run("node", "tools/test-inspector.mjs", inspected, timeout=240)
-    run("node", "tools/test-preview.mjs", timeout=240)
-    run("node", "tools/test-errors.mjs", timeout=240)
-    run("node", "tools/test-instance-grid.mjs", "samples/gallery", timeout=240)
-    run("node", "tools/test-views.mjs", "samples/gallery", timeout=240)
+        run("node", "tools/test-inspector.mjs", inspected, timeout=240 * PATIENCE)
+    run(PYTHON, "tools/test-modules.py", "--web", timeout=3600)
+    run("node", "tools/test-preview.mjs", timeout=240 * PATIENCE)
+    run("node", "tools/test-errors.mjs", timeout=240 * PATIENCE)
+    run("node", "tools/test-instance-grid.mjs", "fixtures/instance-grid", timeout=240 * PATIENCE)
+    run("node", "tools/test-views.mjs", "fixtures/views", timeout=240 * PATIENCE)
+    run("node", "tools/test-hud-pointer.mjs", timeout=240 * PATIENCE)
+    run("node", "tools/test-motion.mjs", timeout=240 * PATIENCE)
 
 
 def migration():

@@ -160,7 +160,7 @@ impl Player {
         decoded: Option<js_sys::Map>,
     ) -> Result<Player, JsValue> {
         let project = read_project(&files, None, index, decoded)?;
-        let game = Session::start(project, seed).map_err(load_error)?;
+        let mut game = Session::start(project, seed).map_err(load_error)?;
         let instance = wgpu::util::new_instance_with_webgpu_detection(&wgpu::InstanceDescriptor {
             backends: if webgl {
                 wgpu::Backends::GL
@@ -193,9 +193,20 @@ impl Player {
             &adapter,
             config.format,
             profile && backend == wgpu::Backend::BrowserWebGpu,
+            &game.project.manifest.tiers(),
         )
         .await
-        .map_err(js_error)?;
+        .map_err(load_error)?;
+        let needed = game.project.manifest.tier;
+        if renderer.tier < needed {
+            // An export for the web refuses such a project. The preview shows it.
+            let message = format!(
+                "drawn on the {} tier, because browsers lack the minimum tier {}",
+                renderer.tier.name(),
+                needed.name()
+            );
+            game.write_log(rgine_runtime::Level::Warning, "rendering", &message);
+        }
         // The browser checks shaders in the background, so wait for all of them
         // here instead of showing scenes without some surfaces. The first frame
         // reports a rejected one, so that the player can continue without it.
@@ -337,6 +348,13 @@ impl Player {
         self.hud_scale = scale;
     }
 
+    /// The project's HUD scale on a page of this size in CSS pixels, or nothing
+    /// if the project sets none.
+    pub fn ui_scale(&self, width: f32, height: f32) -> Option<f32> {
+        let scale = self.game.project.manifest.ui_scale?;
+        Some(scale.factor(width, height))
+    }
+
     pub fn hud_pointer(&mut self, serialized: &str) -> Result<String, JsError> {
         self.sync_hud().map_err(js_error)?;
         if !self.canvas_ui {
@@ -354,7 +372,10 @@ impl Player {
             .unwrap()
             .layout_localized(
                 viewport,
-                self.hud_scale,
+                self.game
+                    .project
+                    .manifest
+                    .hud_scale(viewport, self.hud_scale),
                 self.game.frame.hud_values(),
                 self.game.project.manifest.localization.as_ref(),
                 Some(&self.hud_locale),
@@ -368,10 +389,21 @@ impl Player {
         )
     }
 
-    /// Whether the active canvas HUD has a button that captures the mouse.
-    /// Such a screen starts with the cursor free.
+    /// Whether the active canvas HUD shows an element that needs the cursor.
+    pub fn hud_frees_mouse(&self) -> bool {
+        let shown = |hud: &HudDocument| hud.frees_mouse(self.game.frame.hud_values());
+        self.canvas_ui && self.hud.as_ref().is_some_and(shown)
+    }
+
+    /// Whether the active canvas HUD shows a button that captures the mouse.
     pub fn hud_captures(&self) -> bool {
-        self.canvas_ui && self.hud.as_ref().is_some_and(HudDocument::captures)
+        let shown = |hud: &HudDocument| hud.captures(self.game.frame.hud_values());
+        self.canvas_ui && self.hud.as_ref().is_some_and(shown)
+    }
+
+    /// Whether clicks on the active scene leave the mouse free.
+    pub fn free_mouse(&self) -> bool {
+        self.game.project.scenes[&self.game.frame.scene].free_mouse
     }
 
     /// Start a fresh window, dropping any outstanding reads from the prior scene.
@@ -451,13 +483,14 @@ impl Player {
 
     pub fn render_stats(&self) -> String {
         let assets = self.renderer.gpu_assets();
-        let (tiles, sprite_upload) = self
+        let (tiles, sprite_upload, sprite_draws) = self
             .renderer
             .sprites
             .as_ref()
-            .map_or((0, 0), sprites::Batch::stats);
+            .map_or((0, 0, 0), sprites::Batch::stats);
         serde_json::json!({
             "memory":self.game.memory(),
+            "renderingTier":self.renderer.tier,
             "gpuAssets":assets,
             "gpuAssetBytes":assets.bytes(),
             "gpuTargetBytes":self.renderer.target_bytes(),
@@ -467,6 +500,7 @@ impl Player {
             "triangles":self.renderer.submitted_triangles(),
             "tileCount":tiles,
             "spriteUploadBytes":sprite_upload,
+            "spriteDrawCalls":sprite_draws,
             "meshDrawCalls":self.renderer.mesh_draw_calls,
             "meshInstances":self.renderer.mesh_instances,
             "instanceUploadBytes":self.renderer.instance_upload_bytes,
@@ -758,6 +792,11 @@ impl Player {
         Ok(())
     }
 
+    /// Show a moment between the last two ticks, from 0 to 1.
+    pub fn show_between(&mut self, moment: f32) {
+        self.game.show_between(moment);
+    }
+
     pub fn draw(&mut self, width: u32, height: u32) -> Result<(), JsValue> {
         self.try_draw(width, height).map_err(load_error)
     }
@@ -785,13 +824,17 @@ impl Player {
             self.renderer
                 .draw(&self.game, &view, [width, height], slot.map(|_| 0..2))?;
         if self.canvas_ui {
+            let viewport = Viewport {
+                width,
+                height,
+                insets: self.hud_insets,
+            };
             let hud = self.hud.as_ref().unwrap().layout_localized(
-                Viewport {
-                    width,
-                    height,
-                    insets: self.hud_insets,
-                },
-                self.hud_scale,
+                viewport,
+                self.game
+                    .project
+                    .manifest
+                    .hud_scale(viewport, self.hud_scale),
                 self.game.frame.hud_values(),
                 self.game.project.manifest.localization.as_ref(),
                 Some(&self.hud_locale),

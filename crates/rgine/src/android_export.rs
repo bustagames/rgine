@@ -1,4 +1,4 @@
-use crate::{cook, export, jobs::Progress, workspace::Workspace};
+use crate::{cook, export, icons, jobs::Progress, workspace::Workspace};
 use anyhow::{Context, Result, bail, ensure};
 use rgine_runtime::{CookTarget, Project};
 use serde_json::{Value, json};
@@ -12,6 +12,8 @@ use std::{
 pub struct AndroidBuild<'a> {
     pub host: &'a Path,
     pub output: &'a Path,
+    pub development: bool,
+    pub harden: bool,
     pub profile_name: Option<&'a str>,
 }
 
@@ -64,7 +66,8 @@ impl AndroidBuild<'_> {
         );
         let tools = tool_dir(&sdk, "build-tools", "aapt")?;
         let platform = tool_dir(&sdk, "platforms", "android.jar")?;
-        let host = self.host.join(project.web_features());
+        let features = project.web_features();
+        let host = self.host.join(features);
         let library = host.join("librgine_render.so");
         ensure!(
             library.is_file(),
@@ -72,10 +75,17 @@ impl AndroidBuild<'_> {
             project.web_features()
         );
         ensure!(
-            host.join("debug.keystore").is_file(),
+            !self.development || host.join("debug.keystore").is_file(),
             "missing Android development key, run tools/build-android"
         );
-        let bundle = cook::run_with_progress(workspace, project, CookTarget::Android, progress)?;
+        let mut bundle =
+            cook::run_with_progress(workspace, project, CookTarget::Android, progress)?;
+        let protection = bundle.compact_scripts(project, self.harden, progress)?;
+        let (profile, signature) = if self.development {
+            ("development", "debug")
+        } else {
+            ("release", "unsigned")
+        };
         let parent = self
             .output
             .parent()
@@ -85,6 +95,9 @@ impl AndroidBuild<'_> {
         let staging = tempfile::tempdir_in(parent)?;
         let assets = staging.path().join("assets/rgine");
         fs::create_dir_all(&assets)?;
+        let icon = staging.path().join("res/drawable-nodpi/icon.png");
+        fs::create_dir_all(icon.parent().unwrap())?;
+        fs::write(&icon, icons::png(project, 192)?)?;
         let mut files = BTreeMap::new();
         let total = bundle.sources.len() as u64;
         for (path, bytes) in bundle.sources {
@@ -109,15 +122,17 @@ impl AndroidBuild<'_> {
         );
         let mut index = json!({"target":"android","targetArch":"aarch64","revision":project.revision,
             "name":bundle.manifest.name,"files":files,"grids":bundle.stream["grids"],
-            "materialGrids":bundle.stream["materialGrids"],"buildProfile":"development",
+            "materialGrids":bundle.stream["materialGrids"],"buildProfile":profile,"signature":signature,
             "applicationId":id,"engine":export::artifact_engine(engine)});
         if let Some(name) = self.profile_name {
             index["buildProfileName"] = json!(name);
         }
-        export::seal_identity(&mut index, &library)?;
-        fs::write(assets.join("project.json"), serde_json::to_vec(&index)?)?;
+        if let Some(protection) = &protection {
+            index["protection"] = protection.clone();
+        }
+        crate::modules::describe(project, &mut index);
         let manifest = format!(
-            "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" package=\"{id}\">\n<uses-sdk android:minSdkVersion=\"26\" android:targetSdkVersion=\"34\"/>\n<application android:label=\"{}\" android:hasCode=\"false\" android:extractNativeLibs=\"true\"><activity android:name=\"android.app.NativeActivity\" android:exported=\"true\" android:configChanges=\"orientation|screenSize|keyboardHidden\"><meta-data android:name=\"android.app.lib_name\" android:value=\"rgine_render\"/><intent-filter><action android:name=\"android.intent.action.MAIN\"/><category android:name=\"android.intent.category.LAUNCHER\"/></intent-filter></activity></application></manifest>\n",
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" package=\"{id}\">\n<uses-sdk android:minSdkVersion=\"26\" android:targetSdkVersion=\"34\"/>\n<application android:label=\"{}\" android:icon=\"@drawable/icon\" android:hasCode=\"false\" android:extractNativeLibs=\"true\"><activity android:name=\"android.app.NativeActivity\" android:exported=\"true\" android:configChanges=\"orientation|screenSize|keyboardHidden\"><meta-data android:name=\"android.app.lib_name\" android:value=\"rgine_render\"/><intent-filter><action android:name=\"android.intent.action.MAIN\"/><category android:name=\"android.intent.category.LAUNCHER\"/></intent-filter></activity></application></manifest>\n",
             xml(&bundle.manifest.name)
         );
         let manifest_file = staging.path().join("AndroidManifest.xml");
@@ -125,6 +140,16 @@ impl AndroidBuild<'_> {
         let lib_path = staging.path().join("lib/arm64-v8a/librgine_render.so");
         fs::create_dir_all(lib_path.parent().unwrap())?;
         fs::copy(library, &lib_path)?;
+        if !self.development {
+            export::verify_host_contents(
+                &host,
+                &[lib_path.clone(), assets.join("NOTICES.txt")],
+                engine,
+                features,
+            )?;
+        }
+        export::seal_identity(&mut index, &lib_path)?;
+        fs::write(assets.join("project.json"), serde_json::to_vec(&index)?)?;
         let size = export::package_size(&export::list_files(staging.path())?)?;
         let limit = project
             .manifest
@@ -145,6 +170,8 @@ impl AndroidBuild<'_> {
             .arg(&manifest_file)
             .arg("-I")
             .arg(platform.join("android.jar"))
+            .arg("-S")
+            .arg(staging.path().join("res"))
             .arg("-A")
             .arg(staging.path().join("assets"))
             .arg("-F")
@@ -161,23 +188,26 @@ impl AndroidBuild<'_> {
             .arg(&apk)
             .arg(&aligned))?;
         fs::rename(&aligned, &apk)?;
-        run(Command::new(tools.join("apksigner"))
-            .arg("sign")
-            .arg("--ks")
-            .arg(host.join("debug.keystore"))
-            .arg("--ks-key-alias")
-            .arg("androiddebugkey")
-            .arg("--ks-pass")
-            .arg("pass:android")
-            .arg("--key-pass")
-            .arg("pass:android")
-            .arg(&apk))?;
-        run(Command::new(tools.join("apksigner"))
-            .arg("verify")
-            .arg(&apk))?;
+        if self.development {
+            run(Command::new(tools.join("apksigner"))
+                .arg("sign")
+                .arg("--ks")
+                .arg(host.join("debug.keystore"))
+                .arg("--ks-key-alias")
+                .arg("androiddebugkey")
+                .arg("--ks-pass")
+                .arg("pass:android")
+                .arg("--key-pass")
+                .arg("pass:android")
+                .arg(&apk))?;
+            run(Command::new(tools.join("apksigner"))
+                .arg("verify")
+                .arg(&apk))?;
+        }
         fs::remove_file(&manifest_file)?;
         fs::remove_dir_all(staging.path().join("assets"))?;
         fs::remove_dir_all(staging.path().join("lib"))?;
+        fs::remove_dir_all(staging.path().join("res"))?;
         let entries = export::list_files(staging.path())?;
         progress.publish(&index)?;
         ensure!(
@@ -186,8 +216,11 @@ impl AndroidBuild<'_> {
         );
         fs::rename(staging.path(), self.output)?;
         let mut report = json!({"target":"android","targetArch":"aarch64","revision":project.revision,
-            "path":self.output,"buildId":index["buildId"],"entrypoint":"Game.apk","buildProfile":"development",
+            "path":self.output,"buildId":index["buildId"],"entrypoint":"Game.apk","buildProfile":profile,"signature":signature,
             "applicationId":id,"packageFiles":entries.len(),"uncompressedBytes":size,"engine":engine,"cook":bundle.report});
+        if let Some(protection) = protection {
+            report["protection"] = protection;
+        }
         if let Some(limit) = limit {
             report["maxUncompressedBytes"] = json!(limit);
         }

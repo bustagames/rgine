@@ -42,12 +42,23 @@ The `presentationCue` schema describes items returned in the Rhai `present`
 array. Use preview tools to inspect the current cue and pool occupancy. Use
 `profile_run` to measure occupancy and overflow across the requested frames.
 
+For [sprites](architecture.md#sprite-contract), inspect the scene's `atlas`
+and `sprite_atlases`, the asset's `sprite_filter` and the `sprite` and
+`spriteCamera` schemas. Edit the registered Rhai script's `sprites` and
+`sprite_camera` results, then check `sprites` and `spriteCamera` in a
+preview snapshot. An invalid sprite rejects the tick or reload.
+
 For [CPU particle emitters](architecture.md#cpu-particle-emitters), inspect
 `scene.particles` and the `particleBurst` schema. A batch edit can use
 `{"op":"set_particles","scene":"room","particles":...}` to replace the
 configuration or pass null to remove it. Use `preview_snapshot` or
 `test_run` to inspect `particlePool` and `particleFirst`. `profile_run`
 reports sampled occupancy and overflow after the warmup.
+
+For [distance LOD](architecture.md#mesh-level-of-detail), inspect
+`stream_distance_lod` in the scene schema. Use `preview_snapshot` to read
+the current mesh lease in `assets.owners.lod` and its contribution to
+`assets.residentBytes`.
 
 For [clip blending](architecture.md#clip-selection-and-blending), inspect
 `scene.skeletons` and the `clipPlay` schema. Read the selected clip, tick and
@@ -58,6 +69,13 @@ For [scene physics](architecture.md#physics-module-contract), inspect `scene` an
 `physics.buildWeb` for the current scene set. Read `physics.bodies`,
 `physics.movements` and `physics.events` in preview snapshots. Use
 `preview_step` one tick at a time when inspecting individual events.
+
+For [native game modules](native-game-modules.md), read `nativeModules` in the
+capabilities resource. After a Rust change, queue `job_start` with the task
+`{"kind":"build_modules"}`, or with a `target` before an export, and restart the
+server when it has finished. The server runs the modules that it was started
+with and rejects a project whose modules changed. Snapshots show the committed
+`modules` and their `moduleDigest`.
 
 For [audio variation](architecture.md#audio-cue-variation), inspect `audioCue`
 in schemas and `audio_cues` in the project manifest. After a script emits
@@ -87,11 +105,12 @@ List game-defined content schemas and fixture parameters in the project guide. A
 | `error_explain` | Supply the `text` copied from an error window or log. Return the script file, line, column and function, the calling lines, and the engine functions of a panic. `symbols` names another [symbols folder](architecture.md#finding-the-cause-in-release-builds) than the project's `symbols/`. |
 | `import_plan`, `import_apply` | Preview or apply an authorized conversion plan. Return provenance, mappings, warnings, and actionable diagnostics. |
 | `build_export`, `job_status`, `job_cancel` | Queue a revision-pinned web-static or itch HTML5 export under `.rgine/builds`. Poll progress or request cancellation before publication. A completed job reports the artifact, total uncompressed bytes, the configured web budget if present, and an immutable `rgine://project/builds/JOB/project.json` manifest. An oversized export fails before publication. Release builds require a clean matching engine pin. |
-| `job_start`, `job_status`, `job_cancel` | Queue revision-pinned `test`, `profile`, or `cook` operations. Poll by the returned job ID. Duplicate operation IDs are idempotent for identical input in the current MCP session. |
+| `job_start`, `job_status`, `job_cancel` | Queue revision-pinned `test`, `profile`, `cook` or `build_modules` operations. Poll by the returned job ID. Duplicate operation IDs are idempotent for identical input in the current MCP session. |
 
 `build_export_profile` queues one target from a named project build profile.
 Check `exportTargets` and `pendingExportTargets` in the capabilities resource
-before queuing a build. An unfinished packaging target can appear in a named
+before queuing a build. Compare `renderingTier.minimum` with the target in
+`renderingTier.targetMaximums`, because a target below it is refused. An unfinished packaging target can appear in a named
 profile and supports `asset_cook`. An export job for that target fails before
 publishing an artifact.
 Supply `profileName`, `target`, `revision` and `operation`. Use

@@ -5,9 +5,101 @@ use rhai::{
     Scope,
     serde::{from_dynamic, to_dynamic},
 };
-use serde::{Deserialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use std::{cell::RefCell, fmt, rc::Rc};
+
+/// The state object that a script returned. Clones share it, and no one can
+/// change it. It is JSON to everything but the script.
+#[derive(Clone)]
+pub struct ScriptState {
+    json: Rc<Value>,
+    /// The same state as the script left it, which saves the next call a
+    /// conversion. Only state that JSON holds exactly is kept.
+    script: Option<Dynamic>,
+}
+
+impl From<Value> for ScriptState {
+    fn from(json: Value) -> Self {
+        Self {
+            json: Rc::new(json),
+            script: None,
+        }
+    }
+}
+
+impl std::ops::Deref for ScriptState {
+    type Target = Value;
+
+    fn deref(&self) -> &Value {
+        &self.json
+    }
+}
+
+impl fmt::Debug for ScriptState {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.json.fmt(out)
+    }
+}
+
+impl PartialEq for ScriptState {
+    fn eq(&self, other: &Self) -> bool {
+        self.json == other.json
+    }
+}
+
+impl Serialize for ScriptState {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.json.serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for ScriptState {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Value::deserialize(deserializer).map(Self::from)
+    }
+}
+
+/// An argument of a script call.
+enum Argument<'a> {
+    State(&'a ScriptState),
+    Json(&'a Value),
+}
+
+impl Argument<'_> {
+    fn value(&self) -> Result<Dynamic, Box<EvalAltResult>> {
+        match self {
+            Self::State(ScriptState {
+                script: Some(value),
+                ..
+            }) => Ok(value.clone()),
+            Self::State(state) => to_dynamic(&*state.json),
+            Self::Json(value) => to_dynamic(value),
+        }
+    }
+}
+
+/// State that a scene keeps between ticks.
+const MAX_STATE: usize = 256 * 1024;
+
+/// Whether the JSON text of a value fits in a number of bytes.
+pub(crate) fn json_fits(value: &Value, limit: usize) -> bool {
+    struct Room(usize);
+    impl std::io::Write for Room {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0 = self
+                .0
+                .checked_sub(bytes.len())
+                .ok_or(std::io::ErrorKind::WriteZero)?;
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    serde_json::to_writer(Room(limit), value).is_ok()
+}
 
 pub struct Script {
     path: String,
@@ -21,14 +113,16 @@ pub struct Script {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ViewChanges {
-    view: Value,
+    view: ScriptState,
     camera: Option<[f64; 5]>,
     #[serde(default)]
     cameras: std::collections::BTreeMap<String, [f64; 5]>,
     #[serde(default)]
     highlight: Vec<String>,
     #[serde(default)]
-    sprites: Vec<[i32; 6]>,
+    sprites: Vec<crate::Sprite>,
+    #[serde(default, deserialize_with = "crate::sprite::camera")]
+    sprite_camera: Option<[i32; 2]>,
     tilemap_offset: Option<[i32; 2]>,
     #[serde(default)]
     emit_particles: Vec<crate::ParticleBurst>,
@@ -39,8 +133,14 @@ struct ViewChanges {
 }
 
 /// Event fields that depend on the screen, its clock or its language.
-pub(crate) const LOCAL_EVENT: [&str; 5] =
-    ["viewport", "calendar", "target", "locale", "local_player"];
+pub(crate) const LOCAL_EVENT: [&str; 6] = [
+    "viewport",
+    "calendar",
+    "target",
+    "aim",
+    "locale",
+    "local_player",
+];
 /// The same for `event.input`.
 pub(crate) const LOCAL_INPUT: [&str; 4] = ["viewport", "calendar", "pointers", "touch"];
 
@@ -55,14 +155,16 @@ pub struct Changes {
     pub save_physics: bool,
     #[cfg(any(feature = "physics-2d", feature = "physics-3d"))]
     pub(crate) restore_physics: Option<Value>,
-    pub state: Value,
+    pub state: ScriptState,
     pub stream: Option<Vec<String>>,
     #[serde(default)]
     pub retain: std::collections::BTreeMap<String, Retained>,
     #[serde(default)]
     pub release: Vec<String>,
     #[serde(default)]
-    pub sprites: Vec<[i32; 6]>,
+    pub sprites: Vec<crate::Sprite>,
+    #[serde(default, deserialize_with = "crate::sprite::camera")]
+    pub sprite_camera: Option<[i32; 2]>,
     #[serde(default)]
     pub tiles: Vec<crate::TileEdit>,
     pub tilemap_offset: Option<[i32; 2]>,
@@ -70,6 +172,11 @@ pub struct Changes {
     pub emit_particles: Vec<crate::ParticleBurst>,
     #[serde(default)]
     pub poses: std::collections::BTreeMap<String, [f64; 4]>,
+    /// Mesh frames by entity ID. Entities left out show their `asset`.
+    #[serde(default)]
+    pub frames: std::collections::BTreeMap<String, u32>,
+    #[serde(default)]
+    pub crowds: std::collections::BTreeMap<String, crate::CrowdControl>,
     /// Clip selections by entity ID. Entities left out keep their clip.
     #[serde(default)]
     pub animations: std::collections::BTreeMap<String, crate::ClipPlay>,
@@ -92,7 +199,10 @@ pub struct Changes {
     pub(crate) present: Vec<crate::presentation_pool::PresentationCue>,
     /// The state of the `view` function, if it ran.
     #[serde(skip)]
-    pub view_state: Option<Value>,
+    pub view_state: Option<ScriptState>,
+    /// What the native modules of the tick return.
+    #[serde(skip)]
+    pub(crate) modules: crate::modules::ModuleTick,
 }
 
 /// An asset ID, or a map that also says when the asset may go.
@@ -142,6 +252,7 @@ impl Changes {
             ("cameras", !self.cameras.is_empty()),
             ("highlight", !self.highlight.is_empty()),
             ("sprites", !self.sprites.is_empty()),
+            ("sprite_camera", self.sprite_camera.is_some()),
             ("tilemap_offset", self.tilemap_offset.is_some()),
             ("emit_particles", !self.emit_particles.is_empty()),
             ("present", !self.present.is_empty()),
@@ -361,19 +472,29 @@ impl Script {
         self.has_view
     }
 
-    /// Call a script function and read its result. No script value outlives this.
-    fn call<T: DeserializeOwned>(&self, name: &str, args: &[&Value]) -> Result<T> {
+    /// Call a script function and read its result, with the script's own form of
+    /// the `state` field. No other script value outlives this, and that one
+    /// holds no closure, so it cannot keep a captured variable alive.
+    fn call<T: DeserializeOwned>(
+        &self,
+        name: &str,
+        state: &str,
+        args: &[Argument],
+    ) -> Result<(T, Option<Dynamic>)> {
         let (result, captured) = rhai::release_captures(|| {
             let args = args
                 .iter()
-                .map(to_dynamic)
+                .map(Argument::value)
                 .collect::<Result<Vec<_>, _>>()
                 .map_err(|error| anyhow!("{}: {error}", self.path))?;
             let output = self
                 .engine
                 .call_fn::<Map>(&mut Scope::new(), &self.ast, name, args)
                 .map_err(|error| self.failure(name, &error))?;
+            let kept = output.get(state).filter(|state| state.is_json_data());
+            let kept = kept.cloned();
             from_dynamic(&Dynamic::from(output))
+                .map(|result| (result, kept))
                 .map_err(|error| anyhow!("{}: invalid {name} result: {error}", self.path))
         });
         // An error of the call itself is the more useful one.
@@ -411,21 +532,27 @@ impl Script {
 
     /// Run `view` after `update` and add its results to `changes`. It gets a
     /// copy of the shared state and has no way to return one.
-    pub fn view(&self, changes: &mut Changes, view: &Value, event: &Value) -> Result<()> {
+    pub fn view(&self, changes: &mut Changes, view: &ScriptState, event: &Value) -> Result<()> {
         if let Some(name) = changes.local_field() {
             return Err(anyhow!(
                 "{}: update returned {name}. In a scene with a view function, return it from view",
                 self.path
             ));
         }
-        let result: ViewChanges = self.call("view", &[&changes.state, view, event])?;
+        let args = [
+            Argument::State(&changes.state),
+            Argument::State(view),
+            Argument::Json(event),
+        ];
+        let (mut result, kept): (ViewChanges, _) = self.call("view", "view", &args)?;
+        result.view.script = kept;
         ensure!(
             result.view.is_object(),
             "{}: view must return an object in view",
             self.path
         );
         ensure!(
-            serde_json::to_vec(&result.view)?.len() <= 262144,
+            json_fits(&result.view, MAX_STATE),
             "{}: view state exceeds 256 KiB",
             self.path
         );
@@ -434,6 +561,7 @@ impl Script {
         changes.cameras = result.cameras;
         changes.highlight = result.highlight;
         changes.sprites = result.sprites;
+        changes.sprite_camera = result.sprite_camera;
         changes.tilemap_offset = result.tilemap_offset;
         changes.emit_particles = result.emit_particles;
         changes.present = result.present;
@@ -442,17 +570,19 @@ impl Script {
         Ok(())
     }
 
-    // Only JSON state crosses the boundary. A failed call cannot partially mutate a live session.
-    pub fn update(&self, state: &Value, event: &Value, verbose: bool) -> Result<Changes> {
+    // Only JSON data crosses the boundary. A failed call cannot partially mutate a live session.
+    pub fn update(&self, state: &ScriptState, event: &Value, verbose: bool) -> Result<Changes> {
         self.output.borrow_mut().verbose = verbose;
-        let result: Changes = self.call("update", &[state, event])?;
+        let args = [Argument::State(state), Argument::Json(event)];
+        let (mut result, kept): (Changes, _) = self.call("update", "state", &args)?;
+        result.state.script = kept;
         ensure!(
             result.state.is_object(),
             "{}: update must return an object in state",
             self.path
         );
         ensure!(
-            serde_json::to_vec(&result.state)?.len() <= 262144,
+            json_fits(&result.state, MAX_STATE),
             "{}: state exceeds 256 KiB",
             self.path
         );
@@ -520,12 +650,28 @@ mod tests {
 
     fn run(body: &str) -> Result<Changes> {
         let source = format!("fn update(state, event) {{\n{body}\n}}");
-        Script::compile("game.rhai", &source)?.update(&json!({"n":2}), &json!({}), true)
+        Script::compile("game.rhai", &source)?.update(&json!({"n":2}).into(), &json!({}), true)
     }
 
     fn rejected(body: &str, message: &str) {
         let error = run(body).err().expect("a cyclic script").to_string();
         assert!(error.contains(message), "{body}: {error}");
+    }
+
+    #[test]
+    fn math_gives_the_same_bits_on_every_platform() -> Result<()> {
+        // The libraries of Linux, macOS or Wasm round some of these otherwise.
+        let changes = run("let power = 0.16; power **= 1.7;
+            #{state: #{sin: sin(0.48), cos: cos(0.24), atan: atan(0.05, 3.0),
+                power: 0.12 ** 1.7, assigned: power}}")?;
+        assert_eq!(
+            *changes.state,
+            json!({"sin":0.46177917554148284, "cos":0.9713379748520296,
+                "atan":0.016665123713940747, "power":0.027202456111493405,
+                "assigned":0.04436126996192938})
+        );
+        assert_eq!(crate::math::sin_cos(0.029722959).0, 0.029718582);
+        Ok(())
     }
 
     #[test]
@@ -536,7 +682,71 @@ mod tests {
             let add = |v| { count += v; };
             for v in kept { add.call(v); }
             #{state: #{kept: kept, count: count}}")?;
-        assert_eq!(changes.state, json!({"kept":[2, 3], "count":5}));
+        assert_eq!(*changes.state, json!({"kept":[2, 3], "count":5}));
+        Ok(())
+    }
+
+    #[test]
+    fn copies_of_arrays_and_maps_stay_independent() -> Result<()> {
+        let source = "fn poke(map) { map.list[0].n += 1; map.list.push(9); map }
+            fn update(state, event) {
+                const FIXED = #{list: [#{n: 5}]};
+                let copy = state;
+                copy.list[0].n = 7;
+                let row = copy.list;
+                row[0].n = 8;
+                row += [1];
+                let poked = poke(state);
+                let mine = FIXED;
+                mine.list[0].n = 6;
+                let twice = [row, row];
+                twice[0][0].n = 0;
+                for item in copy.list { item.n = 100; }
+                #{state: #{state: state, copy: copy, row: row, poked: poked, fixed: FIXED,
+                    mine: mine, twice: twice}}
+            }";
+        let state = ScriptState::from(json!({"list":[{"n":1}]}));
+        let script = Script::compile("game.rhai", source)?;
+        let first = script.update(&state, &json!({}), true)?;
+        assert_eq!(
+            *first.state,
+            json!({"state":{"list":[{"n":1}]}, "copy":{"list":[{"n":7}]},
+                "row":[{"n":8}, 1], "poked":{"list":[{"n":2}, 9]},
+                "fixed":{"list":[{"n":5}]}, "mine":{"list":[{"n":6}]},
+                "twice":[[{"n":0}, 1], [{"n":8}, 1]]})
+        );
+        assert_eq!(*state, json!({"list":[{"n":1}]}));
+        Ok(())
+    }
+
+    #[test]
+    fn kept_state_equals_state_read_from_json() -> Result<()> {
+        let source = "fn update(state, event) {
+                if state.contains(\"mark\") {
+                    return #{state: #{kind: type_of(state.mark), tag: state.count.tag}};
+                }
+                let count = 1;
+                if event.tagged { count.tag = 3; }
+                state.mark = if event.tagged { 1 } else { 'x' };
+                state.count = count;
+                state.wide = [0.5, 2.0, (), true, \"text\"];
+                if event.plain { state.mark = \"x\"; }
+                #{state: state}
+            }";
+        let script = Script::compile("game.rhai", source)?;
+        for (event, kept) in [
+            (json!({"tagged":false, "plain":false}), false),
+            (json!({"tagged":true, "plain":false}), false),
+            (json!({"tagged":false, "plain":true}), true),
+        ] {
+            let first = script.update(&json!({}).into(), &event, true)?.state;
+            assert_eq!(first.script.is_some(), kept, "{event}");
+            let next = script.update(&first, &event, true)?.state;
+            let loaded = ScriptState::from(Value::clone(&first));
+            assert_eq!(next, script.update(&loaded, &event, true)?.state, "{event}");
+            // The kept state is still what it was before the call.
+            assert_eq!(first, loaded);
+        }
         Ok(())
     }
 

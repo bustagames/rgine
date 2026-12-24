@@ -6,6 +6,7 @@ mod audio;
 mod audio_cue;
 mod build_profile;
 mod controls;
+mod crowd;
 mod display;
 mod failure;
 mod foot_ik;
@@ -15,9 +16,13 @@ mod input_settings;
 #[cfg(feature = "scene-inspector")]
 mod inspector;
 mod lights;
+mod loading;
 mod log;
 mod material;
+mod math;
 mod memory;
+mod modules;
+mod motion;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
 mod particles;
@@ -45,6 +50,8 @@ mod script;
 mod services;
 mod session;
 mod spatial_audio;
+mod sprite;
+mod tier;
 mod tilemap;
 
 pub use animation::{Clip, ClipPlay, Influence, Joint, Skeleton, Skin, Track, VertexWeights};
@@ -54,6 +61,9 @@ pub use audio::*;
 pub use audio_cue::{AudioCue, SoundPlayback};
 pub use build_profile::{BuildMode, BuildOptions, BuildProfile, ExportTarget};
 pub use controls::{ActionSource, AxisValue, PlayerInput, PlayerStatus};
+pub use crowd::{
+    Crowd, CrowdControl, CrowdGroups, CrowdMember, CrowdPath, CrowdPose, MAX_CROWD, avoid_overlaps,
+};
 pub use display::*;
 pub use failure::{
     BuildIdentity, Defect, FailureReport, PanicRecord, Pool, error_code, install_panic_hook,
@@ -72,9 +82,15 @@ pub use input_settings::{
 #[cfg(feature = "scene-inspector")]
 pub use inspector::InspectorEdit;
 pub use lights::{Light2d, LightSpace2d, Lighting2d, LocalLight, MAX_LOCAL_LIGHTS};
+pub use loading::*;
 pub use log::{Level, Log, LoggedError, Record};
-pub use material::{Blend, CustomMaterial, MAX_MATERIAL_PARAMS, MaterialParam, ShaderMaterial};
+pub use material::{
+    Blend, CustomMaterial, MAX_MATERIAL_PARAMS, MaterialParam, MaterialTier, ShaderMaterial,
+};
 pub use memory::{GPU_POSE_BYTES, GPU_VERTEX_BYTES, GpuWork, MemoryLimits, scene_gpu_bytes};
+#[cfg(feature = "game-modules")]
+pub use modules::{LinkedModule, linked_modules};
+pub use modules::{MODULE_CAPABILITIES, ModuleCost, NativeModule};
 #[cfg(not(target_arch = "wasm32"))]
 pub use native::*;
 pub use particles::{ContinuousEmission, Emitter, ParticleBurst, ParticleDraw, Particles};
@@ -92,12 +108,14 @@ pub use physics3d::*;
 pub use presentation_pool::*;
 pub use project::*;
 use script::Script;
-pub use script::{ScriptError, ScriptPlace, compact_script, script_line_map};
+pub use script::{ScriptError, ScriptPlace, ScriptState, compact_script, script_line_map};
 pub use services::{
     Capability, RewardProvider, RewardStatus, ServiceConfig, ServiceRequest, ServiceResult,
 };
 pub use session::*;
 pub use spatial_audio::{SpatialSound, SpatialVoice};
+pub use sprite::{Sprite, StyledSprite};
+pub use tier::{Tier, TierRange};
 pub use tilemap::{TileChunk, TileEdit, TileLayer, TilePhase, Tilemap, TilemapState};
 
 use anyhow::{Context, Result, ensure};
@@ -167,6 +185,10 @@ fn run_scenario(
     let result = run_steps(driver, name, scenario, progress, observe);
     let log = driver.current().log();
     let mut result = result.map_err(|error| LoggedError::attach(error, log))?;
+    let modules = driver.current().project.module_set();
+    if !modules.is_empty() {
+        result["modules"] = json!(modules);
+    }
     if log.records().len() > 0 {
         result["log"] = json!(log.records().collect::<Vec<_>>());
     }

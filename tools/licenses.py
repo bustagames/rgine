@@ -1,6 +1,7 @@
 """Check every Cargo dependency. Optionally collect notices for the browser runtime."""
 from pathlib import Path
 import json
+import os
 import re
 import subprocess
 import sys
@@ -25,14 +26,18 @@ def choose(expr):
     return next((lic for lic in ALLOWED if lic in choices), None)
 
 
-def inventory(platform=None, features=""):
+def inventory(platform=None, features="", root_package="rgine-render"):
     executable = "cargo" if sys.platform == "win32" else "tools/cargo"
-    command = [executable, "metadata", "--locked", "--all-features", "--format-version", "1"]
+    # The player of a game with native modules has a workspace of its own.
+    game = os.environ.get("RGINE_GAME_MODULES") if platform and root_package == "rgine-render" else None
+    workspace = ["--manifest-path", str(Path(game) / "Cargo.toml")] if game else []
+    command = [executable, "metadata", "--locked", "--all-features", "--format-version", "1",
+               *workspace]
     metadata = json.loads(subprocess.check_output(command, cwd=ROOT))
     packages = {p["id"]: p for p in metadata["packages"]}
-    tree = [executable, "tree", "--locked", "--prefix", "none"]
+    tree = [executable, "tree", "--locked", "--prefix", "none", *workspace]
     if platform:
-        tree.extend(["-p", "rgine-render", "--target", platform,
+        tree.extend(["-p", "rgine-game-player" if game else root_package, "--target", platform,
                      "--edges", "normal", "--features", features])
     else:
         tree.extend(["--workspace", "--all-features", "--target", "all"])
@@ -44,6 +49,8 @@ def inventory(platform=None, features=""):
     for key, p in packages.items():
         if (p["name"], p["version"]) not in active:
             continue
+        if game and not p["source"]:
+            continue  # The owner of the game licenses its own crates.
         policy = choose(p["license"])
         if not policy:
             raise SystemExit(f'License review required for {p["name"]} {p["version"]}: {p["license"]}')
@@ -61,6 +68,14 @@ def inventory(platform=None, features=""):
                    "Copyright 2022 The Noto Project Authors\n"
                    "https://github.com/notofonts/notofonts.github.io\n"
                    "https://github.com/notofonts/symbols")
+    if platform != "wasm32-unknown-unknown":
+        # Games in Arabic or Japanese carry these, whole or in part.
+        notices.append("Noto Sans Arabic — SIL Open Font License 1.1\n"
+                       "Copyright 2022 The Noto Project Authors\n"
+                       "https://github.com/notofonts/arabic")
+        notices.append("Noto Sans JP — SIL Open Font License 1.1\n"
+                       "Copyright 2014-2021 Adobe (http://www.adobe.com/)\n"
+                       "https://github.com/notofonts/noto-cjk")
     notices.append((ROOT / "assets/fonts/OFL.txt").read_text(encoding="utf8"))
     rhai = ROOT / "vendor/rhai"
     notices.append("Rhai 1.27.0 (MIT OR Apache-2.0)")
@@ -103,5 +118,7 @@ if __name__ == "__main__":
     if len(sys.argv) >= 2:
         Path(sys.argv[1]).write_text(
             inventory(sys.argv[3] if len(sys.argv) > 3 else "wasm32-unknown-unknown",
-                      features=sys.argv[2] if len(sys.argv) > 2 else ""), encoding="utf8"
+                      features=sys.argv[2] if len(sys.argv) > 2 else "",
+                      root_package=sys.argv[4] if len(sys.argv) > 4 else "rgine-render"),
+            encoding="utf8"
         )

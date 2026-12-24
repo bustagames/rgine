@@ -4,10 +4,11 @@ use rgine_host::{
     native_failure::catch,
     platform::{Graphics, Touch},
 };
-use rgine_runtime::{Defect, PointerPhase};
+use rgine_runtime::{Defect, PointerPhase, TierRange};
 use std::{
     collections::BTreeMap,
     sync::{Arc, mpsc},
+    time::Duration,
 };
 use winit::window::Window;
 
@@ -17,16 +18,17 @@ pub struct DesktopSurface {
     config: wgpu::SurfaceConfiguration,
     renderer: Renderer,
     ui: UiOverlay,
+    range: TierRange,
     pub adapter: String,
     pub backend: String,
 }
 
 impl DesktopSurface {
-    pub fn new(window: Arc<Window>) -> Result<Self> {
+    pub fn new(window: Arc<Window>, range: TierRange) -> Result<Self> {
         if cfg!(target_os = "windows") {
-            return match Self::with_backend(&window, wgpu::Backends::VULKAN) {
+            return match Self::with_backend(&window, wgpu::Backends::VULKAN, range) {
                 Ok(surface) => Ok(surface),
-                Err(vulkan) => Self::with_backend(&window, wgpu::Backends::DX12).map_err(|dx12|
+                Err(vulkan) => Self::with_backend(&window, wgpu::Backends::DX12, range).map_err(|dx12|
                     anyhow::anyhow!("could not initialize Windows graphics (Vulkan: {vulkan:#}; Direct3D 12: {dx12:#})")
                 ),
             };
@@ -36,10 +38,14 @@ impl DesktopSurface {
         } else {
             wgpu::Backends::VULKAN
         };
-        Self::with_backend(&window, backend)
+        Self::with_backend(&window, backend, range)
     }
 
-    fn with_backend(window: &Arc<Window>, backends: wgpu::Backends) -> Result<Self> {
+    fn with_backend(
+        window: &Arc<Window>,
+        backends: wgpu::Backends,
+        range: TierRange,
+    ) -> Result<Self> {
         let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
             backends,
             ..Default::default()
@@ -55,7 +61,7 @@ impl DesktopSurface {
             .get_default_config(&adapter, width, height)
             .ok_or_else(|| anyhow::anyhow!("no compatible native surface format"))?;
         config.present_mode = wgpu::PresentMode::Fifo;
-        let renderer = pollster::block_on(Renderer::new(&adapter, config.format, false))?;
+        let renderer = pollster::block_on(Renderer::new(&adapter, config.format, false, &range))?;
         let mut ui = UiOverlay::new(&renderer.device, config.format)?;
         let plain = config.format.remove_srgb_suffix();
         let flags = adapter.get_downlevel_capabilities().flags;
@@ -73,9 +79,14 @@ impl DesktopSurface {
             config,
             renderer,
             ui,
+            range,
             adapter: info.name,
             backend: format!("{:?}", info.backend),
         })
+    }
+
+    pub fn tier(&self) -> rgine_runtime::Tier {
+        self.renderer.tier
     }
 
     pub fn window(&self) -> &Window {
@@ -278,9 +289,22 @@ fn surface_size(window: &Window) -> winit::dpi::PhysicalSize<u32> {
     }
 }
 
+impl DesktopSurface {
+    /// The time between two refreshes of a display that is faster than the
+    /// simulation. Slower and unknown ones show each tick as it is.
+    pub fn fast_refresh(&self) -> Option<Duration> {
+        let monitor = self.window.current_monitor()?;
+        let rate = f64::from(monitor.refresh_rate_millihertz()?) / 1000.;
+        // Some 60 Hz displays report a little more.
+        (rate > f64::from(rgine_runtime::TICK_RATE) * 1.05)
+            .then(|| Duration::from_secs_f64(1. / rate))
+    }
+}
+
 impl Graphics for DesktopSurface {
     fn description(&self) -> String {
-        format!("{} {}", self.backend, self.adapter)
+        let tier = self.renderer.tier.name();
+        format!("{} {}, {tier} tier", self.backend, self.adapter)
     }
 
     fn draw(&mut self, game: &Session, hud: Option<&HudLayout>) -> Result<bool> {
@@ -334,12 +358,12 @@ impl Graphics for DesktopSurface {
 
     fn restart(self) -> Result<Self> {
         // The window outlives the renderer, even if releasing that one panics.
-        let window = self.window.clone();
+        let (window, range) = (self.window.clone(), self.range);
         let _ = catch(|| {
             drop(self);
             Ok(())
         });
-        Self::new(window)
+        Self::new(window, range)
     }
 }
 

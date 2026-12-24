@@ -4,7 +4,6 @@ from pathlib import Path
 from random import Random
 import json
 import struct
-import wave
 
 SAMPLE = Path(__file__).resolve().parents[1]
 rng = Random(73)
@@ -265,7 +264,7 @@ def scenery():
         mass(wet,(x,.83,-10.23),(.97,h,1.07),ROCK,(.53,.64,.68),10,7)
     for side in (-1,1):
         for _ in range(12):
-            mass(wet,(5.9+side*rand(.95,2.24),rand(.02,1.4),-9.24),
+            mass(wet,(5.9+side*rand(.95,2.24),rand(.02,1.4),-10.45),
                  (rand(.4,.91),rand(.38,1.18),rand(.44,.97)),ROCK,(.63,.69,.71))
     mesh.save("cliffs")
     wet.save("shore")
@@ -273,46 +272,37 @@ def scenery():
 
 def waterfall():
     falls = Mesh()
-    for i in range(32):
-        x = 5.12+i*.048
-        speed = rand(.8,1.24)
-        width = rand(.026,.048)
-        top = rand(2.05,2.21)
-        for j in range(20):
-            for side,k in ((-1,0),(1,0),(1,1),(-1,0),(1,1),(-1,1)):
-                t = (j+k)/20
-                p = (x+side*width*(1+.48*t), top-(top+.24)*t*t, -9.62 + 1.45*speed*t)
-                falls.vertex(p,scale((.17,.54,.63),speed),((i+(side+1)/2)/32,t))
-    falls.save("cascade")
+    # Shared vertices across neighbouring ribbons form one unbroken curtain.
+    # Small ripples retain the uneven flow without open gaps between strips.
+    def point(column, row):
+        t = row / 20
+        x = 5.08 + column * 1.62 / 32
+        top = 2.13 + .035 * sin(column * .71)
+        return (x + .012 * sin(column * .58 + t * 9) * t,
+                top - (top + .24) * t * t,
+                -9.62 + 1.45 * t + .025 * sin(column * .47 + t * 11) * t)
 
-    # Seeded filtered noise gives the interaction a short rush of water.
-    rate = 22050
-    samples = bytearray()
-    low = high = 0.
-    for i in range(rate*5):
-        noise = rand(-1,1)
-        low += .028*(noise-low)
-        high += .31*(noise-high)
-        gain = min(1, i/(rate*.28), (rate*5-i)/(rate*.9))
-        gain *= .84 + .09*sin(i*3/rate) + .07*sin(i*7/rate)
-        samples.extend(struct.pack("<h",int((low*.64 + high*.24)*gain*26000)))
-    with wave.open(str(SAMPLE / "assets/audio/falls.wav"), "wb") as out:
-        out.setparams((1,2,rate,0,"NONE",""))
-        out.writeframes(samples)
+    for i in range(32):
+        for j in range(20):
+            for column, row in ((i,j),(i+1,j),(i+1,j+1),(i,j),(i+1,j+1),(i,j+1)):
+                shimmer = .94 + .08 * sin(column * .83 + row * .21)
+                falls.vertex(point(column,row),scale((.17,.54,.63),shimmer),(column/32,row/20))
+    falls.save("cascade")
 
 
 def deck():
     mesh = Mesh()
-    # Cross the shallows from the west bank. Coordinates are relative to the marker.
-    for i in range(18):
+    # Span the entire pool from the west bank to dry ground on the east bank.
+    # Coordinates are relative to the marker at x=4, z=-8.
+    for i in range(36):
         x = -3.65 + i*.24
         branch(mesh,(x,.035,-.82),(x,.035,.82),.13,.13,8)
     for side in (-1,1):
         z = side*.79
-        for i in (0,6,12,17):
+        for i in (0,9,18,27,35):
             x = -3.65 + i*.24
             branch(mesh,(x,-1.,z),(x,.82,z),.077,.062)
-        branch(mesh,(-3.65,.74,z),(.43,.74,z),.045,.045)
+        branch(mesh,(-3.65,.74,z),(4.75,.74,z),.045,.045)
     mesh.save("lookout")
 
 

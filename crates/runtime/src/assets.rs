@@ -7,46 +7,119 @@ use std::{
     sync::Arc,
 };
 
-/// A cooked triangle list. RGM1 stores xyz and linear RGB. RGM2 adds UV.
+/// A cooked triangle list. RGM1 stores xyz and linear RGB, RGM2 adds UV,
+/// and RGM3 adds material sections, normals, and handed tangents.
 pub struct Mesh {
     pub has_uv: bool,
     pub vertices: Vec<[f32; 8]>,
+    pub normals: Vec<[f32; 3]>,
+    pub tangents: Vec<[f32; 4]>,
+    pub sections: Vec<MeshSection>,
+}
+
+pub struct MeshSection {
+    pub material_id: u32,
+    pub vertices: std::ops::Range<usize>,
 }
 
 impl Mesh {
-    fn layout(bytes: &[u8]) -> Result<(&[u8], usize, bool)> {
-        let (body, stride, legacy) = if let Some(body) = bytes.strip_prefix(b"RGM1") {
-            (body, 24, true)
+    fn layout(bytes: &[u8]) -> Result<(&[u8], usize, bool, Vec<MeshSection>)> {
+        let (body, stride, legacy, sections) = if let Some(body) = bytes.strip_prefix(b"RGM1") {
+            (body, 24, true, Vec::new())
         } else if let Some(body) = bytes.strip_prefix(b"RGM2") {
-            (body, 32, false)
+            (body, 32, false, Vec::new())
+        } else if let Some(body) = bytes.strip_prefix(b"RGM3") {
+            ensure!(body.len() >= 4, "RGM3 section count is missing");
+            let count = u32::from_le_bytes(body[..4].try_into()?) as usize;
+            ensure!(
+                (1..=4096).contains(&count),
+                "RGM3 section count must be 1..4096"
+            );
+            let table_len = count
+                .checked_mul(8)
+                .context("RGM3 section table is too large")?;
+            ensure!(
+                body.len() >= 4 + table_len,
+                "RGM3 section table is incomplete"
+            );
+            let mut sections = Vec::with_capacity(count);
+            let mut first = 0_usize;
+            for entry in body[4..4 + table_len].as_chunks::<8>().0 {
+                let material_id = u32::from_le_bytes(entry[..4].try_into()?);
+                let triangles = u32::from_le_bytes(entry[4..].try_into()?) as usize;
+                ensure!(triangles > 0, "RGM3 section has no triangles");
+                let end = first
+                    .checked_add(
+                        triangles
+                            .checked_mul(3)
+                            .context("RGM3 vertex count overflow")?,
+                    )
+                    .context("RGM3 vertex count overflow")?;
+                sections.push(MeshSection {
+                    material_id,
+                    vertices: first..end,
+                });
+                first = end;
+            }
+            let payload = &body[4 + table_len..];
+            ensure!(
+                first.checked_mul(60) == Some(payload.len()),
+                "RGM3 vertex payload does not match its sections"
+            );
+            (payload, 60, false, sections)
         } else {
-            anyhow::bail!("missing RGM1 or RGM2 header")
+            anyhow::bail!("missing RGM1, RGM2 or RGM3 header")
         };
         ensure!(
             !body.is_empty() && body.len().is_multiple_of(stride * 3),
             "incomplete triangles"
         );
-        Ok((body, stride, legacy))
+        Ok((body, stride, legacy, sections))
     }
 
     pub fn decode(bytes: &[u8]) -> Result<Self> {
-        let (body, stride, legacy) = Self::layout(bytes)?;
+        let (body, stride, legacy, sections) = Self::layout(bytes)?;
         let mut vertices = Vec::with_capacity(body.len() / stride);
+        let mut normals = Vec::new();
+        let mut tangents = Vec::new();
         for record in body.chunks_exact(stride) {
             let mut v = [0.; 8];
             for (dst, bytes) in v
                 .iter_mut()
                 .take(if legacy { 6 } else { 8 })
-                .zip(record.as_chunks::<4>().0)
+                .zip(record[..if legacy { 24 } else { 32 }].as_chunks::<4>().0)
             {
                 *dst = f32::from_le_bytes(*bytes);
             }
             vertices.push(v);
+            if stride == 60 {
+                let mut normal = [0.; 3];
+                let mut tangent = [0.; 4];
+                for (value, bytes) in normal.iter_mut().zip(record[32..44].as_chunks::<4>().0) {
+                    *value = f32::from_le_bytes(*bytes);
+                }
+                for (value, bytes) in tangent.iter_mut().zip(record[44..60].as_chunks::<4>().0) {
+                    *value = f32::from_le_bytes(*bytes);
+                }
+                ensure!(
+                    normal.iter().all(|v| v.is_finite())
+                        && tangent.iter().all(|v| v.is_finite())
+                        && normal.iter().map(|v| v * v).sum::<f32>() > 0.25
+                        && tangent[..3].iter().map(|v| v * v).sum::<f32>() > 0.25
+                        && matches!(tangent[3], -1.0 | 1.0),
+                    "invalid RGM3 normal or tangent"
+                );
+                normals.push(normal);
+                tangents.push(tangent);
+            }
         }
         Self::validate_vertices(&vertices, legacy)?;
         Ok(Self {
             vertices,
             has_uv: !legacy,
+            normals,
+            tangents,
+            sections,
         })
     }
 
@@ -64,8 +137,21 @@ impl Mesh {
     }
 
     pub(crate) fn vertex_count(bytes: &[u8]) -> Result<usize> {
-        let (body, stride, _) = Self::layout(bytes)?;
+        let (body, stride, _, _) = Self::layout(bytes)?;
         Ok(body.len() / stride)
+    }
+
+    fn expected_bytes(bytes: &[u8]) -> Result<usize> {
+        let (body, stride, _, sections) = Self::layout(bytes)?;
+        Ok(body.len() / stride * (if stride == 60 { 60 } else { 32 })
+            + sections.len() * std::mem::size_of::<MeshSection>())
+    }
+
+    fn resident_bytes(&self) -> usize {
+        self.vertices.len() * 32
+            + self.normals.len() * 12
+            + self.tangents.len() * 16
+            + self.sections.len() * std::mem::size_of::<MeshSection>()
     }
 }
 
@@ -122,7 +208,7 @@ impl Image {
 impl Resident {
     pub(crate) fn len(&self) -> usize {
         match self {
-            Self::Mesh(data) => data.vertices.len() * 32,
+            Self::Mesh(data) => data.resident_bytes(),
             Self::Image(data) => data.rgba.len(),
             Self::Bytes(data) => data.len(),
         }
@@ -247,16 +333,27 @@ impl Project {
                 }))
             }
             DecodedMedia::Vertices(vertices) if path.ends_with(".rgm") => {
-                let (body, stride, legacy) = Mesh::layout(source)?;
+                let (body, stride, legacy, _) = Mesh::layout(source)?;
                 ensure!(
                     body.len() / stride == vertices.len(),
                     "invalid decoded mesh for {path}"
                 );
                 Mesh::validate_vertices(&vertices, legacy)?;
-                Resident::Mesh(Arc::new(Mesh {
-                    vertices,
-                    has_uv: !legacy,
-                }))
+                let mesh = if stride == 60 {
+                    let mut mesh = Mesh::decode(source)?;
+                    ensure!(mesh.vertices == vertices, "invalid decoded mesh for {path}");
+                    mesh.vertices = vertices;
+                    mesh
+                } else {
+                    Mesh {
+                        vertices,
+                        has_uv: !legacy,
+                        normals: Vec::new(),
+                        tangents: Vec::new(),
+                        sections: Vec::new(),
+                    }
+                };
+                Resident::Mesh(Arc::new(mesh))
             }
             _ => anyhow::bail!("unexpected decoded media type for {path}"),
         };
@@ -379,14 +476,18 @@ impl Residency {
                     .read_info()
                     .with_context(|| path.clone())?;
                 let (w, h) = info.info().size();
-                if let Some(scene) = project
+                if let Some((_, size)) = project
                     .scenes
                     .values()
-                    .find(|scene| scene.atlas.as_ref() == Some(id))
+                    .flat_map(crate::Scene::sprite_sheets)
+                    .find(|(name, _)| *name == id)
                 {
                     let grid = project.manifest.assets[id].sprite_grid.unwrap_or([w, h]);
                     ensure!(
-                        w <= grid[0] && h <= grid[1] && grid == scene.atlas_size,
+                        w <= grid[0]
+                            && h <= grid[1]
+                            && grid == size
+                            && info.info().animation_control.is_none(),
                         "invalid atlas dimensions for {path}"
                     );
                 }
@@ -396,8 +497,7 @@ impl Residency {
                 );
                 u64::from(w) * u64::from(h) * 4
             } else if path.ends_with(".rgm") {
-                let (body, stride, _) = Mesh::layout(source).with_context(|| path.clone())?;
-                (body.len() / stride) as u64 * 32
+                Mesh::expected_bytes(source).with_context(|| path.clone())? as u64
             } else {
                 source.len() as u64
             };
@@ -554,6 +654,32 @@ impl Residency {
     }
 
     /// Settle leases after a scene change, once the new scene holds its assets.
+    pub(crate) fn select_lod(
+        &mut self,
+        project: &Project,
+        scene: &Scene,
+        levels: &BTreeMap<usize, usize>,
+    ) -> Result<()> {
+        let mut roots = Vec::new();
+        for (&index, &level) in levels {
+            let (mesh, frames) = scene.entities[index].components.mesh_family(level);
+            roots.push(mesh.to_owned());
+            roots.extend(frames.iter().cloned());
+        }
+        roots.sort_unstable();
+        roots.dedup();
+        if roots.is_empty() {
+            self.release("lod");
+        } else if self
+            .leases
+            .get("lod")
+            .is_none_or(|lease| lease.roots != roots)
+        {
+            self.acquire(project, "lod", &roots)?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn change_scene(&mut self) {
         self.release("stream");
         let mut ended = Vec::new();
@@ -605,6 +731,11 @@ impl Residency {
     }
 
     pub fn payload(&self, id: &str) -> Option<&[u8]> {
+        self.shared_payload(id).map(|data| &**data)
+    }
+
+    /// The same bytes, for a user that keeps them after the lease ends.
+    pub fn shared_payload(&self, id: &str) -> Option<&Arc<[u8]>> {
         match self.live.get(id)? {
             Resident::Bytes(data) => Some(data),
             _ => None,
@@ -694,6 +825,7 @@ impl Residency {
         project: &Project,
         scene: &Scene,
         change: &Changes,
+        levels: &BTreeMap<usize, usize>,
     ) -> Result<Self> {
         let mut next = self.stage();
         if next.has_sound() {
@@ -724,7 +856,7 @@ impl Residency {
         next.keep_preloads(scene);
         next.skipped.clear();
         for (owner, lease) in &self.leases {
-            if owner == "scene" || !next.leases.contains_key(owner) {
+            if owner == "scene" || owner == "lod" || !next.leases.contains_key(owner) {
                 continue;
             }
             // Do not load changed content again for an asset that may go anyway.
@@ -733,6 +865,11 @@ impl Residency {
                 continue;
             }
             next.lease(project, owner, &lease.roots, lease.until)?;
+        }
+        let had_lod = next.leases.remove("lod").is_some();
+        next.select_lod(project, scene, levels)?;
+        if had_lod {
+            next.release_unused();
         }
         next.apply_script(project, scene, change)?;
         Ok(next.commit())

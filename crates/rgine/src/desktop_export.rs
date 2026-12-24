@@ -1,4 +1,4 @@
-use crate::{cook, export, jobs::Progress, workspace::Workspace};
+use crate::{cook, export, icons, jobs::Progress, workspace::Workspace};
 use anyhow::{Context, Result, ensure};
 use rgine_runtime::{CookTarget, Project};
 use serde_json::{Value, json};
@@ -35,14 +35,6 @@ impl DesktopTarget {
             Self::Linux => "Linux",
             Self::Windows => "Windows",
         }
-    }
-
-    pub fn host(self, engine: &Value) -> PathBuf {
-        engine["sourceRoot"]
-            .as_str()
-            .map(PathBuf::from)
-            .unwrap_or_else(crate::toolchain::source_checkout_default)
-            .join(format!("target/{}-host", self.name()))
     }
 
     pub fn symbols(self) -> &'static str {
@@ -137,36 +129,7 @@ impl DesktopBuild<'_> {
             .unwrap_or(Path::new("."));
         let mut bundle =
             cook::run_with_progress(workspace, project, target.cook_target(), progress)?;
-        let protection = if harden {
-            let scripts: std::collections::BTreeSet<_> =
-                project.scenes.values().map(|scene| &scene.script).collect();
-            let mut before = 0;
-            let mut after = 0;
-            for (i, path) in scripts.iter().enumerate() {
-                progress.step("compact-scripts", i as u64, scripts.len() as u64)?;
-                let source = bundle
-                    .sources
-                    .get_mut(*path)
-                    .context("missing cooked script")?;
-                let compact = rgine_runtime::compact_script(std::str::from_utf8(source)?)
-                    .with_context(|| format!("compact {path}"))?;
-                before += source.len();
-                after += compact.len();
-                *source = compact.into_bytes().into();
-            }
-            let packaged = Project::read_cached(Some(project), |path| {
-                bundle
-                    .sources
-                    .get(path)
-                    .cloned()
-                    .context("missing packaged source")
-            })?;
-            bundle.stream = packaged.stream_plan()?;
-            Some(json!({"scripts":"rhai-compact","scriptCount":scripts.len(),
-                "originalScriptBytes":before,"packagedScriptBytes":after}))
-        } else {
-            None
-        };
+        let protection = bundle.compact_scripts(project, harden, progress)?;
         fs::create_dir_all(parent)?;
         let staging = tempfile::tempdir_in(parent)?;
         let (program, resources, plist) = target.layout(staging.path(), output);
@@ -209,6 +172,27 @@ impl DesktopBuild<'_> {
                 ),
             )?;
         }
+        fs::write(resources.join("icon.png"), icons::png(project, 256)?)?;
+        match target {
+            DesktopTarget::Macos => {
+                fs::write(resources.join("AppIcon.icns"), icons::icns(project)?)?;
+            }
+            DesktopTarget::Ios => {
+                for (name, size) in [
+                    ("AppIcon60x60@2x.png", 120),
+                    ("AppIcon60x60@3x.png", 180),
+                    ("AppIcon76x76.png", 76),
+                    ("AppIcon76x76@2x.png", 152),
+                    ("AppIcon83.5x83.5@2x.png", 167),
+                ] {
+                    fs::write(resources.join(name), icons::png(project, size)?)?;
+                }
+            }
+            DesktopTarget::Windows => {
+                fs::write(staging.path().join("Game.ico"), icons::ico(project)?)?;
+            }
+            DesktopTarget::Linux => {}
+        }
         let mut files = BTreeMap::new();
         let total = bundle.sources.len() as u64;
         for (path, bytes) in bundle.sources {
@@ -239,6 +223,7 @@ impl DesktopBuild<'_> {
         if let Some(protection) = &protection {
             index["protection"] = protection.clone();
         }
+        crate::modules::describe(project, &mut index);
         export::seal_identity(&mut index, &program)?;
         fs::write(resources.join("project.json"), serde_json::to_vec(&index)?)?;
         // Only macOS has codesign. Another host reports the bundle as unsigned.
@@ -435,10 +420,13 @@ fn info_plist(name: &str, save_id: Option<&str>, ios_minimum: Option<&str>) -> S
 <string>UIInterfaceOrientationPortrait</string>
 <string>UIInterfaceOrientationLandscapeLeft</string>
 <string>UIInterfaceOrientationLandscapeRight</string>
-</array>"#
+</array>
+<key>CFBundleIcons</key><dict><key>CFBundlePrimaryIcon</key><dict>
+<key>CFBundleIconFiles</key><array><string>AppIcon60x60</string><string>AppIcon76x76</string><string>AppIcon83.5x83.5</string></array>
+</dict></dict>"#
         )
     } else {
-        "<key>NSHighResolutionCapable</key><true/>".to_owned()
+        "<key>NSHighResolutionCapable</key><true/>\n<key>CFBundleIconFile</key><string>AppIcon.icns</string>".to_owned()
     };
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>

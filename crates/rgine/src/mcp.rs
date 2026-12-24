@@ -86,9 +86,9 @@ fn tools() -> Value {
         tool::<crate::cook::Request>("asset_cook","Prepare target variants in the project's ignored cache. Return the bundle index, byte counts and reuse statistics."),
         tool::<crate::android_device::Request>("android_device","List ADB devices or inspect a running Android package with recent process logs, CPU, memory, and Android UI frame statistics."),
         tool::<ExplainError>("error_explain","Find the script line and engine functions behind error text copied from an exported game. Uses the symbols that the export kept for the same build ID."),
-        tool::<jobs::Build>("build_export","Queue web-static, itch-html5-zip, macos, linux, windows, android or ios under .rgine/builds. Native exports require a player built for that target. Android supports development APKs; on macOS, ios supports development builds for the iOS Simulator. Poll job_status."),
+        tool::<jobs::Build>("build_export","Queue web-static, itch-html5-zip, macos, linux, windows, android or ios under .rgine/builds. Native exports require a player built for that target. Android exports signed development APKs or unsigned release APKs. On macOS, ios supports development builds for the iOS Simulator. Poll job_status."),
         tool::<jobs::NamedBuild>("build_export_profile","Queue one target from a named project build profile at the given project revision. Inspect build-profiles to discover mode, targets and options."),
-        tool::<jobs::Request>("job_start","Queue an asynchronous test, profile or cook for one project revision. Reuse operation only for an identical retry within this session."),
+        tool::<jobs::Request>("job_start","Queue an asynchronous test, profile, cook or native module build for one project revision. Reuse operation only for an identical retry within this session."),
         tool::<jobs::Handle>("job_status","Read progress, status and final result for a job in this session."),
         tool::<jobs::Handle>("job_cancel","Request cancellation of a pending or running job. Poll job_status until terminal. Publishing and completed jobs keep their actual outcome."),
         tool::<Profile>("profile_run","Measure CPU update time for a named replay after warmup. Times are in microseconds.")
@@ -162,6 +162,10 @@ impl Server {
                     "capture":"optional-host-gpu","reload":"preview_reload",
                     "browser":{"command":"rgine --project PATH preview","reload":"on-save",
                         "separateSession":true,"pollIntervalMs":100}},
+                "renderingTier":{"manifestField":"tier", "minimum":project.manifest.tier,
+                    "targetMaximums":rgine_runtime::ExportTarget::ALL.into_iter()
+                        .map(|target| (target, target.cook_target().tier()))
+                        .collect::<std::collections::BTreeMap<_, _>>()},
                 "scripts":"rhai",
                 "entityActivation":{"scriptField":"active","snapshotField":"inactiveEntities"},
                 "animationClips":{"sceneField":"skeletons.ID.clips","scriptField":"animations",
@@ -169,6 +173,13 @@ impl Server {
                 "audioCues":{"manifestField":"audio_cues","scriptField":"sound",
                     "snapshotFields":["sound","soundPlayback"]},
                 "services":project.manifest.services,
+                "nativeModules":{
+                    "manifestField":"modules", "interface":"v1", "language":"rust",
+                    "capabilities":rgine_runtime::MODULE_CAPABILITIES,
+                    "scriptField":"event.modules", "snapshotFields":["modules","moduleDigest"],
+                    "build":{"job":"build_modules","command":"rgine modules build"},
+                    "declared":project.module_set()
+                },
                 "physics":{
                     "dimensions":["2d","3d"], "commands":["move","velocity","impulse"],
                     "events":["contact_started","contact_ended","sensor_entered","sensor_exited"],
@@ -348,7 +359,7 @@ impl Server {
                             ));
                             crate::workspace::atomic_write(&path, &image.png)?;
                             let mut snapshot = current.report(Ok(()))?;
-                            snapshot["capture"] = json!({"path":path,"backend":image.backend,"adapter":image.adapter});
+                            snapshot["capture"] = json!({"path":path,"backend":image.backend,"adapter":image.adapter,"renderingTier":image.tier});
                             return Ok(snapshot);
                         }
                     }

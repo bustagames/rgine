@@ -151,6 +151,39 @@ greeting = "Ready"
         self.assertEqual((red[0], len(red)), (width // 4, width // 2))
         self.assertEqual(rows[height // 8][:4], bytes((0, 0, 255, 255)))
 
+    def test_m2_37_capture_draws_arabic_and_japanese(self):
+        base = self.manifest + '\n[assets.ui-stage]\npath = "hud.html"\n'
+        self.scene["required"] = ["ui-stage"]
+
+        def columns(language, direction, message, hud):
+            self.manifest = base + (f"[localization]\ndefault = '{language}'\nfallback = '{language}'\n"
+                                    f"[localization.locales.{language}]\ndirection = '{direction}'\n"
+                                    f"messages = {{ title = '{message}' }}\n")
+            self.write()
+            (self.root / "hud.html").write_text(hud, encoding="utf8")
+            output = self.root / ".rgine/captures/text.png"
+            self.invoke("capture", "--output", output)
+            width, _, rows = png_rows(output.read_bytes())
+            white = bytes((255, 255, 255))
+            return [x for x in range(width) if any(row[x * 4:x * 4 + 3] == white for row in rows)]
+
+        flow = ("<style>main{display:block;background:#000}p{margin:0;font-size:40px;color:#fff}</style>"
+                "<p data-l10n='title'></p>")
+        # The engine has two ways to draw a HUD, and this one has no document layout.
+        plain = ("<div style='position:absolute;left:0;top:0;width:100%;height:100%;background:#000'></div>"
+                 "<p data-l10n='title' style='position:absolute;left:0;top:0;width:100%;height:80px;"
+                 "font-size:40px;color:#fff'></p>")
+        for hud, inset in ((flow, 0), (plain, 12)):
+            # Arabic starts at the right. Letters that join leave no column between them.
+            ink = columns("ar", "rtl", "\u0633\u0633\u0633\u0633", hud)
+            self.assertLess(1280 - inset - ink[-1], 12)
+            self.assertGreater(ink[0], 1000)
+            self.assertEqual(ink, list(range(ink[0], ink[-1] + 1)))
+            japanese = columns("ja", "ltr", "\u30a2\u30fc", hud)
+            missing = columns("ja", "ltr", "\u0e01\u0e02", hud)
+            self.assertLess(japanese[0], inset + 12)
+            self.assertNotEqual(japanese, missing)
+
     def test_m1_4_pixel_capture_hud(self):
         self.manifest += ('\n[assets.ui-stage]\npath = "hud.html"\n'
                           '[pixel]\nwidth = 320\nheight = 180\nlock = "fit"\n')
@@ -212,8 +245,7 @@ greeting = "Ready"
         route = "game/pocket-arcade/tests/jump.json"
 
         def write(record, expect):
-            self.route(route, [dict(input={"saved": {"version": 1, "games": {"arcade": record}}}),
-                               dict(input={"actions": ["7"]}, expect=expect)])
+            self.route(route, [dict(input={"saved": {"version": 1, "games": {"arcade": record}}}, expect=expect)])
 
         upgraded = {"version": 2, "completed": ["jump", "push"]}
         write({"version": 1, "completed": ["jump", "push", "jump"]},
@@ -221,14 +253,14 @@ greeting = "Ready"
         self.invoke("test", "--scenario", "jump")
         write(upgraded, {"/state/saves/arcade": upgraded, "/state/completionCount": 2})
         self.assertNotIn("checkpoint", self.invoke("test", "--scenario", "jump")["snapshot"])
-        write({"version": 999}, {"/tick": 2})
+        write({"version": 999}, {"/tick": 1})
         self.invoke("test", "--scenario", "jump", reject="Unsupported save version for arcade")
-        write({"version": 2, "completed": ["missing"]}, {"/tick": 2})
+        write({"version": 2, "completed": ["missing"]}, {"/tick": 1})
         self.invoke("test", "--scenario", "jump", reject="Invalid Arcade stage")
 
     def test_m2_8_suspension_does_not_consume_animation_ticks(self):
-        self.copy_project("samples/gallery", entry="field")
-        self.route("game/instance-grid/tests/controls.json", [
+        self.copy_project("fixtures/instance-grid")
+        self.route("tests/controls.json", [
             dict(ticks=5, expect={"/state/tick": 5}),
             dict(input={"lifecycle":"suspend"}, ticks=120, expect={"/tick":5, "/state/tick":5}),
             dict(input={"lifecycle":"resume"}, expect={"/tick":6, "/state/tick":6}),
@@ -236,7 +268,7 @@ greeting = "Ready"
         self.invoke("test", "--scenario", "controls")
 
     def test_m2_8_profile_reports_pool_and_frame_coverage(self):
-        self.copy_project("samples/gallery", entry="field")
+        self.copy_project("fixtures/instance-grid")
         profile = self.invoke("profile", "--scenario", "field", "--warmup", "5", "--frames", "90")
         self.assertIn("presentationPool", profile)
         pool = profile["presentationPool"]
@@ -250,12 +282,12 @@ greeting = "Ready"
         # Two cues contend for one slot at entry. The first loop is warmup,
         # and each measured loop has one rejected cue and ends empty.
         manifest = self.root / "game.toml"
-        manifest.write_text(manifest.read_text().replace('field = "game/instance-grid/tests/field-replay.json"', 'field = "game/instance-grid/tests/pool.json"'))
-        scene_path = self.root / "game/instance-grid/scenes/field.json"
+        manifest.write_text(manifest.read_text().replace('field = "tests/field-replay.json"', 'field = "tests/pool.json"'))
+        scene_path = self.root / "scenes/field.json"
         scene = json.loads(scene_path.read_text())
         scene["presentation_capacity"] = 1
         scene_path.write_text(json.dumps(scene))
-        (self.root / "game/instance-grid/scripts/field.rhai").write_text('''
+        (self.root / "scripts/field.rhai").write_text('''
             fn update(s,e) {
                 if e.tick == 1 && e.phase == "step" {
                     return #{state:s, present:[#{text:"first",ticks:1},#{text:"second",ticks:2}]};
@@ -263,7 +295,7 @@ greeting = "Ready"
                 #{state:s}
             }
         ''')
-        self.route("game/instance-grid/tests/pool.json", [
+        self.route("tests/pool.json", [
             dict(expect={"/presentationPool/active":1,"/presentationCue/text":"first","/presentationPool/overflows":1}),
             dict(expect={"/presentationPool/active":0,"/presentationCue":None}),
         ])
@@ -274,19 +306,71 @@ greeting = "Ready"
         self.assertEqual(report["presentationPool"], {"capacity":1,"active":0,"highWater":1,"overflows":2})
         self.assertEqual(report["cpuUpdateUs"]["samples"], 4)
 
+    def test_m3_2_streams_distance_lod(self):
+        self.manifest = "asset_budget_bytes = 480\ngpu_budget_bytes = 472\n" + self.manifest
+        self.manifest += '\n[assets.detail]\npath = "detail.rgm"\n[assets.coarse]\npath = "coarse.rgm"\n'
+        self.scene["stream_distance_lod"] = True
+        self.scene["entities"] = [dict(id="actor", movable=True, position=[0, 0, -5],
+            components=dict(asset="detail", lod=[dict(distance=25, asset="coarse")]))]
+        self.script = """fn update(s,e) {
+            let far = if "begin" in e.input.actions { true }
+                else if "retry" in e.input.actions { false } else { s.get("far") == true };
+            let z = if far { 50.0 } else { 0.0 };
+            #{state:#{far:far}, camera:[0.0,0.0,z,0.0,0.0]}
+        }"""
+        triangle = struct.pack("<18f", -1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0)
+        (self.root / "detail.rgm").write_bytes(b"RGM1" + triangle * 4)
+        (self.root / "coarse.rgm").write_bytes(b"RGM1" + triangle)
+        self.steps = [
+            dict(expect={"/assets/live":1, "/assets/residentBytes":384,
+                         "/assets/owners/lod":["detail"]}),
+            dict(input={"actions":["begin"]}, expect={"/assets/live":1, "/assets/residentBytes":96,
+                         "/assets/owners/lod":["coarse"]}),
+            dict(input={"actions":["retry"]}, expect={"/assets/live":1, "/assets/residentBytes":384,
+                         "/assets/owners/lod":["detail"]}),
+        ]
+        self.replay()
+        cooked = self.invoke("test", "--scenario", "probe", "--target", "web")
+        self.assertEqual(cooked["assertions"], 9)
+
+    def test_m3_2_streams_distance_lod_in_browser(self):
+        self.copy_project("fixtures/lod")
+        path = self.root / "stage.json"
+        scene = json.loads(path.read_text())
+        scene["stream_distance_lod"] = True
+        path.write_text(json.dumps(scene))
+        output = self.root.parent / "web"
+        self.invoke("export", "--development", "--output", output)
+        subprocess.run(["node", "tools/test-lod.mjs", output, "--stream-distance-lod"],
+                       cwd=ROOT, check=True, timeout=90)
+        manifest = self.root / "game.toml"
+        manifest.write_text("asset_budget_bytes = 250\n" +
+            manifest.read_text().replace('actions = []', 'actions = ["stay"]'))
+        script = self.root / "stage.rhai"
+        source = script.read_text()
+        old_camera = "let z = [0.0, 8.0, 24.0][e.tick % 3];"
+        self.assertIn(old_camera, source)
+        script.write_text(source.replace(old_camera,
+            'let z = if "stay" in e.input.actions { 0.0 } else { [0.0, 8.0, 24.0][e.tick % 3] };'))
+        rejected = self.root.parent / "web-budget"
+        self.invoke("export", "--development", "--output", rejected)
+        subprocess.run(["node", "tools/test-lod.mjs", rejected,
+                        "--stream-distance-lod", "--reject-budget"],
+                       cwd=ROOT, check=True, timeout=90)
+
     def test_m3_2_distance_lod_reduces_drawn_geometry(self):
-        self.copy_project("samples/gallery", entry="field")
-        path = self.root / "game/instance-grid/scenes/field.json"
+        self.copy_project("fixtures/instance-grid")
+        path = self.root / "scenes/field.json"
         scene = json.loads(path.read_text())
         scene["entities"] = [e for e in scene["entities"] if e.get("movable")]
         self.assertEqual(len(scene["entities"]), 256)
         # Keep every actor directly in front of the camera at both distances.
         for entity in scene["entities"]:
             entity["components"]["lod"] = [{"distance": 25, "asset": "coarse"}]
-        (self.root / "game/instance-grid/scripts/field.rhai").write_text("fn update(s,e) { #{state:s} }")
+        (self.root / "scripts/field.rhai").write_text("fn update(s,e) { #{state:s} }")
         manifest = self.root / "game.toml"
         manifest.write_text(manifest.read_text() + '\n[assets.coarse]\npath = "coarse.rgm"\n')
-        marker = (self.root / "game/instance-grid/assets/models/marker.rgm").read_bytes()
+        marker = (self.root / "assets/models/marker.rgm").read_bytes()
         self.assertEqual(marker[:4], b"RGM1")
         (self.root / "coarse.rgm").write_bytes(marker[:4 + 3 * 24])
         def measure(z):
@@ -336,6 +420,80 @@ greeting = "Ready"
         self.assertEqual(measure(0, 0.5), 1)
         self.assertEqual(measure(0, 3.0), 2)
         self.assertEqual(measure(145, 3.0), 1)
+
+    def crowd_project(self):
+        """An actor with two frames in front of 500 figures that walk past the camera."""
+        self.copy_project("fixtures/lod")
+        path = self.root / "stage.json"
+        scene = json.loads(path.read_text())
+        scene["entities"] = [{"id": "actor", "position": [0, 0, -4], "movable": True,
+                              "components": {"asset": "detail", "frames": ["coarse"]}}]
+        scene["crowds"] = {"people": {
+            "count": 500, "speed": [1, 2], "stride": 1.5,
+            "members": [{"asset": "detail", "frames": ["coarse"]}],
+            "paths": [{"points": [[-5, 0, -30], [5, 0, -30], [5, 0, -40], [-5, 0, -40]], "width": 2}]}}
+        path.write_text(json.dumps(scene))
+        (self.root / "distances.json").write_text(json.dumps(
+            {"seed": 44, "steps": [{"expect": {"/tick": 1}}]}))
+        return path, scene
+
+    def test_m2_39_rejects_invalid_frames_and_crowds(self):
+        path, scene = self.crowd_project()
+        script = self.root / "stage.rhai"
+        for result, error in [
+            ("frames:#{actor:1}", None),
+            ("frames:#{actor:2}", "actor has no mesh frame 2"),
+            ("frames:#{other:0}", "other has no mesh frame 0"),
+            ("crowds:#{people:#{count:500, tick:9.5}}", None),
+            ("crowds:#{people:#{count:501}}", "unknown crowd people, or a count or tick out of range"),
+            ("crowds:#{others:#{count:1}}", "unknown crowd others"),
+        ]:
+            with self.subTest(result=result):
+                script.write_text("fn update(s,e) { #{state:s, " + result + "} }")
+                self.invoke("test", "--scenario", "distances", reject=error)
+        crowd = scene["crowds"]["people"]
+        for field, value, error in [
+            ("count", 0, "crowd count"),
+            ("speed", [2, 1], "crowd speed"),
+            ("paths", [{"points": [[0, 0, 0], [0, 1, 0]]}], "must differ on the ground"),
+            ("members", [{"asset": "missing"}], "missing must be a registered mesh"),
+        ]:
+            with self.subTest(field=field):
+                changed = {**scene, "crowds": {"people": {**crowd, field: value}}}
+                path.write_text(json.dumps(changed))
+                self.invoke("validate", reject=error)
+
+    def test_m2_39_crowds_share_draw_calls(self):
+        self.crowd_project()
+        for result, instances, draws, triangles in [
+            # Half of the figures show each frame of the walk.
+            ("frames:#{actor:0}", 501, 2, None),
+            ("frames:#{actor:0}, crowds:#{people:#{count:0}}", 1, 1, 2),
+            ("frames:#{actor:1}, crowds:#{people:#{count:0}}", 1, 1, 1),
+        ]:
+            with self.subTest(result=result):
+                (self.root / "stage.rhai").write_text(
+                    "fn update(s,e) { #{state:s, camera:[0.,0.,0.,0.,0.], " + result + "} }")
+                report = self.invoke("profile", "--scenario", "distances", "--warmup", "0",
+                                     "--frames", "3", "--render")
+                self.assertTrue(report["renderAvailable"], report["renderError"])
+                self.assertEqual(report["peakMeshInstances"], instances)
+                self.assertEqual(report["peakMeshDrawCalls"], draws)
+                if triangles:
+                    self.assertEqual(report["peakTriangles"], triangles)
+                else:
+                    self.assertAlmostEqual(report["peakTriangles"], 752, delta=40)
+
+    def test_m2_39_crowds_accept_bounded_avoidance(self):
+        path, scene = self.crowd_project()
+        (self.root / "stage.rhai").write_text("fn update(s,e) { #{state:s} }")
+        crowd = scene["crowds"]["people"]
+        path.write_text(json.dumps({**scene, "crowds": {"people": {**crowd, "avoidance": 0.7}}}))
+        self.invoke("validate")
+        for radius in (-0.1, 2.1):
+            with self.subTest(radius=radius):
+                path.write_text(json.dumps({**scene, "crowds": {"people": {**crowd, "avoidance": radius}}}))
+                self.invoke("validate", reject="avoidance radius")
 
     def test_m3_2_rejects_invalid_lod(self):
         self.copy_project("fixtures/lod")

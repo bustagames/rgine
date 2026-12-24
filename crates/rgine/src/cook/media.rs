@@ -13,7 +13,7 @@ fn coverage(index: u32, input: u32, output: u32) -> impl Iterator<Item = (usize,
     })
 }
 
-fn resize(image: Image, limit: u32) -> Image {
+pub(crate) fn resize(image: Image, limit: u32) -> Image {
     let (w, h) = (image.width, image.height);
     let edge = w.max(h);
     if limit >= edge {

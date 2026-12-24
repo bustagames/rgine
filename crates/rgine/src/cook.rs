@@ -1,6 +1,6 @@
 //! Offline cooking only. Cache metadata stays out of the player and shipped packages.
 mod ktx2;
-mod media;
+pub(crate) mod media;
 use crate::jobs::Progress;
 
 use crate::workspace::{Workspace, atomic_write};
@@ -59,6 +59,46 @@ pub struct Bundle {
     pub sources: Sources,
     pub report: Value,
     pub sprite_textures: BTreeMap<String, String>,
+}
+
+impl Bundle {
+    /// Compact staged copies and rebuild the stream metadata for the changed bytes.
+    pub(crate) fn compact_scripts(
+        &mut self,
+        project: &Project,
+        harden: bool,
+        progress: &Progress,
+    ) -> Result<Option<Value>> {
+        if !harden {
+            return Ok(None);
+        }
+        let scripts: BTreeSet<_> = project.scenes.values().map(|scene| &scene.script).collect();
+        let mut before = 0;
+        let mut after = 0;
+        for (i, path) in scripts.iter().enumerate() {
+            progress.step("compact-scripts", i as u64, scripts.len() as u64)?;
+            let source = self
+                .sources
+                .get_mut(*path)
+                .context("missing cooked script")?;
+            let compact = rgine_runtime::compact_script(std::str::from_utf8(source)?)
+                .with_context(|| format!("compact {path}"))?;
+            before += source.len();
+            after += compact.len();
+            *source = compact.into_bytes().into();
+        }
+        let packaged = Project::read_cached(Some(project), |path| {
+            self.sources
+                .get(path)
+                .cloned()
+                .context("missing packaged source")
+        })?;
+        self.stream = packaged.stream_plan()?;
+        Ok(Some(
+            json!({"scripts":"rhai-compact","scriptCount":scripts.len(),
+            "originalScriptBytes":before,"packagedScriptBytes":after}),
+        ))
+    }
 }
 
 pub fn parse_target(value: &str) -> Result<CookTarget, String> {
@@ -158,6 +198,24 @@ pub(crate) fn pack_shaders(project: &Project, manifest: &mut Manifest, sources: 
     Project::pack_shaders(manifest, sources, shaders);
 }
 
+/// Give a native player the fonts that this game's texts need besides its own.
+/// Browsers bring their own fonts.
+fn pack_fonts(
+    project: &Project,
+    target: CookTarget,
+    manifest: &mut Manifest,
+    sources: &mut Sources,
+) -> Result<Value> {
+    let fonts = match target {
+        CookTarget::Web => Vec::new(),
+        _ => rgine_render::fonts::needed(project, sources)?,
+    };
+    let sizes = fonts.iter().map(|(name, bytes)| (name, bytes.len()));
+    let report = json!(sizes.collect::<BTreeMap<_, _>>());
+    Project::pack_fonts(manifest, sources, fonts);
+    Ok(report)
+}
+
 pub fn run(workspace: &Workspace, project: &Project, target: CookTarget) -> Result<Bundle> {
     run_with_progress(workspace, project, target, &Progress::default())
 }
@@ -169,6 +227,8 @@ pub fn run_with_progress(
     progress: &Progress,
 ) -> Result<Bundle> {
     progress.step("cook", 0, 0)?;
+    project.check_modules(target)?;
+    project.check_tier(target)?;
     let (mut manifest, mut sources) = project.cook(target)?;
     let cache = workspace.artifacts()?.join("cache");
     let profile = project
@@ -233,14 +293,17 @@ pub fn run_with_progress(
             output.into()
         };
         if matches!(transform, Transform::Texture) {
-            for scene in project.scenes.values() {
-                if let Some(id) = &scene.atlas
-                    && manifest.assets[id].path == path
+            for (id, grid) in project
+                .scenes
+                .values()
+                .flat_map(|scene| scene.sprite_sheets())
+            {
+                if manifest.assets[id].path == path
                     && profile
                         .png_max_edge
-                        .is_some_and(|limit| scene.atlas_size.iter().any(|n| *n > limit))
+                        .is_some_and(|limit| grid.iter().any(|n| *n > limit))
                 {
-                    manifest.assets.get_mut(id).unwrap().sprite_grid = Some(scene.atlas_size);
+                    manifest.assets.get_mut(id).unwrap().sprite_grid = Some(grid);
                 }
             }
         }
@@ -265,6 +328,7 @@ pub fn run_with_progress(
         sources.insert(path, bytes);
     }
     pack_shaders(project, &mut manifest, &mut sources);
+    let fonts = pack_fonts(project, target, &mut manifest, &mut sources)?;
     sources.insert(
         "game.toml".into(),
         toml::to_string(&manifest)?.into_bytes().into(),
@@ -321,6 +385,9 @@ pub fn run_with_progress(
     if !texture_variants.is_empty() {
         report["textureVariants"] = json!({"count":texture_variants.len(),"hits":texture_hits,
             "misses":texture_variants.len()-texture_hits,"bytes":texture_bytes});
+    }
+    if fonts.as_object().is_some_and(|fonts| !fonts.is_empty()) {
+        report["fonts"] = fonts;
     }
     if let Some(models) = crate::model_import::report(project, &cache)? {
         report["models"] = models;

@@ -1,14 +1,13 @@
 import assert from "node:assert/strict";
-import {chromium} from "../.toolchain/node_modules/playwright-core/index.mjs";
-import {hostBuild, openSample} from "./browser-host.mjs";
+import {hostBuild, launchChrome, patience} from "./browser-host.mjs";
 
 const {server, base} = await hostBuild(process.argv[2]);
 let browser;
 try {
-    browser = await chromium.launch({channel:"chrome", headless:true});
+    browser = await launchChrome();
     for (const mode of ["default", "webgl2"]) {
         const page = await browser.newPage({viewport:{width:960, height:680}});
-        page.setDefaultTimeout(9000);
+        page.setDefaultTimeout(9000 * patience);
         const errors = [];
         page.on("pageerror", error => errors.push(String(error)));
         await page.addInitScript(() => {
@@ -21,7 +20,7 @@ try {
                 }
                 while (ticks > 0) {
                     const count = Math.min(ticks, 6);
-                    now += count * 1000 / 60;
+                    now += count * 16.667;
                     await draw(now);
                     ticks -= count;
                 }
@@ -57,7 +56,6 @@ try {
             await canvas.waitFor();
             assert.equal(await canvas.getAttribute("data-backend"), mode === "webgl2" ? "Gl" : "BrowserWebGpu");
             await step(3);
-            await openSample(page, 2, step);
             assert.equal(await text("h1"), "Signal Vault");
             await page.locator('[data-action="start"]').click();
             await step(2);

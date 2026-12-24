@@ -2,7 +2,9 @@ use crate::{
     ActionSource, AxisValue, Manifest, PlayerInput, PlayerStatus, Project, Residency, Scene,
     SpatialSound,
     controls::{Controls, Values, validate_sources},
-    script::{Changes, LOCAL_EVENT, LOCAL_INPUT},
+    math::sin_cos,
+    modules::Modules,
+    script::{Changes, LOCAL_EVENT, LOCAL_INPUT, ScriptState, json_fits},
     spatial_audio::SpatialAudio,
 };
 use anyhow::{Context, Result, ensure};
@@ -178,19 +180,38 @@ pub struct Snapshot {
     pub yaw: f32,
     pub pitch: f32,
     pub target: Option<String>,
-    pub state: Value,
+    pub state: ScriptState,
     /// State of the scene's `view` function. It belongs to this screen.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub view_state: Option<Value>,
+    pub view_state: Option<ScriptState>,
+    /// Committed state of each native module that has run.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub modules: BTreeMap<String, Value>,
+    /// Hash over the results of all module calls so far. Two replays that have
+    /// the same one had the same states and requests in every tick.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub module_digest: Option<String>,
+    /// The script's part of the last checkpoint, for a module that saves alone.
+    #[serde(skip)]
+    pub(crate) script_save: Option<Value>,
     /// The selected locale, or an empty string without localization.
     #[serde(skip)]
     pub locale: String,
     #[serde(skip)]
     pub local_player: u8,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub sprites: Vec<[i32; 6]>,
+    pub sprites: Vec<crate::Sprite>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sprite_camera: Option<[i32; 2]>,
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub poses: std::collections::BTreeMap<String, [f64; 4]>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub frames: BTreeMap<String, u32>,
+    /// The distance LOD chosen for each streaming actor in the committed frame.
+    #[serde(skip)]
+    pub lod_levels: BTreeMap<usize, usize>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub crowds: BTreeMap<String, crate::CrowdControl>,
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     inactive_entities: BTreeSet<String>,
     #[cfg(feature = "scene-inspector")]
@@ -265,6 +286,7 @@ pub struct Session {
     simulation: SceneSimulation,
     pub project: Project,
     pub frame: Snapshot,
+    motion: crate::motion::Motion,
     pub assets: Residency,
     controls: Controls,
     surface: Surface,
@@ -275,6 +297,7 @@ pub struct Session {
     particle_timer: Option<Option<std::time::Duration>>,
     overflowed: Vec<crate::Pool>,
     log: ScriptLog,
+    modules: Modules,
     /// The asset that a host is loading ahead, and its missing sources.
     preload: Option<(String, Vec<String>)>,
 }
@@ -331,7 +354,7 @@ impl ScriptLog {
 
 impl Session {
     pub fn start(project: Project, seed: u32) -> Result<Self> {
-        let mut session = Self::initial(project, seed);
+        let mut session = Self::initial(project, seed)?;
         match session.enter() {
             Ok(()) => Ok(session),
             Err(error) => Err(crate::LoggedError::attach(error, session.log())),
@@ -347,7 +370,8 @@ impl Session {
         self.surface.viewport
     }
 
-    pub(crate) fn initial(project: Project, seed: u32) -> Self {
+    pub(crate) fn initial(project: Project, seed: u32) -> Result<Self> {
+        let modules = Modules::open(&project)?;
         let scene = &project.scenes[&project.manifest.entry];
         let mut frame = Snapshot {
             scene: scene.id.clone(),
@@ -365,12 +389,19 @@ impl Session {
             yaw: scene.yaw,
             pitch: 0.,
             target: None,
-            state: json!({}),
+            state: json!({}).into(),
             view_state: None,
+            modules: BTreeMap::new(),
+            module_digest: None,
+            script_save: None,
             locale: default_locale(&project.manifest),
             local_player: 0,
             sprites: Vec::new(),
+            sprite_camera: None,
             poses: Default::default(),
+            frames: BTreeMap::new(),
+            lod_levels: BTreeMap::new(),
+            crowds: BTreeMap::new(),
             inactive_entities: BTreeSet::new(),
             #[cfg(feature = "scene-inspector")]
             inspector: Default::default(),
@@ -387,11 +418,13 @@ impl Session {
             pixel_ratio: 1.,
         };
         frame.viewport = surface.layout(scene).0.viewport;
-        Self {
+        Ok(Self {
+            modules,
             simulation: SceneSimulation::default(),
             controls: Controls::new(&project.manifest),
             project,
             frame,
+            motion: Default::default(),
             assets: Residency::default(),
             surface,
             services: crate::services::Services::default(),
@@ -402,7 +435,7 @@ impl Session {
             overflowed: Vec::new(),
             log: ScriptLog::default(),
             preload: None,
-        }
+        })
     }
 
     // A deferred entry may be retried after each asset or decode batch.
@@ -420,10 +453,12 @@ impl Session {
             &mut frame,
             &mut assets,
             &self.controls.rest(),
+            &self.modules,
             &self.log,
         )?;
         self.project.discard_transfers();
         self.frame = frame;
+        self.motion.stop();
         self.assets = assets;
         Ok(())
     }
@@ -504,6 +539,7 @@ impl Session {
         ensure!(scene == self.frame.scene, "active scene changed");
         let scene = &self.project.scenes[scene];
         self.frame.inspector.apply(scene, id, edit)?;
+        self.motion.stop();
         self.frame.target = pick(scene, &self.frame);
         self.simulation.place_feet(scene, &self.frame);
         Ok(())
@@ -519,6 +555,16 @@ impl Session {
         ensure!(
             self.project.manifest.services == candidate.manifest.services,
             "service provider configuration changed, restart required"
+        );
+        ensure!(
+            self.project.manifest.tier == candidate.manifest.tier,
+            "rendering tier changed, restart required"
+        );
+        self.modules.check()?;
+        ensure!(
+            self.project.manifest.modules == candidate.manifest.modules
+                && self.project.module_sources == candidate.module_sources,
+            "native modules changed. Run `rgine modules build` and restart"
         );
         let scene = candidate
             .scenes
@@ -551,14 +597,14 @@ impl Session {
         controls.resize(&candidate.manifest);
         let old_scene = &self.project.scenes[&frame.scene];
         let mut animation = self.simulation.animation.reloaded(old_scene, scene);
-        let update = dispatch(
+        let mut update = dispatch(
             &candidate,
             &frame,
             "reload",
             (&Input::default(), &controls.rest()),
             (&self.simulation, &animation),
             &[],
-            &self.log,
+            (&self.modules, &self.log),
         )?;
         ensure!(update.scene.is_none(), "reload requires a scene restart");
         let replace_particles = scene.particles != old_scene.particles
@@ -594,10 +640,14 @@ impl Session {
             &update.tiles,
             update.tilemap_offset,
         )?;
+        frame.camera = update.camera;
+        frame.cameras = std::mem::take(&mut update.cameras);
+        frame.poses = std::mem::take(&mut update.poses);
+        frame.select_lod(scene);
         let assets = loop {
-            let result = self
-                .assets
-                .reload(&self.project, &candidate, scene, &update);
+            let result =
+                self.assets
+                    .reload(&self.project, &candidate, scene, &update, &frame.lod_levels);
             if !result
                 .as_ref()
                 .is_err_and(|error| self.assets.evict_for(error))
@@ -606,7 +656,7 @@ impl Session {
             }
         };
         validate_skin_meshes(scene, &assets)?;
-        crate::memory::admit_scene(&candidate, scene, &assets)?;
+        crate::memory::admit_scene(&candidate, scene, &assets, &frame)?;
         animation.play(scene, &update.animations);
         let replacement_presentation = if scene.presentation_capacity
             != self.project.scenes[&frame.scene].presentation_capacity
@@ -619,10 +669,12 @@ impl Session {
         };
         frame.state = update.state;
         frame.view_state = update.view_state;
+        frame.modules = update.modules.states;
+        frame.module_digest = update.modules.digest;
         frame.sprites = update.sprites;
-        frame.poses = update.poses;
-        frame.camera = update.camera;
-        frame.cameras = update.cameras;
+        frame.sprite_camera = update.sprite_camera;
+        frame.frames = update.frames;
+        frame.crowds = update.crowds;
         frame.highlight = update.highlight;
         frame.apply_activity(scene, update.active);
         frame.sound = None;
@@ -656,7 +708,36 @@ impl Session {
             self.simulation.presentation = presentation;
         }
         self.frame = frame;
+        self.motion.stop();
         Ok(())
+    }
+
+    /// Choose the moment that the renderer shows: 0 is the tick before the
+    /// last one and 1 the last one, which is also what a new session shows.
+    /// Displays refresh at other rates than the simulation, so a player sets
+    /// this for each image. It never changes the simulation.
+    pub fn show_between(&mut self, moment: f32) {
+        self.motion.moment = moment.clamp(0., 1.);
+    }
+
+    /// Whether a camera, an actor or a crowd moved in the last tick.
+    pub fn in_motion(&self) -> bool {
+        self.motion.moves()
+    }
+
+    /// Position and direction of a camera at the shown moment.
+    pub fn shown_camera(&self, camera: &crate::SceneView) -> (Vec3, Vec3) {
+        self.motion.camera(&self.frame, camera)
+    }
+
+    /// Position and yaw of an actor at the shown moment.
+    pub fn shown_actor(&self, entity: &crate::Entity) -> ([f32; 3], f32) {
+        self.motion.actor(&self.frame, entity)
+    }
+
+    /// Figures of a crowd, and the tick of their walk at the shown moment.
+    pub fn shown_crowd(&self, id: &str, crowd: &crate::Crowd) -> (u32, f64) {
+        self.motion.crowd(&self.frame, id, crowd)
     }
 
     /// The frame's HUD values with what only the session knows.
@@ -737,7 +818,7 @@ impl Session {
         let shared = json!({
             "scene":frame.scene, "tick":frame.tick, "seed":frame.seed,
             "position":frame.position, "yaw":frame.yaw, "pitch":frame.pitch,
-            "blocked":frame.blocked, "state":frame.state, "poses":frame.poses,
+            "blocked":frame.blocked, "state":frame.state, "modules":frame.modules, "poses":frame.poses,
             "inactive":frame.inactive_entities, "controls":self.controls,
             "animation":self.simulation.animation.tick,
             "animations":self.simulation.animation.actors_snapshot(&self.project.scenes[&frame.scene]),
@@ -750,6 +831,11 @@ impl Session {
             return shared;
         }
         shared
+    }
+
+    /// What each native module cost when it last ran.
+    pub fn module_costs(&self) -> BTreeMap<String, crate::ModuleCost> {
+        self.modules.costs()
     }
 
     pub fn presentation_pool_stats(&self) -> Option<crate::PresentationPoolStats> {
@@ -907,6 +993,9 @@ impl Session {
         };
         if result.is_ok() {
             self.advance_preload();
+        } else {
+            // The clock runs on while a tick waits for content.
+            self.motion.stop();
         }
         if self.particle_overflows != before[0] {
             self.pool_overflow(crate::Pool::Particles);
@@ -969,6 +1058,7 @@ impl Session {
     }
 
     fn try_step(&mut self, input: &Input) -> Result<()> {
+        self.modules.check()?;
         input.validate(&self.project.manifest)?;
         let surface = input.viewport.map_or(self.surface, |viewport| Surface {
             viewport,
@@ -1022,6 +1112,10 @@ impl Session {
         next.sound = None;
         next.sound_playback = None;
         next.checkpoint = None;
+        if let Some(saved) = &input.saved {
+            self.modules
+                .restore(&self.project.manifest, saved, &mut next)?;
+        }
         if !next.suspended || input.lifecycle.is_some() {
             let service_step = self.services.process(&input.services);
             let mut update = dispatch(
@@ -1031,7 +1125,7 @@ impl Session {
                 (input, &controls),
                 (&self.simulation, &self.simulation.animation),
                 &service_step.events,
-                &self.log,
+                (&self.modules, &self.log),
             )?;
             let service_request = update.services.pop();
             if let Some(request) = &service_request {
@@ -1088,14 +1182,28 @@ impl Session {
                 next.view_state = update.view_state;
             }
             next.sprites = update.sprites;
+            next.sprite_camera = update.sprite_camera;
             next.poses = update.poses;
+            next.frames = update.frames;
+            next.crowds = update.crowds;
             next.camera = update.camera;
             next.cameras = update.cameras;
             next.highlight = update.highlight;
             next.sound = clip;
             next.sound_playback = playback;
+            next.modules = update.modules.states;
+            next.module_digest = update.modules.digest;
             next.checkpoint = update.checkpoint;
+            next.keep_script_save(&self.project.manifest);
             next.apply_activity(scene, update.active);
+            if !left_scene && !scene.streamed_lod_entities.is_empty() {
+                next.select_lod(scene);
+                if next.lod_levels != self.frame.lod_levels {
+                    let assets = staged.get_or_insert_with(|| self.assets.stage());
+                    assets.select_lod(&self.project, scene, &next.lod_levels)?;
+                    crate::memory::admit_scene(&self.project, scene, assets, &next)?;
+                }
+            }
             if let Some(cue) = cue {
                 let assets = staged.as_ref().unwrap_or(&self.assets);
                 let payload = assets.payload(&cue.asset);
@@ -1122,6 +1230,7 @@ impl Session {
                     &mut next,
                     staged.as_mut().unwrap(),
                     &controls.rest(),
+                    &self.modules,
                     &self.log,
                 )?;
             } else {
@@ -1138,6 +1247,7 @@ impl Session {
                             .save_physics
                             .then(|| next.checkpoint.as_mut().expect("validated checkpoint"));
                         world.advance(update.physics, !next.suspended, save)?;
+                        next.keep_script_save(&self.project.manifest);
                     }
                 }
                 if !scene.skeletons.is_empty() && (!next.suspended || !update.animations.is_empty())
@@ -1188,7 +1298,9 @@ impl Session {
                 .commit(service_step, service_request, left_scene);
             self.controls = controls;
         }
-        self.frame = next;
+        let last = std::mem::replace(&mut self.frame, next);
+        let crowds = !self.project.scenes[&self.frame.scene].crowds.is_empty();
+        self.motion.follow(last, &self.frame, crowds, input);
         self.surface = surface;
         self.project.discard_transfers();
         Ok(())
@@ -1200,6 +1312,7 @@ fn activate(
     frame: &mut Snapshot,
     assets: &mut Residency,
     controls: &Controls,
+    modules: &Modules,
     log: &ScriptLog,
 ) -> Result<SceneSimulation> {
     #[cfg(feature = "scene-inspector")]
@@ -1250,7 +1363,7 @@ fn activate(
         (&Input::default(), controls),
         (&simulation, &simulation.animation),
         &[],
-        log,
+        (modules, log),
     )?;
     ensure!(
         change.scene.is_none(),
@@ -1271,7 +1384,6 @@ fn activate(
     }
     assets.acquire(project, "scene", &scene.required)?;
     validate_skin_meshes(scene, assets)?;
-    crate::memory::admit_scene(project, scene, assets)?;
     assets.change_scene();
     assets.apply_script(project, scene, &change)?;
     let (clip, playback) = sound_event(project, frame, "enter", change.sound);
@@ -1279,16 +1391,25 @@ fn activate(
     assets.keep_preloads(scene);
     frame.state = change.state;
     frame.view_state = change.view_state;
+    frame.modules = change.modules.states;
+    frame.module_digest = change.modules.digest;
     frame.sprites = change.sprites;
+    frame.sprite_camera = change.sprite_camera;
     frame.poses = change.poses;
+    frame.frames = change.frames;
+    frame.crowds = change.crowds;
     frame.camera = change.camera;
     frame.cameras = change.cameras;
     frame.highlight = change.highlight;
     frame.apply_activity(scene, change.active);
+    frame.select_lod(scene);
+    assets.select_lod(project, scene, &frame.lod_levels)?;
+    crate::memory::admit_scene(project, scene, assets, frame)?;
     frame.sound = clip;
     frame.sound_playback = playback;
     if change.checkpoint.is_some() {
         frame.checkpoint = change.checkpoint;
+        frame.keep_script_save(&project.manifest);
     }
     simulation.animation.play(scene, &change.animations);
     simulation.place_feet(scene, frame);
@@ -1337,7 +1458,7 @@ fn validate_checkpoint(manifest: &Manifest, payload: &Value) -> Result<()> {
 
 pub(crate) fn validate_checkpoint_size(payload: &Value) -> Result<()> {
     ensure!(
-        payload.is_object() && serde_json::to_vec(payload)?.len() <= 262144,
+        payload.is_object() && json_fits(payload, 256 * 1024),
         "checkpoint must be an object up to 256 KiB"
     );
     Ok(())
@@ -1357,17 +1478,26 @@ fn dispatch(
     (input, controls): (&Input, &Controls),
     (_simulation, animation): (&SceneSimulation, &crate::animation::Animation),
     service_events: &[crate::ServiceResult],
-    log: &ScriptLog,
+    (modules, log): (&Modules, &ScriptLog),
 ) -> Result<Changes> {
     let scene = &project.scenes[&frame.scene];
     let target = scene
         .entities
         .iter()
         .find(|e| Some(&e.id) == frame.target.as_ref());
+    // Modules and the script see the same committed values, and none sees what
+    // another one returns in this tick.
+    let mut module_tick = modules.run(project, frame, phase, controls)?;
+    let saved = input
+        .saved
+        .as_ref()
+        .map(|saved| crate::modules::script_part(&project.manifest, saved));
+    let (origin, direction) = frame.view();
+    let aim = json!({"origin":origin.to_array(), "direction":direction.to_array()});
     let mut event = json!({"phase":phase,"tick":frame.tick,"seed":frame.seed,"dt":1./TICK_RATE as f64,
         "data":(phase != "step").then_some(&scene.data),
-        "target":target,"input":controls,"viewport":frame.viewport,"calendar":frame.calendar,
-        "services":service_events,"animations":animation.actors_event(scene)});
+        "target":target,"aim":aim,"input":controls,"viewport":frame.viewport,"calendar":frame.calendar,
+        "modules":frame.modules,"services":service_events,"animations":animation.actors_event(scene)});
     #[cfg(feature = "scene-inspector")]
     if let Some(target) = target {
         event["target"]["position"] = json!(frame.scene_position(target));
@@ -1376,7 +1506,7 @@ fn dispatch(
     for (name, value) in [
         ("pointers", json!(input.pointers)),
         ("touch", json!(input.touch)),
-        ("saved", json!(input.saved)),
+        ("saved", json!(saved)),
         ("viewport", json!(input.viewport)),
         ("calendar", json!(input.calendar)),
         ("lifecycle", json!(input.lifecycle)),
@@ -1407,7 +1537,7 @@ fn dispatch(
                 let mut event = event;
                 event["locale"] = json!(frame.locale);
                 event["local_player"] = json!(frame.local_player);
-                let empty = json!({});
+                let empty = json!({}).into();
                 let view = frame.view_state.as_ref().unwrap_or(&empty);
                 script.view(&mut changes, view, &event)?;
             }
@@ -1417,7 +1547,9 @@ fn dispatch(
         script.update(&frame.state, &event, !log.quiet)
     };
     log.collect(frame, &scene.script, script);
-    let changes = changes?;
+    let mut changes = changes?;
+    module_tick.merge(project, frame, &mut changes, script.has_view())?;
+    changes.modules = module_tick;
     #[cfg(any(feature = "physics-2d", feature = "physics-3d"))]
     {
         let in_world = phase == "step" && _simulation.world.is_some() && changes.scene.is_none();
@@ -1443,7 +1575,6 @@ fn dispatch(
             "restoring physics requires saved input in a fresh world without physics commands"
         );
     }
-    let [width, height] = scene.atlas_size;
     ensure!(
         changes.active.is_empty() || changes.scene.is_none(),
         "{}: apply entity activation in the current scene before changing scenes",
@@ -1468,6 +1599,24 @@ fn dispatch(
             scene.entities.iter().any(|e| e.movable && &e.id == id)
                 && pose.iter().all(|&n| (n as f32).is_finite()),
             "{}: invalid pose for {id}",
+            scene.script
+        );
+    }
+    for (id, index) in &changes.frames {
+        let entity = scene.entities.iter().find(|e| &e.id == id);
+        ensure!(
+            entity.is_some_and(|e| *index as usize <= e.components.frames.len()),
+            "{}: {id} has no mesh frame {index}",
+            scene.script
+        );
+    }
+    for (id, control) in &changes.crowds {
+        ensure!(
+            scene.crowds.get(id).is_some_and(|crowd| {
+                crowd.shown(*control) <= crowd.count
+                    && control.tick.is_none_or(|tick| tick.abs() <= 1.0e12)
+            }),
+            "{}: crowds names an unknown crowd {id}, or a count or tick out of range",
             scene.script
         );
     }
@@ -1506,19 +1655,7 @@ fn dispatch(
             scene.script
         );
     }
-    ensure!(changes.sprites.len() <= 4096, "too many sprites");
-    for &[x, y, w, h, _, _] in &changes.sprites {
-        ensure!(
-            x >= 0
-                && y >= 0
-                && w > 0
-                && h > 0
-                && x.saturating_add(w) <= width as i32
-                && y.saturating_add(h) <= height as i32,
-            "{}: sprite outside scene atlas",
-            scene.script
-        );
-    }
+    crate::sprite::validate(scene, &changes.sprites)?;
     if let Some(id) = &changes.sound {
         let clips = project
             .manifest
@@ -1577,7 +1714,7 @@ fn advance(scene: &Scene, frame: &mut Snapshot, movement: [f32; 2], look: [f32; 
     }
     frame.yaw = (frame.yaw + look[0]).rem_euclid(360.);
     frame.pitch = (frame.pitch + look[1]).clamp(-89., 89.);
-    let (sin, cos) = frame.yaw.to_radians().sin_cos();
+    let (sin, cos) = sin_cos(frame.yaw.to_radians());
     let [x, z] = movement;
     let velocity = Vec3::new(x * cos + z * sin, 0., x * sin - z * cos).clamp_length_max(1.);
     let mut pos = Vec3::from_array(frame.position);
@@ -1611,8 +1748,8 @@ fn advance(scene: &Scene, frame: &mut Snapshot, movement: [f32; 2], look: [f32; 
 }
 
 pub fn view_direction(yaw: f32, pitch: f32) -> Vec3 {
-    let (sin, cos) = yaw.to_radians().sin_cos();
-    let (up, flat) = pitch.to_radians().sin_cos();
+    let (sin, cos) = sin_cos(yaw.to_radians());
+    let (up, flat) = sin_cos(pitch.to_radians());
     Vec3::new(sin * flat, up, -cos * flat)
 }
 
@@ -1654,9 +1791,17 @@ impl<'a> From<&'a Value> for HudValues<'a> {
 }
 
 impl Snapshot {
+    fn keep_script_save(&mut self, manifest: &Manifest) {
+        if !manifest.modules.is_empty()
+            && let Some(payload) = &self.checkpoint
+        {
+            self.script_save = Some(crate::modules::script_part(manifest, payload));
+        }
+    }
+
     pub fn hud_values(&self) -> HudValues<'_> {
         HudValues {
-            view: self.view_state.as_ref(),
+            view: self.view_state.as_deref(),
             state: &self.state,
             session: None,
         }
@@ -1697,6 +1842,15 @@ impl Snapshot {
         (position, yaw)
     }
 
+    /// How many figures of a crowd show, and at which tick of their walk.
+    pub fn crowd(&self, id: &str, crowd: &crate::Crowd) -> (u32, f64) {
+        let control = self.crowds.get(id).copied().unwrap_or_default();
+        (
+            crowd.shown(control),
+            control.tick.unwrap_or(self.tick as f64),
+        )
+    }
+
     #[cfg(feature = "scene-inspector")]
     pub fn inspector_position(&self, entity: &crate::Entity, position: [f32; 3]) -> [f32; 3] {
         self.inspector.position(entity, position)
@@ -1713,6 +1867,25 @@ impl Snapshot {
         }
         if changed {
             self.target = pick(scene, self);
+        }
+    }
+
+    /// Select the same LOD family for every view using the main camera eye.
+    fn select_lod(&mut self, scene: &Scene) {
+        self.lod_levels.clear();
+        if scene.streamed_lod_entities.is_empty() {
+            return;
+        }
+        let (eye, _) = self.camera_view(scene.main_view());
+        for &index in &scene.streamed_lod_entities {
+            let entity = &scene.entities[index];
+            let (position, _) = self.actor_pose(entity);
+            let distance_sq = Vec3::from_array(position).distance_squared(eye);
+            let level = entity.components.lod.partition_point(|level| {
+                let distance = level.distance.expect("validated distance rule");
+                distance_sq >= distance * distance
+            });
+            self.lod_levels.insert(index, level);
         }
     }
 

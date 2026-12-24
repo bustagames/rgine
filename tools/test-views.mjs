@@ -1,11 +1,10 @@
 // Check a pixel-perfect camera beside a realistic one, and memory across view style switches.
-import {chromium} from "../.toolchain/node_modules/playwright-core/index.mjs";
-import {openSample} from "./browser-host.mjs";
+import {launchChrome, patience} from "./browser-host.mjs";
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {createInterface} from "node:readline";
 
-const project=process.argv[2]??"samples/gallery";
+const project=process.argv[2]??"fixtures/views";
 const server=spawn("target/debug/rgine",["--project",project,"preview"],{
     stdio:["ignore","pipe","inherit"]
 });
@@ -15,10 +14,10 @@ try{
     const first=await lines[Symbol.asyncIterator]().next();
     assert(!first.done,"preview host failed to start");
     const base=first.value.trim();
-    browser=await chromium.launch({channel:"chrome",headless:true});
+    browser=await launchChrome();
     for(const mode of ["default","webgl2"]){
         const page=await browser.newPage({viewport:{width:1280,height:720}});
-        page.setDefaultTimeout(30000);
+        page.setDefaultTimeout(30000 * patience);
         const errors=[];
         page.on("pageerror",error=>errors.push(String(error)));
         page.on("console",message=>{
@@ -29,7 +28,7 @@ try{
             window.requestAnimationFrame=callback=>{frame=callback;};
             window.advance=async ticks=>{
                 if(now===undefined){now=performance.now();performance.now=()=>now;}
-                while(ticks-->0){now+=1000/60;await frame(now);}
+                while(ticks-->0){now+=16.667;await frame(now);await window.gpuIdle?.();}
             };
         });
         const step=n=>page.evaluate(n=>window.advance(n),n);
@@ -64,7 +63,6 @@ try{
             await page.waitForFunction(()=>document.querySelector("canvas")?.dataset.backend,null,{polling:50});
             await page.waitForFunction(()=>document.querySelector("#rgine-stats"),null,{polling:50});
             await step(1);
-            await openSample(page,8,step);
             const baseline=await open(realistic);
             assert(baseline.targets>0,"camera targets must be counted");
             assert.deepEqual(await page.locator("canvas").evaluate(c=>[c.width,c.height]),[1280,720]);
@@ -86,7 +84,9 @@ try{
                 assert.deepEqual(await open(realistic),baseline,"realistic scene memory after switch "+i);
             }
             assert.deepEqual(errors,[]);
-            console.log(mode,await page.locator("canvas").getAttribute("data-backend"),
+            const backend=await page.locator("canvas").getAttribute("data-backend");
+            assert.equal(backend,mode==="webgl2"?"Gl":"BrowserWebGpu");
+            console.log(mode,backend,
                 "mixed views passed, target bytes",baseline.targets,other.targets);
         }catch(error){
             console.error(errors,await page.locator("body").innerText());

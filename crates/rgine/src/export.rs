@@ -14,6 +14,19 @@ const ITCH_MAX_PATH_CHARS: usize = 240;
 const ITCH_MAX_UNCOMPRESSED_BYTES: u64 = 500 * 1024 * 1024;
 const HOST_FILES: [&str; 3] = ["rgine_render.js", "rgine_render_bg.wasm", "NOTICES.txt"];
 
+pub(crate) fn icon_png(project: &rgine_runtime::Project) -> &[u8] {
+    project.manifest.icon.as_ref().map_or_else(
+        || include_bytes!("../../../assets/logo.png").as_slice(),
+        |path| {
+            project
+                .sources
+                .get(path)
+                .expect("validated project icon")
+                .as_ref()
+        },
+    )
+}
+
 pub(crate) fn select_host(root: &Path, project: &rgine_runtime::Project) -> Result<PathBuf> {
     let features = project.web_features();
     let host = root.join(features);
@@ -123,6 +136,7 @@ pub struct WebBuild<'a> {
     pub harden: bool,
     pub encrypt_assets: bool,
     pub inspector: bool,
+    pub version_label: bool,
     pub profile_name: Option<&'a str>,
 }
 
@@ -142,6 +156,7 @@ impl WebBuild<'_> {
             harden,
             encrypt_assets,
             inspector,
+            version_label,
             profile_name,
         } = *self;
         ensure!(!entry_exists(output)?, "choose an unused build output path");
@@ -158,39 +173,16 @@ impl WebBuild<'_> {
                 "select the browser player"
             }
         })?;
+        let mut bundle =
+            cook::run_with_progress(workspace, project, rgine_runtime::CookTarget::Web, progress)?;
+        let protection = bundle.compact_scripts(project, harden, progress)?;
         let cook::Bundle {
-            mut stream,
+            stream,
             manifest,
-            mut sources,
+            sources,
             report,
             mut sprite_textures,
-        } = cook::run_with_progress(workspace, project, rgine_runtime::CookTarget::Web, progress)?;
-        let protection = if harden {
-            let scripts: std::collections::BTreeSet<_> =
-                project.scenes.values().map(|scene| &scene.script).collect();
-            let mut before = 0;
-            let mut after = 0;
-            for (i, path) in scripts.iter().enumerate() {
-                progress.step("compact-scripts", i as u64, scripts.len() as u64)?;
-                let source = sources.get_mut(*path).context("missing cooked script")?;
-                let compact = rgine_runtime::compact_script(std::str::from_utf8(source)?)
-                    .with_context(|| format!("compact {path}"))?;
-                before += source.len();
-                after += compact.len();
-                *source = compact.into_bytes().into();
-            }
-            let packaged = rgine_runtime::Project::read_cached(Some(project), |path| {
-                sources
-                    .get(path)
-                    .cloned()
-                    .context("missing packaged source")
-            })?;
-            stream = packaged.stream_plan()?;
-            Some(json!({"scripts":"rhai-compact","scriptCount":scripts.len(),
-                "originalScriptBytes":before,"packagedScriptBytes":after}))
-        } else {
-            None
-        };
+        } = bundle;
         let parent = output
             .parent()
             .filter(|path| !path.as_os_str().is_empty())
@@ -216,10 +208,8 @@ impl WebBuild<'_> {
         if !development {
             verify_release_host(&host, root, &engine, project.web_features())?;
         }
-        fs::write(
-            root.join("index.html"),
-            include_bytes!("../../../web/index.html"),
-        )?;
+        fs::write(root.join("index.html"), web_page(Some(project)))?;
+        fs::write(root.join("favicon.png"), icon_png(project))?;
         let player = include_str!("../../../web/player.js");
         if inspector {
             fs::write(root.join("player.js"), inspector_player(player)?)?;
@@ -239,8 +229,16 @@ impl WebBuild<'_> {
             include_bytes!("../../../web/decode.js"),
         )?;
         fs::write(
+            root.join("loading.js"),
+            include_bytes!("../../../web/loading.js"),
+        )?;
+        fs::write(
             root.join("controls.js"),
             include_bytes!("../../../web/controls.js"),
+        )?;
+        fs::write(
+            root.join("ui-scale.js"),
+            include_bytes!("../../../web/ui-scale.js"),
         )?;
         fs::write(
             root.join("errors.js"),
@@ -261,6 +259,8 @@ impl WebBuild<'_> {
             )?;
         }
         let mut files = BTreeMap::new();
+        // The loading bar compares what arrived with these.
+        let mut sizes = BTreeMap::new();
         let mut media = encrypt_assets.then(Media::new).transpose()?;
         let documents: std::collections::BTreeSet<String> =
             serde_json::from_value(stream["documents"].clone())?;
@@ -274,6 +274,7 @@ impl WebBuild<'_> {
         for (path, bytes) in sources {
             progress.step("stage", files.len() as u64, total)?;
             let hash = blake3::hash(&bytes).to_hex().to_string();
+            sizes.insert(path.clone(), bytes.len());
             if let Some(media) = &mut media
                 && media_paths.contains(path.as_str())
                 && !documents.contains(&path)
@@ -314,6 +315,7 @@ impl WebBuild<'_> {
         }
         let artifact_engine = artifact_engine(&engine);
         let mut index = json!({"revision":project.revision,"name":manifest.name,"files":files,"stream":stream,
+        "sizes":sizes,"playerBytes":fs::metadata(root.join("rgine_render_bg.wasm"))?.len(),
         "assets":manifest.assets,"actions":manifest.actions,"engine":artifact_engine,"saveId":manifest.save_id,
         "localization":manifest.localization,
         "buildProfile":if development {"development"} else {"release"}});
@@ -322,6 +324,9 @@ impl WebBuild<'_> {
         }
         if let Some(name) = profile_name {
             index["buildProfileName"] = json!(name);
+        }
+        if version_label {
+            index["versionLabel"] = json!(concat!("RGine ", env!("RGINE_VERSION")));
         }
         if inspector {
             index["sceneInspector"] = json!(true);
@@ -337,6 +342,7 @@ impl WebBuild<'_> {
             index["mediaEncryption"] = media.metadata();
             index["protection"]["sealedPayloadCount"] = json!(media.len());
         }
+        crate::modules::describe(project, &mut index);
         seal_identity(&mut index, &root.join("rgine_render_bg.wasm"))?;
         fs::write(root.join("project.json"), serde_json::to_vec(&index)?)?;
 
@@ -390,6 +396,33 @@ impl WebBuild<'_> {
         }
         Ok(result)
     }
+}
+
+/// The page of a web build, with the loading indicator of its project.
+pub(crate) fn web_page(project: Option<&rgine_runtime::Project>) -> String {
+    let loading = project.and_then(|project| project.manifest.loading.clone());
+    let loading = loading.unwrap_or_default();
+    let page = include_str!("../../../web/index.html");
+    let favicon = project.map_or_else(
+        || include_bytes!("../../../assets/logo.png").as_slice(),
+        icon_png,
+    );
+    let favicon_hash = blake3::hash(favicon).to_hex();
+    let page = page.replace(
+        "href=\"favicon.png\"",
+        &format!("href=\"favicon.png?v={}\"", &favicon_hash[..8]),
+    );
+    let default = r##"data-indicator="spinner" style="--color:#ffffff;--background:#101216""##;
+    debug_assert!(page.contains(default), "web/index.html lost its indicator");
+    page.replace(
+        default,
+        &format!(
+            r#"data-indicator="{}" style="--color:{};--background:{}""#,
+            loading.indicator.name(),
+            loading.color,
+            loading.background
+        ),
+    )
 }
 
 fn inspector_player(player: &str) -> Result<String> {

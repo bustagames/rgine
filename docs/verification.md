@@ -164,7 +164,7 @@ catalog text. The `m1_4_live_localized_hud` preview case first kept stale DOM
 text after a catalog edit. It now checks canvas and DOM updates, both
 transitions, and removal of the selected locale and of the catalog on WebGPU
 and WebGL2 at 2×. For this change the iOS Simulator, Android and macOS players
-were built but not run. Shaping, font fallback and canvas locale buttons remain open.
+were built but not run. Web canvas shaping, font fallback and locale buttons remain open.
 
 The iOS surface now converts screen-positioned window geometry through the
 same bounded content-rectangle rule as Android. Synthetic portrait and
@@ -270,7 +270,7 @@ triangle exists, and grounded character motion. The CLI regression rejects
 out-of-range indices, degenerate faces, empty meshes, and meshes attached to
 dynamic, kinematic, or sensor bodies.
 
-The [Signal Vault route](../samples/gallery/game/signal-vault/tests/escape.json) checks 32
+The [Signal Vault route](../fixtures/signal-vault/tests/escape.json) checks 32
 assertions, including a rejected out-of-order pickup, collision while the gate
 rises, cleared targeting and passage at the end of the lift, and a reset after
 completion. The [packaged browser probe](../tools/test-signal-vault.mjs) checks
@@ -282,14 +282,26 @@ The [Pocket Arcade browser test](../tools/test-arcade.mjs) passed in Chrome on
 macOS on both WebGPU and WebGL2. It upgraded a seeded v1 checkpoint before
 gameplay, preserved the record while clearing and retrying stages, and
 restored all nine clears after reload. That was before the arcade moved into
-the gallery. The quick lane verifies migration
+the gallery. The games now have levels. In Chrome on Linux the test plays the
+whole of Cloudstep and the first tower of Sky Steps, visits the other seven games
+and restores the progress after reload, on WebGPU and WebGL2. The pixel grid
+was compared on WebGL2 only there. The nine replays clear every level natively. The quick lane verifies migration
 idempotence and rejects newer versions and invalid stage IDs.
 
-The [Pocket Orchard sample](../samples/gallery/game/pocket-orchard/README.md) runs five controlled-calendar replays for growth, capped offline accrual, fake provider results, clock rollback, and v1 save migration. Its browser test restores a legacy checkpoint, advances time without waiting, persists a claim across reload, checks the upgraded storage cap, and rejects cancelled, failed, unavailable, unsolicited, and duplicate rewards. The probe runs against exported WebGPU and WebGL2 builds and is included in CI. This verifies save and progression behavior; it does not measure an instanced rendering workload or sustained physical-device performance.
+The [Pocket Orchard sample](../samples/gallery/game/pocket-orchard/README.md) runs six controlled-calendar replays for growth and orders, a full game up to the fair, capped offline growth, fake provider results, clock rollback, and v1 save migration. Its browser test restores a legacy checkpoint, advances time without waiting, picks a tree with a mouse click, persists a sale across reload, checks that a tree holds three fruits after a long absence, and rejects cancelled, failed, unavailable, unsolicited, and duplicate rewards. The probe runs against exported WebGPU and WebGL2 builds and is included in CI. This verifies save and progression behavior; it does not measure sustained physical-device performance.
 
-The [Target Run sample](../samples/gallery/game/target-run/README.md) has four headless scenarios for changing aim, cooldown rejection, target hits and score, scheduled reuse with generation counters, pause/resume, retry, and versioned best-score restore. Its browser probe checks a real Space fire, pauses while further fire input and 20 frame advances leave score unchanged, reloads the saved best score in WebGPU and WebGL2, and retries without losing the record. These are contract-sized gameplay checks, not a production combat or performance benchmark.
+The [Target Run sample](../samples/gallery/game/target-run/README.md) has four
+headless scenarios. The five-wave [round](../samples/gallery/game/target-run/tests/round.json)
+checks 46 hits on 36 monsters, combo increases, scoring on the third hit
+of a brute, three stars and the best-score checkpoint. On macOS at
+`cc271e8` with local changes, `python3 tools/test-parity.py samples/gallery
+--scenario round` passed all 80 assertions and compared 95 snapshots on
+each Chrome backend with the native preview. The other routes
+check wood, bullseye and owl hits, pause and retry, and versioned best-score restore.
+The [browser probe](../tools/test-target-run.mjs) uses mouse clicks, hits a
+moving monster, pauses and restores a stored best score on WebGPU and WebGL2.
 
-The [Instance Grid profile](../samples/gallery/game/instance-grid/report.md) ran 300 measured release frames after 30 warmups at 1280 × 720 on Apple M3 Max/Metal, with positive GPU intervals on all frames. It recorded 256 instances in two main-view mesh draws, 5,120 changed-transform upload bytes per frame, and 7,732 GPU asset bytes. The [browser counter probe](../tools/test-instance-grid.mjs) also verified zero uploads for a frozen workload and 240-instance compaction on WebGPU and WebGL2. This is a desktop smoke workload, not a mobile performance or sustained thermal result.
+The [Instance Grid profile](../fixtures/instance-grid/report.md) ran 300 measured release frames after 30 warmups at 1280 × 720 on Apple M3 Max/Metal, with positive GPU intervals on all frames. It recorded 256 instances in two main-view mesh draws, 5,120 changed-transform upload bytes per frame, and 7,732 GPU asset bytes. The [browser counter probe](../tools/test-instance-grid.mjs) also verified zero uploads for a frozen workload and 240-instance compaction on WebGPU and WebGL2. This is a desktop smoke workload, not a mobile performance or sustained thermal result.
 
 On 2026-12-16, `tools/check` passed formatting, the permissive Cargo license allow-list (211 active packages), Clippy with warnings denied, 11 CLI unit tests, 15 runtime contract tests, CLI build, and the generic stdio MCP contract. The MCP contract covers the project guide and indexed scene, prefab, asset and replay discovery; scene and prefab field edits; source reads and edits; preview/reload; revision conflicts; invalid-source recovery; replay; and profiling. The project-workspace test confirms `.rgine/` creates ignored `cache`, `builds`, `captures`, `logs`, `profiles`, `temp`, and `transactions` directories while preserving existing ignore rules. The itch HTML5 export produced and validated an 18-file contract ZIP with root `index.html` and 10,179,631 expanded bytes. Browser automation on the extracted ZIP passed on WebGPU and WebGL2 for rendering, keyboard, audio, touch, reflow, and save behavior. `python3 tools/test-codex-host.py` passed through Codex app-server discovery, edit/reload, replay, CPU profile, requested render profile with graceful no-adapter reporting, asynchronous profile cancellation/completion, and release itch export/manifest reading. It was rerun after stream-index metadata changes. The sandboxed run covered no-adapter behavior. A [second run with Metal access](#codex-gpu-profiling) covered direct and queued GPU timings. No upload to an itch.io draft has been performed. Hosted CI and mobile and desktop export readiness also remain unverified. Cargo reports a non-fatal future-compatibility warning from `block` 0.1.6.
 
@@ -362,6 +374,48 @@ published a new mesh when the source was repaired and its geometry moved.
 The local WebKit test removed both original model files after export and
 rendered the 24 packaged triangles on WebGL2 and WebGPU. It served only the
 packaged runtime files.
+
+## Sprite transforms and atlases
+
+On an Apple silicon Mac with local changes over `cc271e8`, the debug CLI
+and the development package built with the optimized Wasm host ran the
+[three sprite probes](../tools/acceptance/test_sprites.py). The first replay
+originally stopped at an unknown `sprite_filter` in the manifest.
+
+- `python3 tools/test-next.py m2_33_sprite_contract` mixes old rectangles
+  and maps, checks a separate view function, and replays after cooking all
+  sheets down to one pixel. It rejects out-of-bounds sources, duplicate and
+  undeclared sheets, invalid fields and an 87-byte GPU limit for 88 bytes
+  of textures. A separate stdio MCP check read both schemas, rejected a
+  reload with opacity 1.5, kept the previous tick, revision and sprites,
+  then applied opacity 0.25 at the same tick.
+- `python3 tools/test-next.py m2_33_sprite_capture` checks one 1280 × 720
+  Metal capture. It samples an asymmetric four-colour pattern after a pivot
+  rotation, unequal scales and both flips. Overlap pixels check draw order,
+  tint and opacity across sheets. A black-to-white ramp checks interpolation.
+- After `tools/build-web`, `python3 tools/test-next.py m2_33_sprite_package`
+  serves the package locally. Both backends compare the entry and two step
+  snapshots to the native MCP preview. Chrome WebGPU and WebGL2 each present two
+  160 × 120 frames from an 80 × 60 grid. Six sprites on three sheets
+  produce four draw calls. The [browser probe](../tools/test-sprites.mjs)
+  checks the colours, a one-pixel camera move and uniform 2 × 2 blocks.
+
+On both Chrome backends a live 320 × 240 preview showed a replacement PNG
+on the second sheet. An invalid opacity opened the error window. A corrected
+script changed the tint and closed the window while keeping the replacement
+sheet. The existing `jump` replay matched the native preview at all seven
+snapshots per backend. The live Two Views check also returned to the same
+GPU payload and render-target byte counts after repeated scene switches.
+
+The quick suite passed 54 acceptance tests and 47 authored routes with
+602 assertions. The GPU and web acceptance lanes passed 12 and 20 tests
+respectively, including their controls. The 28 offscreen renderer tests
+also passed on Metal. These are correctness checks without warmup or
+timing samples. Vertex
+storage now includes four bytes of colour per vertex, increasing the upload
+from 96 to 120 bytes per changed quad, including tiles and particles.
+Other native backends, physical mobile devices and hosted itch.io remain
+untested for this change.
 
 ## 2D lighting
 
@@ -771,15 +825,24 @@ On 2026-12-23 the renderer gained separate state for each [camera](architecture.
 
 ```sh
 tools/cargo test --locked -p rgine-render --lib view:: -- --ignored
-target/debug/rgine --project samples/gallery test --scenario two_views
+target/debug/rgine --project fixtures/views test --scenario two_views
 node tools/test-views.mjs
 ```
 
 - The GPU tests need a graphics adapter. One draws a pixel-perfect camera alone and then beside a realistic one, and compares its output. One puts pixel sprites over a realistic backdrop. One switches scenes 20 times and expects the starting asset and target bytes.
-- The browser probe checks that each logical pixel of the map in [Two Views](../samples/gallery/game/two-views/README.md) covers an even 4 × 4 block while the main view uses the full 1280 × 720. It then switches styles repeatedly and compares the GPU counters. It passed on WebGL2 and WebGPU with software rendering.
+- The browser probe checks that each logical pixel of the map in [Two Views](../fixtures/views/README.md) covers an even 4 × 4 block while the main view uses the full 1280 × 720. It then switches styles repeatedly and compares the GPU counters. It passed on WebGL2 and WebGPU with software rendering.
 - `tools/check`, the packaged Linux player cases and every web probe that has a WebGL2 mode passed after the change. The gallery was also played in the Linux player, switching between both scenes of Two Views and the arcade. Metal, Windows and mobile players were not run, nor WebGPU on a GPU.
 - Moving the optional shaders into the package kept the 29 captures unchanged. `python3 tools/test-next.py m2_34_pixel_package_has_no_realistic_shaders` builds a pixel-perfect game of sprites and searches every file of its web package, including the player, for a line that identifies each shader. It finds none. Adding a realistic camera to the same scene brings the solid, outline and sky shaders. The release Linux player contains none of them either.
 - WebGPU runs in a container without a GPU when Chrome starts with `--enable-unsafe-webgpu --use-webgpu-adapter=swiftshader --enable-features=Vulkan,UseSkiaRenderer --use-vulkan=swiftshader --use-angle=vulkan`. It draws slowly there, so the probes of views, players, Sunwake, streaming, the arcade, Verdant Walk and the preview ran with longer waits than in the repository. With them, every web probe that also has a WebGL2 mode passed on `BrowserWebGpu`. The web lane of acceptance cases passed there too. Its live catalog case failed once, when the preview read `game.toml` while the test was still writing it, and passed when repeated. The instance grid probe was not run on WebGPU.
+
+Touch controls on 2026-12-24: `node tools/test-touch.mjs EXTRACTED_GALLERY_DIRECTORY`
+opens seven gallery games on a simulated phone of 390 x 844 and 844 x 390. It checks
+that every button is in reach, that the floating stick starts where the finger lands,
+and that a second finger turns the camera at the same time. It passed on Chrome
+WebGL2 with software rendering. Prism Rush, Ember Depths and Lantern Isles passed on
+WebGPU with software rendering too. The Sunwake, arcade, Target Run, Verdant and orchard
+probes passed on WebGL2. The native stick and camera drag pass host tests. WebGPU on a
+GPU and physical phones were not run.
 
 Mac follow-up on 2026-12-23 at `c269f93`, before the optional shaders moved
 into the package: `tools/build-web`, `tools/build-macos`, and `tools/check` passed.
@@ -821,6 +884,18 @@ The 14 sample HUDs were drawn by the native renderer and by Chrome at 1280 × 72
 
 On 2026-12-24 the captures of all sample and fixture scenes were also inspected on Linux with the lavapipe software adapter. Pocket Arcade now shows its centred stage grid. In the exported Linux player, clicks opened Pocket Arcade from the gallery menu and then Cargo Cove, the back button returned, and a narrow window switched to the portrait layout. macOS, Windows and mobile have not been run.
 
+### Native languages and controls
+
+On 2026-12-24 the native renderer and Chrome drew the Pocket Arcade menu in English, Arabic and Japanese at 1280 × 720, 844 × 390 and 390 × 844. Chrome used the same font files with the line height of native players. The layouts, joined letters and reading order were compared by eye, side by side, and agree. At 1280 × 720 the Arabic title starts and ends at the same pixel columns in both. A page with wrapped Arabic and Japanese, inline boxes, marks, letter spacing, numbers and brackets agreed as well, in both directions. Chrome sets some Japanese closing punctuation closer together, which native players do not do.
+
+The Linux export of the gallery contains 142,140 bytes of Noto Sans Arabic and 5 KB of Noto Sans JP. In that player, driven by an X11 pointer on the lavapipe software adapter, a click on AR mirrored the menu, a restart kept Arabic, and a click on 日本語 selected Japanese. With the touch controls shown on the desktop, a drag on the stick moved the player of Cloudstep, and holding Gas drove the car of Pine Circuit. Both controls returned to their normal look on release. On the gallery of 0.1.6, the stick and the held Fire button of Ember Depths and the direction pad of Sunwake also worked there. Real touch screens, macOS, Windows and mobile have not been run.
+
+## Gallery games
+
+On 2026-12-24 the replays of the gallery and of the instance grid, light puzzle and view fixtures passed on Linux. They play Sunwake, a round of Target Run, Lantern Isles and Ember Depths from start to end. Browser probes ran in Chrome with WebGL2 on a software adapter. They cover the menu and its covers, saves across games, Sunwake, Target Run with real mouse clicks, Pocket Arcade, Pocket Orchard and Verdant Reach, and the three fixtures. The Target Run probe also checks that pausing frees the mouse and that **Resume** captures it again. A host unit test checks the same for native players.
+
+`rgine profile --scenario escape` measured a median update of 1.4 ms and a p95 of 2.1 ms for Ember Depths, with a release CLI on the Linux cloud machine. WebGPU, macOS, Windows and mobile have not been run for these games.
+
 ## Object outlines
 
 `tools/test-outline.mjs` draws the [outline fixture](../fixtures/outline/stage.rhai) in Chrome on WebGPU and WebGL2. It checks the line around a static box and a moving mesh, that the image returns to its first state when the highlight ends, and that the mask is allocated once. The ignored `outline::` tests of `rgine-render` check exact line positions for static, movable, skinned and cutout meshes, an entity half behind another, the default look, fill, view volumes, a pixel-perfect camera and two cameras. The runtime contract tests cover rejected lists and settings.
@@ -845,6 +920,15 @@ The copy was measured on the same Mac with `rgine profile --render` at 1280 × 7
 | Render submission on the CPU, median of each run | 64 to 68 µs | 40 to 42 µs |
 
 The colour image adds 3.5 MiB at that size. These times do not predict a phone, where storing and loading the images between passes costs more memory bandwidth. Measure on physical phones before relying on `reads_scene` there.
+
+## Rendering tiers
+
+- `m3_8_rendering_tier_exports` checks the default tier, a `standard` web package, and that `advanced` is refused for web, itch.io, Android and iOS before any file is written.
+- `m3_7_shaders_of_other_tiers_stay_out` checks which material shaders a package contains, that a moved shader keeps its reference, and that a broken one names its line. The ignored test `each_tier_draws_with_its_own_shader` compares the images of the three tiers.
+- `tools/test-materials.mjs` checks that Chrome uses `standard` on WebGPU and `portable` on WebGL2.
+- `m3_8_pixel_view_is_the_same_on_every_tier` captures the Two Views fixture on each tier and compares the files byte for byte.
+
+On 2026-12-25 these checks passed on Linux, on Vulkan with the lavapipe software adapter and in Chrome 159 with SwiftShader. The quick lane, the 29 ignored GPU tests of `rgine-render` and `tools/test-views.mjs` passed on the same code. macOS, Windows and mobile have not been run.
 
 ## Memory soak
 
@@ -874,17 +958,30 @@ On 2026-12-24 three runs of 30 minutes passed at the same time on x86-64 Linux w
 
 An earlier pair of browser runs failed, with 9.99% growth on WebGPU and 16.13% on WebGL2. The probe then used Playwright, whose network recording grows Chrome's page process with every request. The current probe speaks to Chrome directly and leaves that recording off. With it on again, the same page grew; with it off, the page process stayed level from 500 to 1,007 rooms.
 
-The software adapter keeps GPU memory in ordinary process memory. Short Mac smoke runs on 2026-12-24 used an Apple M3 Max and Chrome 159. The native Metal development build completed 3,057 ticks, 101 scene changes and 33 rejected cyclic scripts in 6.00 seconds. Process resident memory grew from 42,303,488 B at warmup to 42,582,016 B later (0.66%); GPU payload stayed at 90,380 B. Metal does not report `gpuAllocated`. macOS reads process resident memory through the Mach task API, so the probe works when `ps` is unavailable. Six-second browser runs changed scenes 12 times on each backend; script heap grew 4.50% on WebGPU and 4.32% on WebGL2. These are smoke checks; the 30-minute Mac Metal and Chrome runs, and runs on Windows and phones, remain open.
+The software adapter keeps GPU memory in ordinary process memory. Short Mac smoke runs on 2026-12-24 used an Apple M3 Max and Chrome 159. The native Metal development build completed 3,057 ticks, 101 scene changes and 33 rejected cyclic scripts in 6.00 seconds. Process resident memory grew from 42,303,488 B at warmup to 42,582,016 B later (0.66%); GPU payload stayed at 90,380 B. Metal does not report `gpuAllocated`. macOS reads process resident memory through the Mach task API, so the probe works when `ps` is unavailable. Six-second browser runs changed scenes 12 times on each backend; script heap grew 4.50% on WebGPU and 4.32% on WebGL2. These were smoke checks.
+
+Later on 2026-12-24 three runs of 30 minutes passed at the same time on that Mac, at `e8dff03` with macOS 27.2.1 and Chrome 159.0.8154.113, on AC power:
+
+| Run | Scene changes | Rejected cyclic scripts | Measure | Warm level | Highest later | Growth |
+| --- | ---: | ---: | --- | ---: | ---: | ---: |
+| Native release, Metal | 40,129 | 13,376 | Process | 28,475,392 B | 25,739,264 B | 0% |
+| | | | GPU payload | 90,380 B | 90,380 B | 0% |
+| Chrome, WebGPU | 3,527 | not run | Script heap | 2,354,300 B | 2,405,160 B | 2.16% |
+| Chrome, WebGL2 | 3,527 | not run | Script heap | 2,560,596 B | 2,603,860 B | 1.69% |
+
+The native run completed 1,203,879 ticks. Its process shrank from about 28.4 MB to 24.3 MB between minutes 5.5 and 6.6, so the 0% compares with a warm level from before that drop. The report prints only part of the samples. From minute 6.6 to the end, the printed ones stayed between 24,248,320 B and 24,428,544 B, and the highest was 0.47% above the first.
+
+These runs did not measure total browser memory, WebAssembly memory or `gpuAllocated` on macOS. Runs on Windows and phones remain open.
 
 `node tools/test-preload.mjs PACKAGE` slows the same fixture down and checks that a preloaded room starts without a wait, and that a failed preload only writes a warning. `node tools/test-sounds.mjs` checks the browser's sound cache against its budget.
 
 ## Native background loading
 
-`BundlePlayer` reads cook-indexed documents on the caller and moves the digest reader to a bounded native worker. It verifies source hashes, decodes PNG and RGM there, then imports results only after the simulation's full transition budget passes. The `Poll` API lets a native host keep presenting the last committed session while startup or a tick waits. Cancellation drops pending scene changes and staging. A single queue bounds work, and per-batch channels prevent a canceled reply from leaking into a later request. `bundleStreaming` reports source and decoded bytes, worker time, and peak or remaining staging. Existing `bundleReads` totals remain available.
+`BundlePlayer` reads cook-indexed documents on the caller and moves the digest reader to a bounded native dispatcher. Independent files in a batch are read, verified or decoded across the CPU parallelism reported by the OS; the dispatcher gathers results in request order and imports them only after the simulation's full transition budget passes. The `Poll` API lets a native host keep presenting the last committed session while startup or a tick waits. Cancellation drops pending scene changes and staging. A single job queue bounds batches, and per-batch channels prevent a canceled reply from leaking into a later request. `bundleStreaming` reports source and decoded bytes, worker time, available worker capacity, and peak or remaining staging. Existing `bundleReads` totals remain available.
 
 Run `python3 tools/test-native-stream.py` to compare every authored route across the six cook profiles. On 2026-12-16, all 19 routes matched authored assertion counts and gameplay state on every profile. The local macOS release CLI completed each replay. Media tests check worker affinity, stalled reads, cancellation, queue backpressure, corrupt sources, budget rejection, invalid vertices, recovery, and 100 load/release cycles against eager simulation. `tools/check` and `python3 tools/test-cook.py` exercise contracts and MCP/job reports. Native UI integration and other operating systems remain unverified.
 
-Run `node tools/test-decode.mjs EXTRACTED_GALLERY_DIRECTORY` to compare a worker, a missing worker API and a blocked worker constructor. The [browser sample report](../samples/gallery/game/verdant-walk/report.md#browser-decoding) records event-loop responsiveness and frame equality. Runtime contracts cover budget rejection before decode, stale results, worker vertices with nonfinite values, negative RGB or out-of-range UV, legacy UV rejection, partial cancellation, both mesh layouts and texture reload. The separate `profile-web.mjs` harness drives the Wasm player directly with synchronous decoding.
+Run `node tools/test-decode.mjs EXTRACTED_GALLERY_DIRECTORY` to compare concurrent workers, a missing worker API and a blocked worker constructor. The probe checks overlapping decode workers when the browser reports more than one logical CPU. The [browser sample report](../samples/gallery/game/verdant-walk/report.md#browser-decoding) records the earlier single-worker event-loop responsiveness and frame equality. Runtime contracts cover budget rejection before decode, stale results, worker vertices with nonfinite values, negative RGB or out-of-range UV, legacy UV rejection, partial cancellation, both mesh layouts and texture reload. The separate `profile-web.mjs` harness drives the Wasm player directly with synchronous decoding.
 
 All nine arcade routes passed native cooked replay for each of the six profile names. For example, `target/release/rgine --project samples/gallery test --scenario kart --target web` read 299,352 bytes during the route before the arcade moved into the gallery. A profile selects data conversion. Device launch, native distribution and platform-specific graphics require separate checks.
 
@@ -933,6 +1030,102 @@ On 2026-12-16 the real engine checkout at `a585424` passed linking, trusted Code
 
 Temporary copies of Pocket Arcade and Sunwake also launched preview from their own directories using one engine binary. They resolved the same engine lock, recorded matching development override hashes and had different project-scoped MCP entries. The browser manifests identified the correct games and both servers returned Wasm. Opening the exported artifact through the interactive Codex client remains a separate check.
 
+## Native game modules
+
+The [fixture](../fixtures/modules/game.toml) belongs to the engine. Its
+`counter` module keeps a saved number, `probe` uses scene state, poses and
+presentation and can fail on request, and `idle` is never declared. The check
+builds the fixture in `target/test-modules` and never changes the source copy:
+
+```sh
+tools/cargo build --locked -p rgine            # the checks use this command line tool
+python3 tools/test-modules.py                  # the program behind rgine test, part of tools/check
+python3 tools/test-modules.py --web --desktop  # also the browser player and this system's player
+```
+
+| Recorded | Value |
+| --- | --- |
+| Engine | 0.1.8, the change that added modules on top of `eb7ffaf` |
+| Game | The fixture at that engine revision, copied to `target/test-modules` without a commit of its own |
+| Modules | `counter` with saved version 1 and then 2, `probe` with saved version 1, all interface v1 |
+| Profile | Development export of a release player. The program behind `rgine test` is a development build |
+| Targets | Linux x86-64 with Vulkan, and Chrome for Testing 159 with WebGPU and WebGL2 |
+| Package | 11,284,392 bytes for the web directory and 22,132,705 bytes for the Linux folder |
+| Machine | A Linux container without a GPU, with software rendering on every backend |
+
+What passed on 2026-12-24:
+
+- The replay takes one snapshot after each of its 120 ticks. The native
+  program, WebGPU and WebGL2 produce equal snapshots, including saved values:
+  242 comparisons. Web and native cooks give the same results as the authored
+  project.
+- The packaged Linux player and the browser restore a save in a new session.
+  Version 2 of the game migrates it to the same result every time. Version 1
+  then rejects the newer save and leaves it unchanged.
+- An error and a panic in a module discard the whole tick. A live session
+  continues from the last good tick. The Linux player ends with an error that
+  names the module, and the browser opens its error window. Before this work,
+  a panic during a tick in a development browser build did not open that window.
+- Games without modules keep their player. The browser player is less than 1%
+  larger than before this work in each of its four physics variants.
+- Builds stop on a capability that the target lacks, for all six targets, and
+  on a crate made for another interface version. The error names the cause.
+  Validation asks for a new build after a change in the Rust source.
+- Packages hold the code of the two declared modules, their versions, and the
+  notices of their dependencies. They hold no Rust source, no path of the
+  build machine and nothing from `idle`.
+- The live preview asks for a new build when the Rust source changes, and
+  accepts changes to scripts and scenes without one.
+
+The same day `python3 tools/test-modules.py --web --desktop` also passed at
+`a69f8e9` on a MacBook Pro with an Apple M3 Max, macOS 27.2.1 and Chrome 159,
+which drew with the GPU on WebGPU and WebGL2. The 242 comparisons matched, and
+the macOS app passed the checks listed above for the Linux player. The packages
+held 11,279,193 bytes for the web and 18,097,729 bytes for the app.
+
+Fourteen other browser tests could not pass in the container at that time: its
+WebGPU screenshots were blank, and software rendering exceeded several time
+limits. [Software rendering](#browser-tests-without-a-gpu) for the web lane has
+fixed that since. On the Mac, twelve of them
+passed and two failed, in the same way at `eb7ffaf` without this change. Both
+causes are fixed since, and both tests pass on the Mac:
+
+- `tools/test-parity.py samples/gallery` differed in 4 of 28 replays, because
+  [math functions](architecture.md#portable-math) rounded differently in the
+  Mac's system library and in Wasm.
+- `tools/test-target-run.mjs` missed all of its shots. When the game opened
+  without a loading panel, the test's own mouse movement turned the view 36
+  degrees away from the range.
+
+These runs do not cover Windows, the iOS Simulator, Android, a release export
+from a committed game, or a real game's bottleneck. They measure no performance
+gain: the counter is too small for that.
+
+## Browser tests without a GPU
+
+The CI runner has no GPU, and Chrome then offers no WebGPU adapter, so the web
+lane stopped at its first replay. With `RGINE_SOFTWARE_GPU=1` the
+[browser host](../tools/browser-host.mjs) draws WebGPU with Chrome's own SwiftShader
+and WebGL2 with Mesa's lavapipe. Every probe of the lane that opens the default
+backend now fails unless it gets WebGPU, instead of accepting WebGL2.
+
+On 2026-12-24 the complete lane passed in 2,253 seconds in a Linux container with
+four CPU cores, Chrome for Testing 159 and lavapipe with LLVM 20.1.2, on engine
+0.1.10 with the [portable math](architecture.md#portable-math) change. That
+includes the 28 gallery replays on both backends and the 19 acceptance cases.
+At 0.1.14 every step passed again, in two parts because the first run
+was interrupted after the gallery. After the move onto the sprite animation work
+that followed, the gallery replays, the acceptance cases and the probes of sprites,
+the arcade and five fixtures passed again. At 0.1.16, with the new arcade, orchard
+and Crosswalk City games, all 31 gallery replays and the probes of the gallery passed,
+run one by one. The lane has not run on the hosted CI runner yet.
+
+A slow page load could also make a test lose its first tick: its clock advanced by
+1000 / 60 ms, which rounding left just short of a tick. The clocks now advance by
+16.667 ms.
+
+These runs say nothing about speed or about the drivers of real GPUs.
+
 ## Profiling interface
 
 ### Codex GPU profiling
@@ -953,6 +1146,58 @@ On 2026-12-16 the [app-server probe](../tools/test-codex-host.py) built an indep
 | Arcade `grove` | 45.3 | -0.19% to 0.08% |
 
 These are CPU update times on one host. They do not replace a frame profile on a physical phone.
+
+### Script state cost
+
+Measured on 2026-12-25 with `rgine profile` on 4 virtual x86-64 CPUs under Linux,
+release build, 120 warmup ticks and 300 samples, the better of two runs. The time
+is one whole simulation tick.
+
+| Gallery scenario | Median before | Median after | p95 before | p95 after |
+| --- | --- | --- | --- | --- |
+| `growth` | 775 us | 342 us | 818 us | 371 us |
+| `fair` | 770 us | 367 us | 859 us | 416 us |
+| `fallen` | 964 us | 550 us | 1030 us | 617 us |
+| `escape` | 947 us | 560 us | 1038 us | 627 us |
+| `finish` | 451 us | 258 us | 482 us | 284 us |
+| `quest` | 832 us | 614 us | 908 us | 676 us |
+| `grove` | 644 us | 502 us | 706 us | 547 us |
+
+Most of the time went into copies inside the interpreter, not into the conversion
+between ticks. Arrays and maps now [share their content](../vendor/rhai/PATCHES.md)
+until a copy changes, and the state that a script returns goes back to it in the
+next tick without a conversion. Snapshots, saves and the HUD still read JSON, so
+the conversion of the result remains, as does the one of the event.
+
+All 31 gallery scenarios gave the same report before and after. So did 150,000
+random scripts in both interpreters, including errors and operation counts.
+
+### Music and checkpoint writes
+
+Measured on 2026-12-25 on the same machine, release build.
+
+| Work on the simulation thread | Before | After |
+| --- | --- | --- |
+| Start three minutes of 44.1 kHz stereo music | 21 ms | 2 us |
+| Start the largest gallery sound, 220 KB | 93 us | unchanged |
+| Store a checkpoint of 0.2 KB | 343 us, up to 698 us | on its own thread |
+| Store a checkpoint of 151 KB | 479 us, up to 976 us | on its own thread |
+
+Music plays from the bytes of its asset instead of a decoded copy. Sounds stay
+decoded, because their cost is small. The disk was a virtual one, so writes on a
+phone or a hard disk need their own measurement. Leaving the game still waits for
+the last checkpoint. A write that fails shows the notice in a later tick.
+
+### Static geometry rebuilds
+
+A static object that appears or disappears makes the renderer rebuild the geometry
+of the scene. On the same machine with a software GPU, one such rebuild took 5.0 ms
+in the orchard (8.1 MB of vertices), 3.1 ms in the depths (4.8 MB), 1.3 ms in the
+grove (2.1 MB) and under 0.5 ms in the smallest scenes. The first 400 frames of
+`escape`, `grove`, `quest`, `crossing` and `growth` had none after a scene loaded,
+because objects that come and go are movable there. The rebuild is therefore
+unchanged. A game that hides static objects during play needs the renderer to skip
+their vertex ranges instead.
 
 ### Interpreting native GPU timings
 
@@ -987,3 +1232,53 @@ rgine profile compare baseline.json .rgine/profiles/reflow.json
 | Asset lifetime | After 100 load/unload cycles and completion of deferred frees, live asset counts and engine-accounted asset bytes return to the baseline plus explicitly retained assets, with staging queues drained. Record process memory separately. |
 
 At the first milestone record actual device models, OS/browser versions, resolutions, renderer profiles, and fixture sizes next to the initial results. Set mobile install size, web initial transfer, peak resident memory, and advanced 3D budgets from the standalone workloads and target audience.
+
+## Loading indicator verification
+
+The gallery uses the [loading bar](architecture.md#loading-indicator).
+On 2026-12-25, an isolated macOS arm64 worktree passed `tools/check` and
+`tools/build-web`. Development exports of the gallery and `fixtures/contracts`
+passed `test-loading`, `test-stream`, `test-decode`, `test-web`, `test-preview`
+and `test-errors` in headless Chrome 159 on WebGPU and WebGL2. The browser
+tests exercised progress during transfer, retry, cancellation, live preview
+and error recovery. `tools/build-macos` and a development macOS gallery export
+also completed. No Unity batch mode was used.
+
+After integration at `ed61bad` (0.1.30), a clean detached worktree passed
+`tools/check`, `tools/build-web`, and the same six browser scripts in Chrome 159
+on WebGPU and WebGL2. A macOS development app exported, and an MCP
+`preview_snapshot` capture rendered the gallery entry scene with Metal on an
+Apple M3 Max. That MCP image captures the committed scene; it does not show the
+native host's loading overlay.
+
+Remaining verification: open the macOS app and observe a delayed startup and
+scene transition, including whether the indicator overlays the previous scene
+without an empty frame. The native unit test covers a delayed file read and
+indicator timing, but the packaged app has not been visually inspected. Other
+native platforms and physical mobile devices have not been tested for this
+change.
+
+## Rust gameplay tick baseline
+
+R01 adds 121 snapshots to `fixtures/modules/tick-baseline.json`, covering entry
+and all 120 ticks with seed 11. The file records ordered inputs, engine commit,
+project revision and capture conditions. Observations contain scene, tick,
+module state, HUD state, poses and checkpoints. Build identities are recorded
+separately and excluded from behavioral equality.
+
+`tools/test-modules.py` expands repeated inputs using the existing parity
+helper, compares every tick and names the first divergent tick and field.
+Its negative control changes the HUD count at tick 4 from 1 to 2 while keeping
+the final snapshot unchanged. The comparator must reject that change.
+The pre-existing route assertions remain intact.
+
+The first run failed because the baseline was absent. The baseline was captured
+from the existing gameplay on macOS arm64 with an uncommitted working tree.
+The debug CLI build and module suite passed, including save migration,
+rollback, stale builds and the expected injected panic. Raw observations stay
+in ignored `target/test-modules/tick-capture.json`. The test never refreshes
+the versioned baseline automatically. Review an intentional behavior change
+before updating its expectations.
+
+This is native headless evidence. Browser and packaged player comparisons
+remain work for the later migration gates.

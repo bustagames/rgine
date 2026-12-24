@@ -65,6 +65,115 @@ Every game commits an `rgine.lock` that records the canonical engine repository 
 
 The sibling checkout path is machine-local configuration, stored in ignored `.rgine/local.toml` and `.codex/config.toml` files. These do not affect the committed pin. Before using a checkout, tooling checks that its repository and `HEAD` match `rgine.lock`. Pinned project commands reject a different commit or dirty engine checkout by default. A deliberate development override must pass `--allow-engine-override`; reports include the actual commit and a hash of uncommitted changes. Release exports require a lock and a clean matching checkout, even when development overrides are enabled elsewhere. Mark local playtests with `export --development`; a dirty engine can be used for them only with the explicit override. The engine does not have to be installed globally. A future launcher may cache multiple commit-pinned versions side by side and select the project's locked version. Exported games bundle the runtime and selected modules, so players do not need the developer CLI or engine checkout.
 
+### Engine versions
+
+The engine version is `version` under `[workspace.package]` in `Cargo.toml`.
+It has the form `MAJOR.MINOR.PATCH+COMMIT`, for example `0.1.0+e8dff03`. The
+build adds the short commit, so the number in `Cargo.toml` stays plain. A build
+from modified files ends in `.dirty`. `rgine --version` prints the full form.
+
+| Part | When it goes up |
+| --- | --- |
+| Major | From 0 to 1 when the [checklist](checklist.md) is complete. It stays 0 while the engine is incomplete |
+| Minor | When a package of features is finished. The patch returns to 0 |
+| Patch | On each iteration within the same package that enters `main` |
+
+Run `tools/bump-version.py patch`, `minor` or `major` once, right before the
+change enters `main`, and include `Cargo.toml` and `Cargo.lock` in that commit.
+Bumping in a long-lived branch only causes conflicts. The `rgine.lock` of a game
+still pins the full commit, because two commits can share a number.
+
+`--version-label` on `rgine export`, or `version_label = true` in the web options
+of a build profile, shows the version in the bottom-left corner of the page. The
+label ignores the pointer and appears in every scene. Other exports omit it.
+
+### Installed engines
+
+One file per user lists every known engine checkout and the projects that use each
+one. It is `tools/engines.json` in the Rgine data folder: `~/Library/Application
+Support/Rgine` on macOS, `~/.local/share/rgine` on Linux and `%LOCALAPPDATA%\Rgine`
+on Windows. Each command that opens a project updates it, and so does `rgine engines
+list`, which also searches for engines and games that never ran this version.
+
+A project is **active** when its folder exists and Rgine ran in it in the last 90
+days. A project found for the first time counts from that day. It uses the engine
+that it links, or else the last one that ran in it. It also uses an engine at its
+pinned commit or inside its folder. The `use` of each engine in the file is:
+
+| `use` | Meaning |
+| --- | --- |
+| `active` | At least one active project uses it |
+| `inactive` | Only inactive projects use it, including those whose folder is gone |
+| `none` | No known project uses it |
+
+When a project changes its engine version, the command names the engines left without
+an active project. Once a day, the first command in a project also measures the old
+build files of the running engine for up to three seconds, and warns above 20 GB.
+Rgine never removes engines or builds on its own.
+
+| Command | Result |
+| --- | --- |
+| `rgine engines list` | Version, size and projects of each engine, and whether it can be removed or why not |
+| `rgine engines prune` | Deletes the engines without projects. `--include-inactive` adds the inactive ones |
+| `rgine engines remove ENGINE` | Deletes one engine under the same rules |
+| `rgine engines clean [ENGINE...]` | Deletes intermediate Cargo files, which Cargo never does. Built programs, web players and other files in `target` stay, so linked games keep working. The next build takes longer |
+| `rgine engines forget GAME` | Takes a deleted or moved game out of the file |
+
+`prune`, `remove` and `clean` only show the plan until you add `--apply`. `clean`
+skips a folder while Cargo builds in it. `prune` and `remove` keep the running engine
+and any engine with uncommitted, ignored or stashed files or with commits that exist
+nowhere else. They also stop when a folder or game setting could not be read.
+Removing a worktree keeps its branch, and `git worktree add` restores the version.
+
+The search covers the folder that holds the running engine, up to four levels deep,
+and Git worktrees. Pass `--search FOLDER` once per folder for a game elsewhere that
+never ran this version. Pins in older commits of a game do not count. Link games with
+the same pin to one checkout, and use a Git worktree for another version. These
+commands are only in the CLI, because an MCP session is limited to one project.
+
+### Gallery on GitHub Pages
+
+`tools/publish-gallery.py` makes a release export of the [Rgine Gallery](../samples/gallery/README.md)
+from a clean checkout, with the version label. The result goes to the ignored
+`target/pages/site`, so trial builds never grow the repository. Test it under the
+published subpath with `node tools/test-pages.mjs`.
+
+The root `index.html` is the engine's home page. Keep it short: details belong in
+the pages in `site/`, which also holds the shared style and images. These are
+ordinary source files that the release workflow copies into the Pages artifact.
+List a feature on
+`site/features.html` once it works, and planned work on `site/roadmap.html`, in
+line with the checklist. The empty `.nojekyll` makes
+Pages serve files as they are.
+The home page and its subpages use `assets/logo.svg` as their favicon. The
+copper artwork is the default; `assets/logo-cyan.svg` and
+`assets/logo-cyan.png` are alternatives.
+
+The `release` branch workflow builds the gallery from its clean source commit,
+checks it under the published subpath, and deploys the generated site to GitHub
+Pages. The label names that commit. Configure **Settings → Pages → Build and
+deployment → Source** as **GitHub Actions**, and allow the `release` branch to
+deploy to the `github-pages` environment. A push to `release` also builds the
+CLI and native player hosts on Linux, macOS and Windows, runs the quick lane,
+and creates a GitHub Release tagged `vMAJOR.MINOR.PATCH+COMMIT`. Each ZIP has
+the CLI, one native host, its build receipt, license notices and the full source
+commit. The matching source checkout is still needed for authoring and module
+builds; follow the archive README to install its host. The workflow does not
+commit generated `play/` files. Pages may keep serving the previous files for
+about ten minutes after deployment.
+
+For a manual build, `tools/publish-gallery.py --publish` still replaces the
+versioned `play/` copy. Commit that copy only when the owner asks to update the
+source-controlled gallery. With Pages set to GitHub Actions, publishing from
+the `release` branch uses the generated site instead.
+
+Manual `--publish` commits add changed files to Git history. The Actions
+deployment keeps generated files in a Pages artifact instead. The tool stops
+at the Pages limits of 100 MB for a file and 1 GB for the site. The player
+needs no special HTTP headers and uses relative URLs, so it works in a
+subpath. Symbols stay in the ignored `target/pages-symbols` for
+`rgine explain-error`.
+
 ### Browser runtime provenance
 
 Run the project's `tools/build-web` command from the pinned engine checkout. It invalidates the selected player's previous receipt before compilation. A clean checkout with the same commit at the beginning and end of the build produces `rgine-host.lock` in that player's directory under `target/web-host`. The first line holds the full engine commit. The second records the selected features and is empty for the default player. The next three lines hold Git blob IDs for the JS bindings, Wasm and notices, in that order. The builder and exporter use the engine repository's object format and hash bytes without Git filters. Dirty and unversioned builds remain available for development.
@@ -92,12 +201,10 @@ to export one. The CLI stages the set under the project's ignored
 `.rgine/builds` and publishes it as a new directory after every target passes.
 The report contains the project revision and an artifact report for each target.
 
-Targets currently include `web-static`, `itch-html5-zip`, `macos`, `linux`
-and `windows`; an iOS Simulator development target is also available on Mac.
-`harden` compacts scripts for web, native desktop and iOS Simulator targets;
-native desktop release builds compact them by default. `encrypt_assets`
-applies only to web targets. Android script hardening remains unsupported, and
-validation rejects a profile that asks for it.
+Build profiles can select `web-static`, `itch-html5-zip`, `macos`, `linux`,
+`windows`, and `android`. The `ios` target supports Simulator development on
+macOS. `harden` compacts scripts on all targets. Native release builds compact
+them by default. `encrypt_assets` applies only to web targets.
 Texture and audio settings come from the project's platform cook table.
 Using `mode = "release"` requires the project's exact clean engine pin and
 matching runtime receipts. Packaged indexes record `buildProfileName` and
@@ -175,6 +282,7 @@ Treat `<game>/.rgine/` as the game's disposable engine workspace, similar to Uni
 | `logs/`, `profiles/` | Local diagnostics and performance results | Yes; retain separately when they are regression evidence |
 | `temp/` | In-progress importer/exporter staging | Yes, when no engine job is running |
 | `transactions/` | Revisioned edit journals used for retry-safe MCP writes | Yes after no operation is in flight; lost journals only discard retry history |
+| `modules/` | Programs with the [native modules](native-game-modules.md) of the game, and their Cargo build | Yes; run `rgine modules build` again |
 | `local.toml` | Machine-specific engine checkout path | Regenerate with `rgine link` |
 
 Only remove generated workspace data while the project is not building or editing. Deleting cache/build data must never delete or rewrite a game's original sources. Explicitly retained runtime assets are a separate in-memory residency policy and do not make the local disk cache permanent.
@@ -190,11 +298,19 @@ by authored project files.
 
 ## Simulation, scripting, and reload
 
-- Platform input becomes timestamped actions. Each fixed tick consumes its input, dispatches scripted behavior in stable order, applies system and physics updates, and commits queued changes. Rendering reads an extracted snapshot and can interpolate independently. Scene activation and script reload happen at a safe tick boundary. Asynchronous I/O and GPU work hand results back explicitly.
+**Migration planned.** The [Rust-only gameplay decision](interview.md#rust-only-gameplay-decision)
+sets the target for this section and all script examples below. They describe
+the current runtime. [M2.40](rust-gameplay.md) replaces interpreted gameplay
+with statically linked Rust in every host. Rebuilding and restarting after a
+code change is a supported workflow. Compatible scene and HUD edits stay live.
+
+- Platform input becomes timestamped actions. Each fixed tick consumes its input, dispatches scripted behavior in stable order, applies system and physics updates, and commits queued changes. Rendering reads the committed frame and [blends 3D motion between ticks](#motion-between-ticks). Scene activation and script reload happen at a safe tick boundary. Asynchronous I/O and GPU work hand results back explicitly.
 - Expose fixed simulation time, monotonic elapsed time, and calendar time separately. Test sessions can advance the simulation at arbitrary speed and supply a controlled calendar for suspend/resume and offline progression. Use monotonic time for timing and calendar time for saved timestamps. Games own elapsed-time limits and economy policy.
 - Pausing gameplay stops its ticks and timers while the UI can continue to handle input. Real-time scenarios can check ordered trigger and overlap events, scheduled waves, and cooldowns through game commands. When a pooled gameplay object is reused, reset its state and issue a fresh handle generation so stale callbacks cannot affect the new object.
+- A script scheduler is proposed for tick-based timers and resumable sequences. Resume gameplay work at a stable tick boundary; asynchronous asset completions enter through ordered, generation-checked results. Waiting for several assets does not block the frame and does not imply a thread per script. The API, state persistence and reload behavior remain open design work.
+- For a required asset set, enqueue every independent request before waiting at the scene synchronization point. The platform runtime chooses execution concurrency without a worker count in game content; the OS schedules native threads, while browser workers use the reported hardware concurrency. Admit staging against memory budgets, collect all required results or a failure, and commit at a safe tick boundary. Script-facing awaits remain proposed.
 - Game scripts compose interaction conditions and ordered actions using stable
-  entity IDs, inventory state, and fixed ticks. The [Signal Vault sample](../samples/gallery/game/signal-vault/README.md)
+  entity IDs, inventory state, and fixed ticks. The [Signal Vault fixture](../fixtures/signal-vault/README.md)
   uses an animated panel and a separately controlled blocker for its gate.
   Return `active: #{panel: false}` to deactivate an entity in the current
   scene, or return `true` for that ID to reactivate it. The patch commits
@@ -209,7 +325,7 @@ by authored project files.
 - Support relative pointer motion for camera controls and absolute pointer positions with stable IDs for UI and board controls. The host reports coordinate transforms, focus changes, and cancellation. UI capture routes a drag to its owner through release or cancellation. Replays record the input actions and viewport or lifecycle changes needed to reproduce the route.
 - For the first 3D sample, the physics module exposes static collision, kinematic capsule movement and ray queries. Scripts own movement rules, inventory, interaction outcomes and progression. Record normalized movement, look, jump, inspect and interact actions for replay. Hosts translate pointer capture, focus and platform input into those actions.
 - Scenes can opt into a [2D or 3D physics world](#physics-module-contract). The CLI supports both. Web players include the dimensions used across the project's registered scenes.
-- The first working runtime uses interpreted **Rhai** because the candidate Luau/mlua build did not compile with the installed WebAssembly toolchain. The host limits operations, recursion, string, array, map and serialized-state size. JSON state crosses the runtime boundary. The same scripts compile in native and browser hosts. This is a prototype choice, not a final scripting-language decision. Measure script size, instruction costs, reload compatibility and iOS packaging before locking the API.
+- The first working runtime uses interpreted **Rhai** because the candidate Luau/mlua build did not compile with the installed WebAssembly toolchain. The host limits operations, recursion, string, array, map and serialized-state size. JSON state crosses the runtime boundary. The same scripts compile in native and browser hosts. The [Rust-only decision](interview.md#rust-only-gameplay-decision) retires this prototype once the ports pass.
 - Hot reload compiles and validates the candidate script, UI, or data revision before activation. Transfer versioned, serializable script instance state at a safe boundary. A failed validation or state migration keeps the previous live revision and reports the failing location. Structural changes can request a scene restart with a clear diagnostic. Keep per-session applied revisions and distinguish the last valid preview from current source files.
 - The runner can pause, advance a fixed number of ticks, inject input, and export a bounded view of state. Preview and headless test runners execute the same gameplay schedule. Include test controls in development runners and bundle gameplay scripts with the normal runtime bindings for release builds.
 
@@ -266,6 +382,7 @@ The first line of the copied text is the error code and message:
 | `RG-GRAPHICS` | Lost graphics device or a command that it rejected |
 | `RG-SHADER` | Game shader that the graphics driver rejected, with its file and line |
 | `RG-EDIT` | Rejected live edit |
+| `RG-MODULE` | [Native game module](native-game-modules.md#failures) that returned an error, gave invalid output or does not match the program |
 | `RG-ENGINE`, `RG-PAGE` | Any other engine or page error |
 
 Native players write a log for each game to `logs/` in their data folder, for example `~/Library/Application Support/Rgine/logs/` on macOS, `~/.local/share/rgine/logs/` on Linux and `%LOCALAPPDATA%\Rgine\logs\` on Windows. The file holds up to 1 MiB and the previous 1 MiB is kept beside it. The error window shows its path. In the native window Enter continues, R restarts, C copies, Q quits and the arrow keys scroll. Set `RGINE_PANIC_TICK=30` to make a desktop player panic at tick 30 and check the window on a new system. `--window-frames` and `--probe-ticks` runs open no window and fail immediately.
@@ -312,14 +429,14 @@ A scene script can define `view(state, view, event)` beside `update(state, event
 | | `update` | `view` |
 | --- | --- | --- |
 | Holds | The match, equal for every player | What one screen shows and plays |
-| Reads | `state`, controls, scene data, seed, tick, saves, physics and services | The new `state`, and its own `view` map from the last tick. The event adds `viewport`, `calendar`, `target`, `locale`, `local_player`, `input.pointers` and `input.touch` |
-| Returns | `state`, `poses`, `animations`, `active`, `tiles`, `physics`, `scene`, `checkpoint`, asset leases and services | `view`, `camera`, `highlight`, `sprites`, `tilemap_offset`, `emit_particles`, `present`, `sound` and `spatial_sound` |
+| Reads | `state`, controls, scene data, seed, tick, saves, physics and services | The new `state`, and its own `view` map from the last tick. The event adds `viewport`, `calendar`, `target`, `aim`, `locale`, `local_player`, `input.pointers` and `input.touch` |
+| Returns | `state`, `poses`, `frames`, `crowds`, `animations`, `active`, `tiles`, `physics`, `scene`, `checkpoint`, asset leases and services | `view`, `camera`, `highlight`, `sprites`, `sprite_camera`, `tilemap_offset`, `emit_particles`, `present`, `sound` and `spatial_sound` |
 
 - `update` runs first. An attempt to read a screen value there, or to return a camera or sound from it, is a script error.
 - `view` receives a copy of the state. Changing the copy has no effect, and returning `state` is an error. To play a sound when the score changes, keep the last shown score in the `view` map and compare.
 - Both run in the same tick. If either fails, neither is saved. `view` also runs on `enter` and `reload`, and is skipped on the tick that leaves a scene. Like `state`, the `view` map passes to the next scene, so initialize it on `enter`. It is dropped if that scene has no `view` function.
 - HUD keys come from the `view` map first, then from `state`. Snapshots and replay expectations read it at `/viewState`.
-- `event.local_player` is the player this screen belongs to, or 0 for a screen that all players share. `event.locale` is the selected language, or an empty string without localization. Replays set both with `local_player` and `locale` in a step's input, and they stay in place until changed. The browser player supplies its selected locale. Native players use the default locale.
+- `event.local_player` is the player this screen belongs to, or 0 for a screen that all players share. `event.locale` is the selected language, or an empty string without localization. Replays set both with `local_player` and `locale` in a step's input, and they stay in place until changed. Both players supply the locale that a `data-locale` button selected, or the default one.
 - `Session::shared_state()` returns everything that must be equal between the screens of one match. Tests compare it.
 - Each function has its own [script limits](#script-limits).
 
@@ -327,13 +444,21 @@ Saves from `update` contain the match, and suspending stays an input to it. A po
 
 ### Script limits
 
-The current script host allows 60,000 operations, 32 call levels, strings of 65,536 bytes, arrays of 4,096 items, maps of 2,048 entries and 256 KiB of serialized state per call.
+The current script host allows 60,000 operations, 32 call levels, strings of 65,536 bytes, arrays of 4,096 items, maps of 2,048 entries and 256 KiB of serialized state per call. Copying an array or map, passing it to a function and returning it cost the same at any size. The first change of a copy copies one level of it.
 
 A closure can capture variables while the call runs, for example `list.filter(|item| item.level >= level)`. A closure stored in a variable that it captures would keep that memory forever. The engine frees it after the call, rejects the update and names the variable and line. Pass such a value to the closure as an argument.
 
+### Portable math
+
+Script functions such as `sin`, `atan`, `exp` and the power operator, and the
+aim and movement of the engine, use the `libm` crate on every target. System math
+libraries round the last bits differently, and a replay would slowly drift
+apart. Physics uses the deterministic mode of Rapier. Skeletal animation still
+uses the system library, and scripts cannot read its joints.
+
 ### Native game modules
 
-Status **Designed, not implemented** · Games can write performance-critical systems as Rust modules compiled into the player. Scripts remain the default for game rules. Modules live in the game repository, run inside the fixed tick and follow the same replay, save and failure contracts as scripts. The [version 1 design](native-game-modules.md) defines the proposed API, target builds, failure and save behavior, permissions and acceptance gate. Its open choices remain with the project owner.
+Status **Implemented v1** · Games can write performance-critical systems as Rust modules compiled into the player. The current runtime still requires a scene script. Modules live in the game repository and run inside the fixed tick. `rgine modules build` compiles them into the test runner and the players of one game. [Native game modules](native-game-modules.md) explains the current interface. [M2.40](rust-gameplay.md) will extend this path to all gameplay.
 
 ### Physics module contract
 
@@ -433,6 +558,25 @@ used across all scenes. Each variant has its own directory and notices under
 `target/web-host`. Browser preview and export select that variant automatically.
 Restart browser preview after changing the set of dimensions.
 
+
+### Motion between ticks
+
+The simulation runs 60 times a second. Displays refresh at 60, 90, 120 Hz or
+more. Repeating a tick's image on a faster display makes edges look doubled while
+the eye follows them, and it is most visible in first person. The player
+therefore shows cameras, movable entities and crowds at a moment between the last
+two ticks. A host sets that moment with `Session::show_between`. Captures, replays
+and profiles never set it, so they show the committed tick.
+
+- The browser blends each image. This shows the world up to one tick later.
+- Windows, macOS, Linux and iOS blend and draw extra images only on a display that
+  refreshes faster than 60 Hz, and only while something moves. Android draws one
+  image per tick.
+- A camera or entity that moves more than 2 units in one tick jumps, and so does an
+  entity that just appeared. Scene changes, reloads and restored saves also jump.
+- 2D sprites, tiles, particles, the HUD, mesh frames and skeletal poses change
+  once per tick.
+
 ## Live browser preview
 
 `rgine --project PATH preview` runs a loopback HTTP server and prints its URL. It serves a prebuilt Wasm player and the current registered project inputs directly. The browser checks the revision every 100 ms while active. The host checks resolved paths, modification times and sizes, validates changed inputs and returns a manifest with content hashes. A save that preserves both size and modification time can escape detection. Restart the preview host in that case.
@@ -482,8 +626,12 @@ from the APK, advances fixed ticks, forwards wall-clock time and touch input,
 handles surface lifecycle events, plays WAV cues through the native mixer, and
 uses wgpu for rendering. Vulkan on device remains to be verified. The APK
 requires Android API 26 because the pinned
-native audio backend uses AAudio. Android release signing, AAB export, device
-playback, audio output and installed save validation remain open.
+native audio backend uses AAudio. A clean pinned Android host built with
+`tools/build-android` can also export an aligned, unsigned release APK with
+compact scripts. The package and report record `signature: "unsigned"`.
+Sign this APK with the project's own key before installation. Integrated
+release signing, AAB export, device playback, audio output and installed
+save validation remain open.
 
 On macOS with Xcode, run `tools/build-ios`, then use `rgine export --target ios
 --development`. The exporter checks that the Mach-O player was linked for iOS
@@ -496,11 +644,22 @@ input, physical-device distribution and save validation on hardware remain open.
 
 Use one renderer boundary with two build-time profiles. **Portable** starts with static 3D mesh rendering, depth, UV-mapped PNG material atlases (RGM2), legacy vertex-colour meshes (RGM1), basic forward lighting, and 2D UI compositing for the standalone sample. It uses a conservative shader feature set and small memory budgets. **Advanced** can add higher-quality lighting, shadows, compute passes, and larger streaming budgets as benchmarks justify them. A portable build can omit advanced passes, shaders, and related assets. The exporter validates required features, cooks textures and assets for the target, and reports declared substitutes or incompatibilities. The preview displays the actual backend and feature profile. Start web delivery with an HTTPS static host, single-threaded baseline and feature detection. Set concrete browser and device floors after running standalone workloads.
 
-The portable renderer batches movable entities that share a mesh and material into one instanced draw. It compacts visible instance transforms and uploads only changed contiguous ranges. Native and preview statistics report main-view mesh draw calls, visible instances, changed transform bytes, submitted triangles, and GPU payload sizes. [The generated instance-grid sample](../samples/gallery/game/instance-grid/README.md) exercises this path and records a [release Metal profile](../samples/gallery/game/instance-grid/report.md). The runtime also exposes a fixed-capacity `PresentationPool<T>` for short-lived, non-authoritative effects and feedback. Construction reserves slot and free-list storage; inserts reject on overflow, generation-checked handles prevent stale access, and stats report occupancy, high-water use, and rejected inserts. Pool operations do not grow their buffers. Gameplay outcomes stay in the simulation. Build portable 2D projects with the sprite/atlas and UI modules they use. [Standalone samples](design.md#standalone-test-portfolio).
+The portable renderer batches movable entities that share a mesh and material into one instanced draw. It compacts visible instance transforms and uploads only changed contiguous ranges. Native and preview statistics report main-view mesh draw calls, visible instances, changed transform bytes, submitted triangles, and GPU payload sizes. [The generated instance-grid sample](../fixtures/instance-grid/README.md) exercises this path and records a [release Metal profile](../fixtures/instance-grid/report.md). The runtime also exposes a fixed-capacity `PresentationPool<T>` for short-lived, non-authoritative effects and feedback. Construction reserves slot and free-list storage; inserts reject on overflow, generation-checked handles prevent stale access, and stats report occupancy, high-water use, and rejected inserts. Pool operations do not grow their buffers. Gameplay outcomes stay in the simulation. Build portable 2D projects with the sprite/atlas and UI modules they use. [Standalone samples](design.md#standalone-test-portfolio).
 
 Use the first-person interaction fixture to validate an optional portable object highlight. Evaluate a small mask pass and screen-space composite, resize its render target with the viewport, and measure it independently. Interaction state supplies the selected entity, and the renderer owns the highlight implementation. [Testing and profiling](verification.md).
 
 ### Native desktop players
+
+Set `icon = "game/assets/icon.png"` beside the game's name in `game.toml` to
+replace the engine icon in exports. The path is project-relative and must name
+a static square PNG from 256 to 2048 pixels per side. Without it, exports use
+the copper Rgine icon. Static and ZIP web builds package the chosen PNG as
+`favicon.png` with a content-specific link; live preview serves the same file.
+macOS bundles include an
+`AppIcon.icns`, iOS Simulator bundles include icon PNGs, and Android APKs
+declare an icon resource. Native desktop players set their window icon from
+the package. Windows exports also include `Game.ico` for shortcuts; embedding
+that icon in the exported executable is still open.
 
 Run `tools/build-macos` on macOS, then `rgine export --target macos
 --development` from a game project. For projects with optional physics worlds,
@@ -533,8 +692,9 @@ The player opens a resizable window, runs fixed ticks, and accepts keyboard
 movement and actions through the player's [input mapping](#rebindable-controls),
 pointer input and connected controllers. As in the browser, a `data-capture`
 button captures the mouse, and so does a click on the scene when the project
-has an `interact` action. That click waits for the button in scenes with one,
-and entering such a scene releases the mouse. A right click also captures it
+has an `interact` action. That click waits for the button while one is visible,
+and does nothing in a scene with [`free_mouse`](#pointers-in-the-scene),
+and the mouse is released when an element with `data-capture` or `data-release` appears. A right click also captures it
 unless a control uses that button. Escape releases capture. It attempts native WAV output. The current player presents world
 geometry and sprites. When a project declares `save_id`, the player restores
 and writes a versioned SQLite checkpoint in the platform app data directory.
@@ -590,7 +750,7 @@ A console port lives in a private repository pinned to an engine commit, because
 | `Platform` for the window | Surface size, safe insets, display scale, a clock and the wait for the next frame | Fixed ticks and catch-up after a slow frame |
 | `Platform` for input | Keys, pointers, touches and controllers with the browser's numbers | Mapping, players and the controls menu |
 | `AudioSink` | A sound output. `AudioMixer` mixes into plain samples for a system that only takes a stream | Which cues, spatial voices and music play on each tick |
-| `Storage` and `SaveSlots` | Named records that are durable when a write returns | Save versions, checkpoint timing and preserving a save that the game rejects |
+| `Storage` and `SaveSlots` | Named records that are durable when `replace` or `finish` returns. `replace_later` may leave the write to another thread, and by default does not | Save versions, checkpoint timing and preserving a save that the game rejects |
 | `Event` for the lifecycle | `Suspend`, `Resume` and `Quit` | Saving before the next event is read |
 
 `rgine_host::player::run` drives a system that the engine polls. Desktop windows and phones call the application instead, so their players use the same interfaces for graphics, audio and storage around their own event loop. The `sqlite` feature adds the file storage of those players. Turn it off with `default-features = false`.
@@ -604,15 +764,25 @@ The [mock console](../crates/host/tests/console.rs) implements every interface i
 
 ### Rendering tiers
 
-Status **Accepted, not implemented** · Global illumination is precomputed on web and mobile and dynamic on desktop and consoles. Today the renderer requests WebGL2-level device limits on every platform, including native desktop. Those limits exclude compute shaders. No tier setting exists in `game.toml`.
+Status **Partly implemented** · The setting, device limits, startup check and export check work. The lighting in the last column is planned, and so are consoles.
 
-| Tier | Device requirements | Global illumination |
-| --- | --- | --- |
-| Portable | WebGL2 limits | Baked lightmaps and light probes |
-| Standard | WebGPU or native with compute | Baked lighting, reflection probes and screen-space effects |
-| Advanced | Native desktop and current consoles | Dynamic global illumination, with the algorithm chosen in the M3.1 pilot |
+```toml
+tier = "standard"   # the lowest tier the game runs on, "portable" if absent
+```
 
-Request device limits from the selected tier. A project declares its minimum tier, and the exporter rejects targets that cannot meet it. Games can add WGSL material shaders with declared inputs and a fallback per tier. The engine keeps ownership of render passes.
+| Tier | Device requirements | Export targets | Planned global illumination |
+| --- | --- | --- | --- |
+| `portable` | The limits of WebGL2 | All | Baked lightmaps and light probes |
+| `standard` | Compute shaders and wgpu's downlevel limits. In a browser, WebGPU | All. A web build needs WebGPU | Baked lighting, reflection probes and screen-space effects |
+| `advanced` | Compute shaders and wgpu's default limits | macOS, Linux and Windows | Dynamic global illumination, with the algorithm chosen in the M3.1 pilot |
+
+- **Selection.** A player draws on the best tier that its device and platform have. The renderer requests the limits of that tier and no more, so a game cannot come to depend on the computer it was made on. OpenGL devices always use `portable`.
+- **Weaker devices.** Below the game's tier the player shows `RG-GRAPHICS` with the tier it needs, and does not start.
+- **Exports.** `cook`, `export`, named builds and MCP jobs refuse a target that cannot reach the game's tier, before they write anything. The browser preview of an `advanced` game still runs, on `standard`, and logs a warning.
+- **Reports.** `rgine validate` shows the game's tier, and captures, profiles, error reports and the browser's `render_stats` show the one in use as `renderingTier`. MCP capabilities list the highest tier of each export target.
+- **Comparing.** `rgine capture --tier portable` draws on a lower tier than the device has. Changing `tier` during a live preview needs a restart.
+
+The engine keeps ownership of render passes. A tier describes the device, and a [view style](#view-styles) the look.
 
 ### View styles
 
@@ -653,21 +823,61 @@ A script moves the other cameras with `cameras: #{backdrop: [x, y, z, yaw, pitch
 - **Packaging.** The prebuilt player contains only the shaders for sprites, composition and the HUD. The cook step adds those for solid geometry, outlines, water, the sky and view effects as data files, when a camera of a shipped scene draws with them. The choice follows the content, because both styles share the geometry shader: a pixel-perfect game made of sprites ships none of them. One with 3D models ships `solid` and `outline`, because any script can highlight an entity. The command line tools contain them all, to draw projects that are not cooked.
 - **Tiers.** A [rendering tier](#rendering-tiers) describes what a device or build can do. The view style describes what the author wants. On a weaker target a realistic view uses fallbacks within its own style and never becomes pixel art. A pixel-perfect view looks the same on every tier.
 
-[Two Views](../samples/gallery/game/two-views/README.md) shows a pixel-perfect map over a realistic scene, and pixel sprites over a realistic backdrop.
+[Two Views](../fixtures/views/README.md) shows a pixel-perfect map over a realistic scene, and pixel sprites over a realistic backdrop.
 
 ### Sprite contract
 
-Status **Accepted, not implemented** · A sprite is currently six integers: source position, size and destination. It has no transform or tint, and a scene uses one atlas.
+A scene names its default PNG sheet in `atlas` and can add up to 15 more
+in `sprite_atlases`, for example `"atlas":"tiles","sprite_atlases":["actors"]`.
+Each ID refers to a distinct asset entry in `game.toml`. The scene requires
+all of them while active and counts each against its GPU budget. Static
+sheets may be up to 2048 × 2048. The cooker keeps the original coordinate
+grid of each sheet when resizing. The optional browser BC3 upload applies
+to the default atlas. Additional sheets use the portable PNG path.
 
-- Each sprite can set rotation around a pivot, scale on both axes, horizontal and vertical flip, tint and opacity. Omitted values keep the current appearance.
-- A sprite names its atlas from the scene's declared assets. Draw order is preserved across atlases, and the renderer batches neighboring sprites that share one.
-- Existing six-integer sprites remain valid.
-- In [pixel-perfect views](#view-styles), camera scrolling moves in whole logical pixels. Rotated and scaled sprites are drawn on the logical grid, before enlargement to the display.
-- Atlases choose nearest or linear filtering. Nearest stays the default.
+Set `sprite_filter = "linear"` on an asset to interpolate neighbouring
+texels when scaling up or down. The default is `"nearest"`. Pad regions
+on a linearly filtered sheet to keep colours from crossing tile edges.
+
+Return up to 4096 sprites from `update`, or from `view` in a scene with a
+separate view function. A rectangle gives integer source x, y, width and
+height, then destination x and y. The source must fit its sheet. A map
+wraps the same rectangle in `rect` and adds optional fields.
+
+```rhai
+#{state:s, sprite_camera:[32,0], sprites:[
+    [0,0,16,16,32,0],
+    #{rect:[0,0,16,16,40,8], atlas:"actors", pivot:[8,16],
+      scale:[2,1], rotation:15, flip:[true,false],
+      tint:[1,0.75,0.5], opacity:0.8}
+]}
+```
+
+- `atlas` defaults to the scene's main sheet, which also supplies tiles and particles.
+- `flip` reverses the source horizontally and vertically. Both start false.
+- `scale` starts at `[1,1]`. Each factor must be positive and at most 4096.
+  Apply scale first and then clockwise `rotation` in degrees, initially zero.
+  Both keep the same `pivot` fixed. Its coordinates are unscaled pixels from
+  the top left, defaulting to the centre, each within ±65536.
+- `tint` multiplies linear RGB and `opacity` multiplies alpha. Each channel
+  ranges from zero to one and defaults to one. The GPU receives eight bits
+  per channel. The lit shader applies the tint before lighting.
+- `sprite_camera` is the top left of the sprite view in whole logical
+  pixels. It defaults to `[0,0]` each frame. Moving right by one moves the
+  sprites left by one. The tilemap has its own `tilemap_offset`. Particles,
+  HUDs and 3D camera poses keep their existing coordinates.
+
+The main camera draws sprites in list order between background tiles and
+particles. Consecutive quads that use the same sheet and lighting mode
+share a draw call. The browser reports `spriteDrawCalls` for this whole
+batch, including tiles and particles. Pixel-perfect cameras transform and
+blend on their logical grid before nearest enlargement.
 
 ### Realistic materials
 
-Status **Accepted, not implemented** · RGM meshes currently store position, color and UV without normals, lighting uses face normals, and a scene has one material atlas. This work comes before global illumination.
+Status **In progress** · The runtime reads RGM3 material sections, normals and tangents while retaining RGM1 and RGM2. The solid renderer uses smooth normals for RGM3 and keeps face normals for legacy meshes; it still uses one material atlas. This work comes before global illumination.
+
+RGM3 starts with `RGM3`, a little-endian `u32` section count (1–4096), and one `(material ID: u32, triangle count: u32)` pair per section. Sections are consecutive and nonempty. Their triangle vertices follow as 15 little-endian `f32` values: position XYZ, linear RGB, UV, normal XYZ, and tangent XYZW with handedness ±1. The loader rejects truncated tables, mismatched payload lengths, non-finite values and invalid normals or tangents. CPU residency charges the decoded vertex arrays and section ranges. Blender and FBX import emit this layout. Metal captures confirm that smooth normals affect the solid pass. Material IDs and tangent-space normal maps are not yet rendered; web build and browser validation of the smooth pass remain open.
 
 - A new mesh format version stores normals, tangents and a material ID per mesh section. RGM1 and RGM2 remain supported.
 - A scene can use multiple PBR materials with base color, normal, metallic-roughness, occlusion and emissive textures. Model import preserves them and reports what it cannot convert.
@@ -730,6 +940,7 @@ max_triangles = 200000
 max_mesh_draw_calls = 300
 max_live_particles = 1024
 max_particle_update_p95_us = 100
+max_module_update_p95_us = 500
 ```
 
 Every field is optional, and each applies to the frames measured after the
@@ -919,9 +1130,16 @@ fn material(surface: Surface) -> vec4<f32> {
 - **View volumes.** `view_volumes` still change the whole image while the camera is inside one. A shader that repeats the same tint should compare `frame.camera` with the box, passed as parameters, to avoid applying it twice.
 - **Cost of the copy.** One extra colour image per camera, at the size of that camera, and one full-screen draw per frame. The depth image must also be stored between two passes, which matters on tile-based phone GPUs. Nothing is copied in a scene without a reading material, or while its reading surfaces are outside the camera's view. The image is created by the first visible reading surface, stays until the scene changes and counts in `gpuTargetBytes`.
 - **Limits.** Custom materials work on static RGM meshes, without `material`, `pbr` or `water`. They cast and receive no shadows, stay out of planar reflections and outlines, and take no lights unless the shader computes them. A material has at most 16 parameters of finite numbers. Scripts cannot change parameters yet. Names that start with `rg_`, entry points, bindings and pipeline overrides belong to the engine.
-- **Portability.** Every shader is checked against the portable tier, so one source runs on Metal, Vulkan, Direct3D, WebGPU and WebGL2 and needs no fallback.
+- **Portability.** `shader` is checked against the project's lowest [tier](#rendering-tiers). With the default tier, one source runs on Metal, Vulkan, Direct3D, WebGPU and WebGL2 and needs no fallback.
+- **Better devices.** A material can add a shader for a higher tier. A device uses the best one that it reaches, and `shader` is the fallback for the rest. All of them share the parameters. `reads_scene` and `blend` can be set again and otherwise stay the same. A tier that every device of the project already has cannot have its own shader, because `shader` would never draw.
+
+  ```toml
+  [materials.pool.tiers.standard]
+  shader = "shaders/pool-standard.wgsl"
+  reads_scene = false
+  ```
 - **Errors.** `rgine` checks shaders whenever it loads a project, so checks, edits, captures, the live preview and exports fail with `shaders/pool.wgsl:12:5` and the reason. The preview keeps the last working revision. A browser or driver can still reject a shader that passed. The player then reports `RG-SHADER` with the file in its error window, and the line where the driver names one. After the player resumes, that surface is not drawn.
-- **Packaging.** Exports include the source files of the materials that shipped scenes use. Players compile them when a scene first needs them. The web player compiles them all while it loads.
+- **Packaging.** Exports include the source files of the materials that shipped scenes use, without the ones for tiers that the target cannot reach. Players compile them when a scene first needs them. The web player compiles them all while it loads.
 
 Scene `vertical_fov` sets the camera's vertical field of view in degrees and defaults to 65. `min_horizontal_fov` can still widen it on narrow screens.
 
@@ -972,6 +1190,47 @@ A `data-bind` value can also be a list of `#{text, color}` parts for coloured te
 
 A HUD is one file. Validation, planned edits, live preview and exports reject `<link>`, `<img>`, `@import` and any `url()` other than a `data:` address, in the HUD of every scene. They also reject a `data-image` that does not name a PNG asset listed by its scene. A `data-capture` button captures the mouse on the canvas path too.
 
+#### UI scale
+
+HUD lengths are logical pixels, so a denser screen of the same size shows the HUD at the same size and sharper. A screen with more logical pixels, such as a tablet or a phone with a small display zoom, leaves the HUD smaller in proportion. To enlarge it with the screen, name the screen that the HUDs were designed for in `game.toml`:
+
+```toml
+[ui_scale]
+width = 390
+height = 844
+lock = "short"
+min = 1
+max = 2
+```
+
+| Lock | The scale follows |
+| --- | --- |
+| `width` | The width |
+| `height` | The height |
+| `fit` | The smaller of both ratios, so the whole design fits |
+| `short` | The shorter side of the screen against the shorter side of the design. Turning a phone keeps the scale. |
+
+`width` and `height` are logical pixels, not the pixels of the panel. `min` and `max` limit the scale within 0.25 and 4, which are their defaults. With `min = 1` a HUD never gets smaller than its authored size. Without `[ui_scale]` the scale is 1.
+
+The scale applies to every HUD of the project on the web, on native players and in captures, for both canvas and document layout. The HUD is laid out as if the screen had fewer logical pixels: `px`, `em` and `rem` lengths, virtual controls and the reach of a floating stick grow, and media queries for width and height compare the smaller screen. Percentages, `vw`, `vh` and safe areas still measure the real screen. A node with `data-reference` keeps its own scale. The engine's controls menu and error window, the world, pixel grids and `event.viewport` do not change. The web player enlarges the page's HUD in [ui-scale.js](../web/ui-scale.js). Edits to the setting apply in live preview.
+
+#### Loading indicator
+
+Every game shows a turning ring while it starts, and over the old scene when a scene change waits longer than 180 ms. `game.toml` changes its style:
+
+```toml
+[loading]
+indicator = "bar"
+color = "#ffd27a"
+background = "#141830"
+```
+
+`indicator` is `spinner`, `bar` or `none`. Without the table it is a white `spinner` on `#101216`. `background` fills the screen before the first scene. Colors have the form `#rrggbb`.
+
+The bar follows real work. On the web it counts the bytes of the player and the first scene as they arrive, against the sizes that the export writes to `project.json`, and then the decoded files. Native players count files that were read and decoded. A load that turns out to need more files gives them a part of what is left, so the bar never moves back. Compiling shaders and drawing the first frame report no progress. The indicator stays up during both.
+
+On the web the indicator is part of [index.html](../web/index.html), so it shows before the player arrives, and its animation goes on while the page is busy. [loading.js](../web/loading.js) reports the progress. Native players draw [boxes](../crates/host/src/loading.rs) through the platform's `draw_hud` and `draw`, so an engine port needs no code for it. They have no window yet while the package opens. `tools/test-loading.mjs` checks the web indicator over a slow connection.
+
 #### Native document layout
 
 A HUD outside the canvas subset is laid out as a document on native players and in captures, so menus built with flex, grid and normal flow look as they do in a browser. [ui_css.rs](../crates/host/src/ui_css.rs) reads the styles, [ui_flow.rs](../crates/host/src/ui_flow.rs) places the boxes with Taffy and breaks lines, and the [render pass](../crates/render/src/ui_flow.rs) draws them. The web player does not contain this code. All sample HUDs use only supported CSS, and a unit test keeps it so.
@@ -985,24 +1244,43 @@ A HUD outside the canvas subset is laid out as a document on native players and 
 | Layout | Block, inline, inline-block, flex, grid, `position`, margins, padding, sizes, `aspect-ratio`, gaps and alignment |
 | Boxes | Solid colours, linear and radial gradients in layers, borders, one corner radius, shadows, opacity and `data-image` |
 | Transforms | `translate`, `rotate` and one `scale` |
-| Text | Mixed styles in a line, wrapping, `letter-spacing`, `line-height`, `text-align`, `text-transform` and shadows with blur |
+| Text | Mixed styles in a line, wrapping, `letter-spacing`, `line-height`, `text-align`, `text-transform` and shadows with blur. Letters join and carry marks, and right-to-left text mixes with left-to-right text. Japanese and Chinese break between characters, but not before closing punctuation. |
+| Direction | The locale's `direction` sets the direction of the whole HUD. `start`, `end`, `inset-inline-*`, `margin-inline-*` and similar properties, flex and grid follow it. |
 
-`rgine validate` lists every other selector and value in its `warnings`, because native players ignore them.
+`rgine validate` lists every other selector and value in its `warnings`, because native players ignore them. It also lists characters that no font has.
+
+**Controls.** `data-stick`, `data-button`, `data-move`, `data-look` and `data-locale` follow the web player's rules for touch, mouse and keys. A held control keeps its finger when the finger leaves it, and releases when the control hides, the scene changes or the window loses its focus. The stick's knob follows the finger, and `[data-active]` matches a held control. A `data-locale` button changes the language in the next tick. With a `save_id` the choice goes to the versioned `locale` slot, and the next run restores it before its first frame.
+
+**Pointer and text selection.** Only controls take clicks and touches: buttons, sticks and elements with `data-action`, `data-move` or `data-look`. Text, images and panels let them through to the game. In the browser, players cannot select text either. Add `data-selectable` to an element whose text they should be able to select and copy, such as a room code. That element then takes the pointer, and the browser draws its HUD. Native players accept the attribute, but have no text selection yet. A web panel that must stop clicks sets `pointer-events:auto` in its CSS, which native players ignore.
+
+```html
+<output data-bind="roomCode" data-selectable></output>
+```
+
+**Fonts.** Every native player contains Noto Sans for Latin, Greek and Cyrillic, and a small font of symbols. The engine's tools also have [Noto Sans Arabic and Noto Sans JP](../assets/fonts/README.md). Cooking for a native target looks for characters that the player lacks in the project's documents, scripts and HUDs, and packs only the fonts that have them, under `rgine/fonts/`. A font gets reduced to the characters found, but a font of a script that joins its letters stays whole, because the joining rules need every form. The gallery's Japanese takes 5 KB and Arabic 142 KB. The cook report lists the sizes in `fonts`. Web packages contain none, because browsers bring their own fonts.
+
+For another script, name TTF or OTF files of the project. They come before the engine's fonts and are reduced in the same way. Check that their licence allows that.
+
+```toml
+[localization]
+default = "th"
+fallback = "th"
+fonts = ["fonts/NotoSansThai-Regular.ttf"]
+```
 
 These differences from a browser remain:
 
-- All text uses the bundled Noto Sans, whose bold and italic are derived from the regular face. A second bundled font has arrows and common symbols. Other scripts, such as Japanese and Arabic, show empty boxes, and there is no shaping or right-to-left layout.
+- All text uses one regular face per script, and bold and italic are derived from it. Characters that appear in no file of the project, such as those in a name that a player types or a service returns, show empty boxes unless the player's own fonts have them. Letters do not join across two elements, and Thai needs authored spaces to wrap.
 - Opacity applies to each part of an element instead of to the whole group.
-- Sticks, `data-button="hold"`, `data-move` and `data-locale` buttons are drawn but need the browser host to work.
 - `data-opacity`, `data-reference` and `data-shift` need a canvas HUD, as on the web.
 
-Expose the full viewport and safe content insets independently so world views and scrims can fill the display while interactive UI fits the safe area. In browser HUDs, wrap controls in a non-nested `<div data-safe-area>` or `<section data-safe-area>`. The engine positions that node inside the platform safe insets; siblings can still fill the whole viewport. Its children use the node's content rectangle for positioning, so controls inside it should use ordinary offsets instead of adding `env(safe-area-inset-*)` again. The built-in virtual controls use ordinary offsets when placed there. The browser reads the same CSS inset values into `event.viewport.insets` in top, right, bottom, left order; pixel-grid projects receive the corresponding logical insets after presentation scaling. Android converts the window content rectangle to viewport insets. Preserve gameplay coordinates across UI reflow. The native HUD layout core resolves a fixed safe-area node independently of its full-viewport siblings, positions descendants relative to their containing rectangle and exposes the same rectangles for hit testing. A bounded native parser retains the authored HTML tree, checks safe-area nesting and declared actions, and maps pixel or percentage offsets from inline styles and simple tag/class stylesheet rules into that geometry. Supported rules cascade by selector specificity and source order, then inline styles override them. Authored `px` lengths and font sizes use logical display units; native players multiply them by the window scale factor, and the canvas path uses its physical-pixel to CSS-pixel ratio. Safe insets arrive in physical pixels, while percentages use the containing physical rectangle. For canvas HUDs, desktop/iOS and Android players composite hexadecimal solid backgrounds and direct text for explicitly positioned nodes and safe-area containers; offscreen CLI and MCP captures use that same compositor for resident scene HUD assets at scale 1. Direct text uses a bundled Noto Sans face, hexadecimal color, 1–128 authored pixel font sizes, and retained GPU glyph masks that are rebuilt when the HUD layout changes. A pointer pressed over an action node is withheld from world input; releasing it inside that same node sends its declared action, while cancellation or release outside sends none. Scene changes and focus loss clear captures. Clipping, scrolling and richer controls remain open. The production UI needs locale variants, font fallback, shaping and bidirectional text. Use a modal stack with focus ownership and route Back/Escape to the topmost modal first. Allow previews to set viewport, scale, insets, locale, and pointer type for inspection and tests.
+Expose the full viewport and safe content insets independently so world views and scrims can fill the display while interactive UI fits the safe area. In browser HUDs, wrap controls in a non-nested `<div data-safe-area>` or `<section data-safe-area>`. The engine positions that node inside the platform safe insets; siblings can still fill the whole viewport. Its children use the node's content rectangle for positioning, so controls inside it should use ordinary offsets instead of adding `env(safe-area-inset-*)` again. The built-in virtual controls use ordinary offsets when placed there. The browser reads the same CSS inset values into `event.viewport.insets` in top, right, bottom, left order; pixel-grid projects receive the corresponding logical insets after presentation scaling. Android converts the window content rectangle to viewport insets. Preserve gameplay coordinates across UI reflow. The native HUD layout core resolves a fixed safe-area node independently of its full-viewport siblings, positions descendants relative to their containing rectangle and exposes the same rectangles for hit testing. A bounded native parser retains the authored HTML tree, checks safe-area nesting and declared actions, and maps pixel or percentage offsets from inline styles and simple tag/class stylesheet rules into that geometry. Supported rules cascade by selector specificity and source order, then inline styles override them. Authored `px` lengths and font sizes use logical display units; native players multiply them by the window scale factor, and the canvas path uses its physical-pixel to CSS-pixel ratio. Safe insets arrive in physical pixels, while percentages use the containing physical rectangle. For canvas HUDs, desktop/iOS and Android players composite hexadecimal solid backgrounds and direct text for explicitly positioned nodes and safe-area containers; offscreen CLI and MCP captures use that same compositor for resident scene HUD assets at scale 1. Direct text uses a bundled Noto Sans face, hexadecimal color, 1–128 authored pixel font sizes, and retained GPU glyph masks that are rebuilt when the HUD layout changes. A pointer pressed over an action node is withheld from world input; releasing it inside that same node sends its declared action, while cancellation or release outside sends none. Scene changes and focus loss clear captures. Clipping, scrolling and richer controls remain open. Text that this compositor draws natively uses the same [fonts, joining and direction](#native-document-layout) as document layout. Use a modal stack with focus ownership and route Back/Escape to the topmost modal first. Allow previews to set viewport, scale, insets, locale, and pointer type for inspection and tests.
 
 The web player renders a pixel-grid camera into a low-resolution texture and presents it with nearest sampling inside the physical canvas. A supported canvas HUD then draws at display resolution on that same canvas. Its letterbox remains part of the engine viewport, and full-bleed HUD siblings can cover it. Browser HUD hit testing uses physical canvas coordinates; world pointer input keeps the pixel-grid presentation transform. Pixel-grid HUDs using richer HTML still use the DOM path.
 Offscreen CLI and MCP captures and render profiles use the session's physical surface viewport. For pixel-grid projects they use the same nearest-sampled world presentation before compositing the HUD at display resolution, so the PNG includes the full viewport and any letterbox.
 Installed native windows use that same world presentation pass. The world stays at the pixel-grid simulation size while the window surface and supported HUD use physical display pixels, including safe insets and full-viewport siblings.
 
-The UI supports game-owned inline message catalogs in `game.toml`. Set `localization.default`, `localization.fallback`, and locale entries with `direction` and a `messages` table. Mark leaf text elements with `data-l10n="key"`; a missing key in the selected catalog uses the fallback catalog. The shared canvas/native compositor now resolves catalog text for positioned leaf nodes. Native players and offscreen captures use the default catalog; the browser passes its selected locale into the same layout. Canvas selection requires a left-to-right locale whose messages need no shaping and fit the bundled font and one line of the portable glyph texture at 2× display scale. Other catalogs keep the HUD on the browser DOM. Live catalog edits update either path, and removing the selected locale returns to the default. A `?locale=TAG` query parameter selects a configured locale for previews and browser exports. HUD buttons with `data-locale="TAG"` switch languages at runtime on the DOM path. When `save_id` is configured, the browser stores the selected locale in the versioned `locale` slot, migrates older string values to the current record, and restores it before the first HUD frame. The host sets the HUD's `lang` and `dir` attributes so browser shaping and bidirectional layout can apply. Keep fallback entries complete for every key used by the HUD. Canvas locale buttons, native locale preference selection, font fallback, shaping and bidirectional text remain open.
+The UI supports game-owned inline message catalogs in `game.toml`. Set `localization.default`, `localization.fallback`, and locale entries with `direction` and a `messages` table. Mark leaf text elements with `data-l10n="key"`; a missing key in the selected catalog uses the fallback catalog. The shared canvas/native compositor now resolves catalog text for positioned leaf nodes. Native players and the browser pass their selected locale into the same layout, and offscreen captures use the default one. Canvas selection requires a left-to-right locale whose messages need no shaping and fit the bundled font and one line of the portable glyph texture at 2× display scale. Other catalogs keep the HUD on the browser DOM. Live catalog edits update either path, and removing the selected locale returns to the default. A `?locale=TAG` query parameter selects a configured locale for previews and browser exports. HUD buttons with `data-locale="TAG"` switch languages at runtime on the DOM path and on [native players](#native-document-layout). When `save_id` is configured, the browser stores the selected locale in the versioned `locale` slot, migrates older string values to the current record, and restores it before the first HUD frame. The host sets the HUD's `lang` and `dir` attributes so browser shaping and bidirectional layout can apply. Keep fallback entries complete for every key used by the HUD. Locale buttons, font fallback, shaping and bidirectional text on the web canvas remain open, so the browser draws such HUDs itself. No player reads the system's language preference yet.
 
 Use a live scene/component tree, screenshot, and property schema to make world composition as easy for agents to inspect and change as HTML. A structured importer can map selected layout elements of an existing HTML prototype to UI or 2D scene entities using declared mappings. The first UI spike tests a representative existing prototype and reports CSS, JavaScript, and browser behaviors that need mapping or a different embedding strategy.
 
@@ -1039,15 +1317,17 @@ Exports include the required RGM assets and run independently of Blender.
 A conversion failure keeps existing cache entries and the last good
 preview or published build available.
 
-The static RGM preserves mesh transforms, triangle winding, base color,
-vertex color and supported atlas UVs. The cached GLB can carry material
-textures. The RGM uses the engine's color and atlas path. Skeletal animation,
-shape keys, tiled UVs and a general material conversion need separate
-support. Conversion reports identify simplifications in the asset.
+The static RGM3 preserves mesh transforms, triangle winding, base color,
+vertex color, supported atlas UVs, transformed smooth normals, handed
+tangents and each primitive's material ID. Missing normals and tangents are
+generated and reported. The cached GLB can carry material textures. The
+renderer still uses the engine's color and single atlas path. Skeletal
+animation, shape keys, tiled UVs and material texture conversion need
+separate support. Conversion reports identify simplifications in the asset.
 
 ### Project profiles
 
-Keep original files and the profile in the game repository. Run `rgine --project PATH cook --target web` to populate the ignored cache without packaging. Both browser export modes use the web profile automatically. The live preview uses the authored files. Cook profiles exist for `web`, `windows`, `macos`, `linux`, `android` and `ios`. Executable exports are available for web, macOS, Linux, Windows, Android development and iOS Simulator development.
+Keep original files and the profile in the game repository. Run `rgine --project PATH cook --target web` to populate the ignored cache without packaging. Both browser export modes use the web profile automatically. The live preview uses the authored files. Cook profiles exist for `web`, `windows`, `macos`, `linux`, `android` and `ios`. Executable exports are available for web, macOS, Linux, Windows, Android development and unsigned release, and iOS Simulator development.
 
 ```toml
 # Optional top-level cap on active, staged and retiring CPU asset payloads.
@@ -1122,11 +1402,11 @@ For a scene transition or dynamic request, residency identifies missing source p
 
 WebAssembly drops transferred source buffers after activation or cancellation. Decoded meshes and images stay until the last owner releases them. HTML and audio bytes belong to active leases. A streamed sound gets a temporary lease for the triggering tick. The web host hands its own copy to the audio decoder. Re-entering a scene may read released assets again, subject to browser caching. Live preview requests only changed documents and needed media on reload.
 
-Before requesting a decode, the runtime checks the source digest, PNG dimensions or mesh layout, and the cumulative residency budget for the requested assets. For startup, scene transitions and live reload, the browser sends admitted PNG and RGM files to a short-lived module worker. It reuses the compiled player Wasm in a separate heap. The worker returns transferable RGBA and vertex buffers with source digests. The runtime verifies each digest, media type and length against the staged source and applies the same vertex finiteness, nonnegative RGB and [0,1] UV checks as the source mesh decoder before retrying the pending operation. Cancellation terminates the worker and discards temporary buffers. The player needs no shared memory or separate decoder download.
+Before requesting a decode, the runtime checks the source digest, PNG dimensions or mesh layout, and the cumulative residency budget for the requested assets. For startup, scene transitions and live reload, the browser partitions admitted PNG and RGM files among short-lived module workers based on reported hardware concurrency. Each reuses the compiled player Wasm in a separate heap. The workers return transferable RGBA and vertex buffers with source digests. The runtime verifies each digest, media type and length against the staged source and applies the same vertex finiteness, nonnegative RGB and [0,1] UV checks as the source mesh decoder before retrying the pending operation. Cancellation terminates the workers and discards temporary buffers. The player needs no shared memory or separate decoder download.
 
-Browsers without workers decode synchronously. If worker startup or messaging fails, the host finishes the pending batch locally and disables worker creation for the rest of the page. Invalid media still fails the load. Source copies, hashing, result imports, scene activation and GPU uploads can still interrupt the main thread. Startup and reload revalidate the staged inputs on retry. The residency limit excludes temporary copies and the worker heap.
+Browsers without workers decode synchronously. If worker startup or messaging fails, the host finishes the pending batch locally and disables worker creation for the rest of the page. Invalid media still fails the load. Source copies, hashing, result imports, scene activation and GPU uploads can still interrupt the main thread. Startup and reload revalidate the staged inputs on retry. The residency limit excludes temporary copies and worker heaps.
 
-Native cooked replay opens project documents before simulation and uses a bounded worker for on-demand digest reads and PNG/RGM decoding. `BundlePlayer::open` returns a pollable player so a native loop can present its last committed frame while a tick loads. The existing `rgine --project PATH test --scenario NAME --target TARGET` uses this path, releases the authoring project before replay, and reports `bundleReads` plus `bundleStreaming`. The test remains outside the bundle. A target selects cooking settings while simulation runs on the host CPU. Source editing and ordinary headless previews continue to use the complete authoring project.
+Native cooked replay opens project documents before simulation and uses a bounded background dispatcher for on-demand digest reads and PNG/RGM decoding. Independent files in each batch run across the reported available CPU parallelism, and results return in request order before scene activation. `BundlePlayer::open` returns a pollable player so a native loop can present its last committed frame while a tick loads. The existing `rgine --project PATH test --scenario NAME --target TARGET` uses this path, releases the authoring project before replay, and reports `bundleReads` plus `bundleStreaming`. The test remains outside the bundle. A target selects cooking settings while simulation runs on the host CPU. Source editing and ordinary headless previews continue to use the complete authoring project.
 
 ## Dependency licenses
 
@@ -1196,15 +1476,12 @@ Use `rgine export --harden` or set `harden: true` in the MCP
 `build_export` request to compact the packaged Rhai scripts. The exporter uses
 Rhai's tokenizer, validates the resulting project, and recalculates content
 hashes before publication. The option applies to static web folders, itch.io
-ZIPs and native desktop packages in development and release builds, plus iOS
-Simulator development packages. Native desktop release builds enable it by
-default; native development builds keep scripts readable unless explicitly
-hardened. A native desktop release has no option to keep scripts readable; use a
-development build for that. Android and iOS have no release export yet, and an
-Android package contains the authored scripts. Compaction covers Rhai only:
-game WGSL shaders and HUD documents ship as authored on every target.
-The artifact manifest and result report
-original and packaged script bytes. Native player builds strip public symbols
+ZIPs, native desktop and Android packages, and iOS Simulator development
+packages. Native release builds enable it by default. Native development
+builds keep scripts readable unless explicitly hardened. Game WGSL shaders
+and HUD documents ship as authored on every target. The artifact manifest
+and build report record original and packaged script bytes. Native player builds
+strip public symbols
 from the package while keeping a matching debug image outside it. Release
 archives retain the original scripts and line maps for `rgine explain-error`.
 Authored scripts and the ordinary cook cache retain their source text.
@@ -1235,7 +1512,7 @@ Release builds may strip symbols, optimize and obfuscate code, bundle scripts in
 
 ### Native audio output
 
-The native runtime exposes `AudioMixer` as a device-independent PCM mixer. Decode WAV data and enqueue voices away from the audio callback, then call `render` with a caller-owned interleaved stereo block. Rendering allocates no memory, resamples linearly to the configured output rate, applies equal-power pan and gain, mixes a bounded number of voices, clamps output, and retires completed voices. Invalid or over-limit WAV files fail before a voice is queued. The default decoder accepts mono or stereo, uncompressed 8-bit or 16-bit PCM at 8–384 kHz. An instance bounds voice count at 256 and decoded sample memory at 128 MiB.
+The native runtime exposes `AudioMixer` as a device-independent PCM mixer. Decode WAV data and enqueue voices away from the audio callback, then call `render` with a caller-owned interleaved stereo block. Sound effects are decoded when they start. Music plays from the bytes of its asset, so a long track starts at once. It still counts at its decoded size. Rendering allocates no memory, resamples linearly to the configured output rate, applies equal-power pan and gain, mixes a bounded number of voices, clamps output, and retires completed voices. Invalid or over-limit WAV files fail before a voice is queued. The default decoder accepts mono or stereo, uncompressed 8-bit or 16-bit PCM at 8–384 kHz. An instance bounds voice count at 256 and decoded sample memory at 128 MiB.
 
 Enable the optional Cargo feature `rgine-runtime/audio-device` to use `AudioOutput::open`. It selects the OS default output device through CPAL, supports F32, I16 and U16 device output, and converts mono or multichannel device layouts from the stereo mix. `play_wav` decodes on its caller and hands bounded voices through a nonblocking queue. The callback accepts at most eight queued voice commands per audio block and uses a fixed stack buffer for conversion. Master gain changes apply on the next callback. `clear` schedules all active voices to stop at the next callback. Tests cover gain control, mono, stereo and multichannel output without requiring an audio device. The backend and CPAL are Apache-2.0 licensed. CPAL 0.18.2 declares Rust 1.85 support, below Rgine's 1.89 minimum, and documents Android, iOS, macOS, Windows, Linux and browser backends. This feature currently covers native OS device output. The no-default-feature runtime stays headless and has no CPAL dependency. Device selection, callback scheduling policy, suspend/resume, streaming compressed music, effects, bus routing and real-device checks remain open.
 
@@ -1489,9 +1766,11 @@ This is the default for every scene. A scene or camera replaces it with its own 
 | `fit` | Keep both dimensions and add bars where needed. |
 | `expand` | Fit the full base area and reveal additional logical pixels along either axis. |
 
+<a id="pointers-in-the-scene"></a>In a project with an `interact` action, a mouse click on the scene captures the mouse to look around. Set `"free_mouse": true` in a scene where the player clicks on things instead, such as a board or a garden. The mouse then stays free and its clicks reach the script in `event.input.pointers`, as touches do.
+
 The scene's minimum horizontal field of view can widen the camera for portrait displays. Use `event.viewport` for logical coordinates and safe area insets. Surface pointers map through the same scale and offsets. Clicks in the bars can produce coordinates outside the logical view. A project controls how to fill additional space. The arcade centres the playfield with a finite decorative border around its 2D backgrounds.
 
-Declare a PNG asset ID in the scene's `atlas` field to include it in scene residency. The portable path accepts static images up to 2048 × 2048. The script's optional `sprites` list contains up to 4096 integer rectangles in draw order, each with source x, y, width, height and destination x, y. Source rectangles must lie inside the atlas. The renderer samples nearest texels and alpha blends after opaque geometry.
+The [sprite contract](#sprite-contract) covers logical coordinates, scrolling, transforms, atlas selection and filtering.
 
 Use these controls inside a scene HUD. Declare the button action in the manifest. Use CSS to position additional controls and handle safe areas.
 
@@ -1508,9 +1787,20 @@ press, so a scene can show touch controls when they are needed. Outside buttons
 the browser host also sends `interact` for a tap. A script with its own touch
 buttons can give them separate action names and ignore that one.
 
+Add `data-floating` to a `move` stick to cover the left half of the screen. The stick then appears where the finger lands, and the finger moves around that anchor. Its full strength is 44 CSS pixels away. A finger that lands anywhere else outside the buttons turns the camera, as in a HUD with `data-move` or `data-look`, and sends no `interact`. Place the stick before the buttons in the HUD so that buttons over it stay reachable. The faint stick of an idle control rests at the bottom left. Set `--anchor-x` and `--anchor-y` in CSS to move it. First-person games should use this layout.
+
+```html
+<div data-stick="move" data-floating aria-label="Move"></div>
+```
+
 A `look` stick produces look deltas. A `hold` button repeats its action each simulation step. Each active control captures one pointer, so players can move and act simultaneously. The host clears contacts on cancellation, focus loss, resize and scene replacement.
 
 For 3D scripts, a mesh entity with `movable: true` accepts a frame pose in `poses[entity_id]` with world x, y, z and yaw in degrees. Omitted poses fall back to the authored position and zero yaw. Set `state.hidden[entity_id]` to hide an entity. The renderer retains vertex data on the GPU, updates a small transform buffer and draws each visible moving mesh. A movable mesh requires a registered RGM asset. Its script owns collision and cannot attach static bounds.
+
+`event.target` is the nearest entity with authored `bounds` within three units of
+the centre of the view. Moving meshes have no bounds. To hit them or anything
+farther away, test your own shapes against `event.aim`, which holds the `origin`
+of the main camera and its unit `direction`.
 
 ### Point and spot lights
 
@@ -1571,7 +1861,7 @@ authored tiles. MCP scene inspection and batch editing use the same schema.
 
 Each map has up to 16 layers, 512 chunks and 65,536 cells. The renderer
 reuses the existing sprite batch and skips vertex uploads when the map,
-sprites and viewport are unchanged. When they change, it rebuilds the
+sprites, sprite camera and viewport are unchanged. When they change, it rebuilds the
 visible batch. Streaming tile data and tile collision remain open.
 
 ### 2D lighting
@@ -1615,14 +1905,78 @@ assets in `components.lod`. Use one rule for the whole list.
 
 Both rules reuse the selected mesh in the main, shadow and reflection passes.
 
-All variants join the scene's required assets and stay resident until the
-scene releases them. Actors using the same mesh and material share resident
-geometry and draw calls regardless of which level selected that mesh. The
-renderer keeps one transform per actor and uploads changed transform ranges.
-Mesh switching leaves collision, scripts and target IDs unchanged. This
-selection uses the main camera and switches discretely. Projected-error
-selection, per-quality thresholds, transition blending, skinned alternatives
-and on-demand residency remain open.
+By default, all variants join the scene's required assets and stay resident
+until the scene releases them. Set `"stream_distance_lod": true` in scene
+JSON to load distance LOD on demand for unskinned movable entities. The main
+camera selects one mesh family per actor for every view. A family includes the
+mesh and its animation frames. Screen-space LOD and crowd variants keep their
+existing behavior.
+
+The selected families and their dependencies share the `lod` lease in the
+preview and replay asset reports. On entry, reload or a tick that crosses a
+threshold, the runtime admits the new family under the CPU and GPU budgets.
+The tick waits for missing assets through the player's existing transfer path.
+Failure preserves the previous selection and frame. Replacing the lease releases
+an unselected family unless a separate owner still needs it. Leave its IDs out
+of the scene's explicit `required` list to defer them. All referenced families
+ship in the cooked package. Budget for both the old and new CPU payloads during
+a switch.
+
+Actors using the same mesh and material share resident geometry and draw calls.
+The renderer rebuilds the geometry buffers when a streamed selection changes
+and retires the previous buffers after GPU work completes. Mesh switching
+leaves collision and target IDs unchanged. Projected-error selection,
+per-quality thresholds, transition blending, skinned alternatives and
+on-demand screen-space and crowd LOD remain open.
+
+### Mesh frames
+
+A movable mesh can switch between whole meshes, for example the poses of a walk
+cycle. List the others in `components.frames`. A script picks one per tick with
+its number. 0 is `asset`, and so is an entity left out.
+
+```rhai
+#{state: s, frames: #{hero: s.walk / 6 % 8}}
+```
+
+Every frame is an RGM asset of the scene. Entities that show the same frame share
+one draw call, so many small figures cost less than skinned ones. Memory grows
+with the number of frames. An entity can have 64 meshes in total. A LOD level can
+have its own `frames`. A shorter list plays in the same time as the detailed one.
+There is no blending between frames, and skinned meshes cannot use them.
+
+### Crowds
+
+A crowd draws up to 8,192 figures that walk along closed paths. The engine places
+them, so the script does no work per figure.
+
+```json
+"crowds": {"people": {
+  "count": 600, "speed": [1.0, 1.7], "stride": 1.4,
+  "members": [{"asset": "walker-0", "frames": ["walker-1", "walker-2"],
+               "lod": [{"distance": 30, "asset": "walker-far"}]}],
+  "paths": [{"points": [[-20,0,6],[20,0,6],[20,0,9],[-20,0,9]], "width": 1.5}]
+}}
+```
+
+Each pose depends only on the figure's number and the clock. A crowd has no state
+to save, and replays repeat it exactly. `width` spreads the figures around the
+line, and longer paths carry more of them. The members are shared out evenly.
+`stride` is the distance walked in one cycle of the frames.
+`"groups": {"count": 4, "length": 3}` starts the figures in four groups at equal
+distances along the paths, each three units long. With one speed the groups stay
+together, for example to cross a street.
+
+Return `crowds: #{people: #{count: 200, tick: s.clock.to_float()}}` to show fewer figures or
+to run their clock from the script, for example to pause them. `count` cannot
+exceed the scene's. Figures have no ID, collision or picking. Optional
+`"avoidance": 0.45` gives them a personal-space radius in world units: nearby
+walkers shift sideways before their authored routes meet. This bounded visual
+steering is recomputed from the crowd clock, including across crowd groups, so
+replay and saves remain deterministic. The radius must be from 0 to 2. It does
+not plan paths around obstacles or replace the authored routes. Figures cast
+shadows and appear in every camera that shows the world.
+They are not culled, so give distant figures a coarse mesh.
 
 ### Skeletal animation
 

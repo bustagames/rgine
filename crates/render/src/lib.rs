@@ -26,6 +26,16 @@ mod desktop;
 pub use desktop::{DesktopSurface, touch};
 #[cfg(all(target_os = "android", feature = "android-player"))]
 mod android_player;
+#[cfg(all(
+    feature = "desktop-player",
+    any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "linux",
+        target_os = "windows"
+    )
+))]
+pub mod desktop_player;
 mod local_lights;
 mod lod;
 pub mod materials;
@@ -50,6 +60,7 @@ pub mod shaders;
 mod shadow;
 mod sky_image;
 mod sprites;
+mod tiers;
 #[cfg(not(target_arch = "wasm32"))]
 mod ui_flow;
 mod ui_image;
@@ -58,6 +69,8 @@ mod ui_text;
 use compositor::Compositor;
 use pipelines::Solid;
 use reflection::Reflection;
+#[cfg(all(feature = "embedded-shaders", not(target_arch = "wasm32")))]
+pub use rgine_host::fonts;
 pub use rgine_host::{ui_html, ui_layout};
 use shadow::{Caster, ShadowMap};
 use view::View;
@@ -75,7 +88,9 @@ pub use timings::{AdapterUnavailable, Offscreen};
 
 use anyhow::Result;
 use glam::{Mat4, Vec3};
-use rgine_runtime::{Image, Material, MaterialFilter, Project, Scene, Session};
+use rgine_runtime::{
+    Components, Image, Material, MaterialFilter, MeshLod, Project, Scene, Session,
+};
 use std::{cell::OnceCell, collections::HashMap};
 use wgpu::util::DeviceExt;
 
@@ -86,6 +101,13 @@ struct Vertex {
     color: [f32; 3],
     uv: [f32; 2],
     material: [u8; 4],
+}
+
+#[repr(C)]
+#[derive(Copy, Clone, bytemuck::Pod, bytemuck::Zeroable)]
+struct Basis {
+    normal: [f32; 3],
+    tangent: [f32; 4],
 }
 
 /// Mesh vertices and the actor instances that place them.
@@ -104,6 +126,20 @@ fn geometry_layout() -> [wgpu::VertexBufferLayout<'static>; 2] {
             array_stride: 20,
             step_mode: wgpu::VertexStepMode::Instance,
             attributes: &INSTANCE,
+        },
+    ]
+}
+
+fn geometry_basis_layout() -> [wgpu::VertexBufferLayout<'static>; 3] {
+    const BASIS: [wgpu::VertexAttribute; 2] = wgpu::vertex_attr_array![6=>Float32x3,7=>Float32x4];
+    let [vertex, instance] = geometry_layout();
+    [
+        vertex,
+        instance,
+        wgpu::VertexBufferLayout {
+            array_stride: size_of::<Basis>() as u64,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &BASIS,
         },
     ]
 }
@@ -128,6 +164,13 @@ fn surface(components: &rgine_runtime::Components, has_uv: bool) -> [u8; 4] {
     }
 }
 
+fn mesh_basis(mesh: &rgine_runtime::Mesh) -> impl Iterator<Item = Basis> + '_ {
+    (0..mesh.vertices.len()).map(|index| Basis {
+        normal: mesh.normals.get(index).copied().unwrap_or([0.; 3]),
+        tangent: mesh.tangents.get(index).copied().unwrap_or([0.; 4]),
+    })
+}
+
 struct MaterialTexture {
     view: wgpu::TextureView,
     sampler: wgpu::Sampler,
@@ -136,6 +179,7 @@ struct MaterialTexture {
 
 struct ActorBatch {
     vertices: std::ops::Range<u32>,
+    smooth: bool,
     asset: String,
     skin_entity: Option<usize>,
     skin_tick: Option<u64>,
@@ -147,14 +191,71 @@ struct ActorBatch {
 struct StaticPart {
     entity: usize,
     vertices: std::ops::Range<u32>,
+    smooth: bool,
     bounds: OnceCell<lod::Bounds>,
+}
+
+/// The batches one actor can use.
+struct ActorMeshes {
+    /// The detailed mesh and its other frames.
+    base: Vec<usize>,
+    /// Each LOD threshold with its frames.
+    alternatives: Vec<(f32, Vec<usize>)>,
+}
+
+impl ActorMeshes {
+    /// `batch` returns the batch of a mesh.
+    fn new(
+        asset: &str,
+        frames: &[String],
+        lod: &[MeshLod],
+        batch: &mut dyn FnMut(&str) -> usize,
+    ) -> Self {
+        let mut all = |asset: &str, frames: &[String]| {
+            let rest = frames.iter().map(String::as_str);
+            std::iter::once(asset)
+                .chain(rest)
+                .map(&mut *batch)
+                .collect()
+        };
+        Self {
+            base: all(asset, frames),
+            alternatives: lod
+                .iter()
+                .map(|level| {
+                    let threshold = level.screen_height.unwrap_or_else(|| {
+                        let distance = level.distance.expect("validated LOD distance");
+                        distance * distance
+                    });
+                    (threshold, all(&level.asset, &level.frames))
+                })
+                .collect(),
+        }
+    }
+
+    fn by_distance(&self, distance_sq: f32) -> usize {
+        self.alternatives
+            .partition_point(|(threshold, _)| distance_sq >= *threshold)
+    }
+
+    /// The batch of a frame. A level with fewer frames spreads them evenly.
+    fn batch(&self, level: usize, frame: usize) -> usize {
+        let frames = level
+            .checked_sub(1)
+            .map_or(&self.base, |index| &self.alternatives[index].1);
+        frames[frame * frames.len() / self.base.len()]
+    }
 }
 
 struct ActorPlan {
     entity: usize,
-    base_batch: usize,
-    alternatives: Vec<(f32, usize)>,
+    meshes: ActorMeshes,
     screen_bounds: Option<lod::Bounds>,
+}
+
+struct CrowdPlan {
+    id: String,
+    members: Vec<ActorMeshes>,
 }
 
 #[derive(Default)]
@@ -311,6 +412,7 @@ struct FrameFences {
 }
 
 struct Renderer {
+    tier: rgine_runtime::Tier,
     fences: FrameFences,
     lost: std::sync::Arc<std::sync::Mutex<Option<String>>>,
     format: wgpu::TextureFormat,
@@ -333,6 +435,7 @@ struct Renderer {
     shadows: ShadowMap,
     caster: Option<Caster>,
     vertices: Option<wgpu::Buffer>,
+    basis: Option<wgpu::Buffer>,
     water_vertices: Option<wgpu::Buffer>,
     water_count: u32,
     static_count: u32,
@@ -341,7 +444,9 @@ struct Renderer {
     outliner: Option<outline::Outliner>,
     actors: Vec<ActorBatch>,
     actor_plans: Vec<ActorPlan>,
+    crowd_plans: Vec<CrowdPlan>,
     skin_vertices: Vec<Vertex>,
+    skin_basis: Vec<Basis>,
     skin_upload_bytes: u64,
     mesh_draw_calls: u32,
     mesh_instances: u32,
@@ -352,6 +457,7 @@ struct Renderer {
     revision: String,
     srgb_attachment: bool,
     hidden: Vec<String>,
+    lod_levels: std::collections::BTreeMap<usize, usize>,
     timestamps: Option<wgpu::QuerySet>,
 }
 
@@ -367,6 +473,7 @@ impl Renderer {
             self.sprites.as_ref().map_or((0, 0), sprites::Batch::sizes);
         GpuAssets {
             geometry_bytes: self.vertices.as_ref().map_or(0, wgpu::Buffer::size)
+                + self.basis.as_ref().map_or(0, wgpu::Buffer::size)
                 + self.water_vertices.as_ref().map_or(0, wgpu::Buffer::size)
                 + self.patterned_water.as_ref().map_or(0, |w| w.bytes())
                 + self.materials.as_ref().map_or(0, |m| m.bytes()),
@@ -432,7 +539,9 @@ impl Renderer {
         adapter: &wgpu::Adapter,
         format: wgpu::TextureFormat,
         profile: bool,
+        range: &rgine_runtime::TierRange,
     ) -> Result<Self> {
+        let tier = tiers::select(adapter, range)?;
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
                 required_features: adapter.features()
@@ -445,8 +554,7 @@ impl Renderer {
                     } else {
                         wgpu::Features::empty()
                     }),
-                required_limits: wgpu::Limits::downlevel_webgl2_defaults()
-                    .using_resolution(adapter.limits()),
+                required_limits: tiers::limits(tier, adapter),
                 ..Default::default()
             })
             .await?;
@@ -467,6 +575,7 @@ impl Renderer {
         let material = MaterialTexture::new(&device, &queue, None, 0, MaterialFilter::Linear);
         let shadows = ShadowMap::new(&device, 1);
         Ok(Self {
+            tier,
             fences: FrameFences::default(),
             lost,
             format,
@@ -485,6 +594,7 @@ impl Renderer {
             shadows,
             caster: None,
             vertices: None,
+            basis: None,
             water_vertices: None,
             water_count: 0,
             patterned_water: None,
@@ -494,7 +604,9 @@ impl Renderer {
             outliner: None,
             actors: Vec::new(),
             actor_plans: Vec::new(),
+            crowd_plans: Vec::new(),
             skin_vertices: Vec::new(),
+            skin_basis: Vec::new(),
             skin_upload_bytes: 0,
             mesh_draw_calls: 0,
             mesh_instances: 0,
@@ -504,6 +616,7 @@ impl Renderer {
             revision: String::new(),
             srgb_attachment: format.is_srgb(),
             hidden: vec![],
+            lod_levels: Default::default(),
             timestamps: None,
         })
     }
@@ -513,22 +626,41 @@ impl Renderer {
         pass: &mut wgpu::RenderPass<'_>,
         view: &View,
         bindings: &wgpu::BindGroup,
+        smooth_pipeline: Option<&wgpu::RenderPipeline>,
     ) -> GeometryStats {
         let mut stats = GeometryStats::default();
         if let (Some(vertices), Some(poses)) = (&self.vertices, &view.poses) {
             pass.set_bind_group(0, bindings, &[]);
             pass.set_vertex_buffer(0, vertices.slice(..));
             pass.set_vertex_buffer(1, poses.slice(..));
+            let smooth_pipeline = smooth_pipeline.filter(|_| self.basis.is_some());
+            if let (Some(_), Some(basis)) = (smooth_pipeline, &self.basis) {
+                pass.set_vertex_buffer(2, basis.slice(..));
+            }
             if self.static_count > 0 {
                 pass.set_vertex_buffer(1, poses.slice(..20));
-                pass.draw(0..self.static_count, 0..1);
-                stats.vertices += self.static_count;
-                stats.draws += 1;
+                if let Some(smooth) = smooth_pipeline {
+                    let legacy = &self.solid.as_ref().expect("solid scene").pipeline;
+                    for part in &self.static_parts {
+                        pass.set_pipeline(if part.smooth { smooth } else { legacy });
+                        pass.draw(part.vertices.clone(), 0..1);
+                        stats.vertices += part.vertices.len() as u32;
+                        stats.draws += 1;
+                    }
+                } else {
+                    pass.draw(0..self.static_count, 0..1);
+                    stats.vertices += self.static_count;
+                    stats.draws += 1;
+                }
             }
             pass.set_vertex_buffer(1, poses.slice(..));
             for (batch, instances) in self.actors.iter().zip(&view.instances) {
                 if instances.is_empty() {
                     continue;
+                }
+                if let Some(smooth) = smooth_pipeline {
+                    let legacy = &self.solid.as_ref().expect("solid scene").pipeline;
+                    pass.set_pipeline(if batch.smooth { smooth } else { legacy });
                 }
                 pass.draw(batch.vertices.clone(), instances.clone());
                 let count = instances.end - instances.start;
@@ -578,6 +710,32 @@ impl Renderer {
                 bytemuck::cast_slice(vertices.as_slice()),
             );
             self.skin_upload_bytes += (vertices.len() * size_of::<Vertex>()) as u64;
+            if batch.smooth
+                && let Some(basis_buffer) = &self.basis
+            {
+                let basis = &mut self.skin_basis;
+                basis.clear();
+                basis.extend(entity.skin_weights.iter().enumerate().map(|(i, weights)| {
+                    let normal =
+                        Vec3::from_array(weights.transform_vector(mesh.normals[i], palette))
+                            .normalize_or_zero();
+                    let tangent = Vec3::from_array(weights.transform_vector(
+                        mesh.tangents[i][..3].try_into().expect("tangent xyz"),
+                        palette,
+                    ));
+                    let tangent = (tangent - normal * tangent.dot(normal)).normalize_or_zero();
+                    Basis {
+                        normal: normal.to_array(),
+                        tangent: [tangent.x, tangent.y, tangent.z, mesh.tangents[i][3]],
+                    }
+                }));
+                self.queue.write_buffer(
+                    basis_buffer,
+                    u64::from(batch.vertices.start) * size_of::<Basis>() as u64,
+                    bytemuck::cast_slice(basis.as_slice()),
+                );
+                self.skin_upload_bytes += (basis.len() * size_of::<Basis>()) as u64;
+            }
             batch.skin_tick = Some(tick);
         }
     }
@@ -630,6 +788,7 @@ impl Renderer {
                 .transpose()?;
         }
         let mut vertices = Vec::new();
+        let mut basis = Vec::new();
         let mut water_vertices = Vec::new();
         if let Some(water) = &mut self.patterned_water {
             water.rebuild(&self.device, &self.queue, game, hidden);
@@ -647,6 +806,7 @@ impl Renderer {
                 continue;
             }
             let start = vertices.len() as u32;
+            let mut smooth = false;
             if let Some(mesh) = entity
                 .components
                 .asset
@@ -670,6 +830,10 @@ impl Renderer {
                             material,
                         }),
                 );
+                if entity.components.material != Material::Water {
+                    smooth = !mesh.normals.is_empty();
+                    basis.extend(mesh_basis(mesh));
+                }
             } else if let (Some(size), Some(rgb)) =
                 (entity.components.bounds, entity.components.color)
             {
@@ -687,12 +851,20 @@ impl Renderer {
                     })),
                     surface(&entity.components, false),
                 );
+                basis.resize(
+                    vertices.len(),
+                    Basis {
+                        normal: [0.; 3],
+                        tangent: [0.; 4],
+                    },
+                );
             }
             let end = vertices.len() as u32;
             if end > start {
                 self.static_parts.push(StaticPart {
                     entity: index,
                     vertices: start..end,
+                    smooth,
                     bounds: OnceCell::new(),
                 });
             }
@@ -701,13 +873,13 @@ impl Renderer {
         self.actors.clear();
         self.actor_plans.clear();
         self.skin_vertices = Vec::new();
+        self.skin_basis = Vec::new();
         let mut actor_lookup = HashMap::new();
         let mut lod_bounds = HashMap::new();
-        for (index, entity) in scene.entities.iter().enumerate().filter(|(_, e)| e.movable) {
-            let skin_entity = entity.skin.as_ref().map(|_| index);
-            let mut mesh_batch = |asset: &str| {
+        let mut mesh_batch =
+            |asset: &str, components: &Components, skin_entity: Option<usize>| {
                 let mesh = game.assets.mesh(asset).expect("resident scene mesh");
-                let material = surface(&entity.components, mesh.has_uv);
+                let material = surface(components, mesh.has_uv);
                 *actor_lookup
                     .entry((asset.to_owned(), material, skin_entity))
                     .or_insert_with(|| {
@@ -720,9 +892,11 @@ impl Renderer {
                                 material,
                             }
                         }));
+                        basis.extend(mesh_basis(mesh));
                         let batch_index = self.actors.len();
                         self.actors.push(ActorBatch {
                             vertices: start..vertices.len() as u32,
+                            smooth: !mesh.normals.is_empty(),
                             asset: asset.to_owned(),
                             skin_entity,
                             skin_tick: None,
@@ -731,24 +905,28 @@ impl Renderer {
                         batch_index
                     })
             };
+        for (index, entity) in scene.entities.iter().enumerate().filter(|(_, e)| e.movable) {
+            let skin_entity = entity.skin.as_ref().map(|_| index);
             let base_asset = entity
                 .components
                 .asset
                 .as_deref()
                 .expect("validated mesh ID");
-            let base_batch = mesh_batch(base_asset);
-            let alternatives = entity
-                .components
-                .lod
-                .iter()
-                .map(|level| {
-                    let threshold = level.screen_height.unwrap_or_else(|| {
-                        let distance = level.distance.expect("validated LOD distance");
-                        distance * distance
-                    });
-                    (threshold, mesh_batch(&level.asset))
-                })
-                .collect();
+            let components = &entity.components;
+            let mut batch = |asset: &str| mesh_batch(asset, components, skin_entity);
+            let meshes = if let Some(&level) = frame.lod_levels.get(&index) {
+                let (asset, frames) = components.mesh_family(level);
+                let mut meshes = ActorMeshes::new(asset, frames, &[], &mut batch);
+                let detailed_count = components.frames.len() + 1;
+                if meshes.base.len() < detailed_count {
+                    meshes.base = (0..detailed_count)
+                        .map(|frame| meshes.base[frame * meshes.base.len() / detailed_count])
+                        .collect();
+                }
+                meshes
+            } else {
+                ActorMeshes::new(base_asset, &components.frames, &components.lod, &mut batch)
+            };
             let screen_bounds = entity
                 .components
                 .lod
@@ -761,12 +939,30 @@ impl Renderer {
                 });
             self.actor_plans.push(ActorPlan {
                 entity: index,
-                base_batch,
-                alternatives,
+                meshes,
                 screen_bounds,
             });
         }
+        self.crowd_plans = scene
+            .crowds
+            .iter()
+            .map(|(id, crowd)| {
+                let members = crowd.members.iter().map(|member| {
+                    let components = Components {
+                        pbr: member.pbr,
+                        ..Default::default()
+                    };
+                    let batch = &mut |asset: &str| mesh_batch(asset, &components, None);
+                    ActorMeshes::new(&member.asset, &member.frames, &member.lod, batch)
+                });
+                CrowdPlan {
+                    id: id.clone(),
+                    members: members.collect(),
+                }
+            })
+            .collect();
         self.vertices = None;
+        self.basis = None;
         self.water_vertices = None;
         self.water_count = water_vertices.len() as u32;
         if !vertices.is_empty() {
@@ -777,6 +973,17 @@ impl Renderer {
                     usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
                 },
             ));
+            if self.static_parts.iter().any(|part| part.smooth)
+                || self.actors.iter().any(|batch| batch.smooth)
+            {
+                self.basis = Some(self.device.create_buffer_init(
+                    &wgpu::util::BufferInitDescriptor {
+                        label: Some("smooth mesh basis"),
+                        contents: bytemuck::cast_slice(&basis),
+                        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                    },
+                ));
+            }
         }
         if !water_vertices.is_empty() {
             self.water_vertices = Some(self.device.create_buffer_init(
@@ -801,14 +1008,20 @@ impl Renderer {
             }
             self.compositor = None;
         }
+        let crowded = scene
+            .crowds
+            .values()
+            .map(|crowd| crowd.count as usize)
+            .sum();
         let mut views = std::mem::take(&mut self.views);
         for view in &mut views {
-            view.reset(self);
+            view.reset(self, crowded);
         }
         self.views = views;
         self.scene = scene.id.clone();
         self.revision.clone_from(&game.project.revision);
         self.hidden = hidden.to_vec();
+        self.lod_levels.clone_from(&frame.lod_levels);
         Ok(())
     }
 
@@ -835,7 +1048,10 @@ impl Renderer {
             })
             .map(|e| e.id.clone())
             .collect();
-        if scene.id != self.scene || self.hidden != hidden || self.revision != game.project.revision
+        if scene.id != self.scene
+            || self.hidden != hidden
+            || self.revision != game.project.revision
+            || self.lod_levels != frame.lod_levels
         {
             self.rebuild(game, &hidden)?;
         }

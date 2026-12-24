@@ -18,6 +18,16 @@ pub enum ExportTarget {
 }
 
 impl ExportTarget {
+    pub const ALL: [Self; 7] = [
+        Self::WebStatic,
+        Self::ItchHtml5Zip,
+        Self::Macos,
+        Self::Linux,
+        Self::Windows,
+        Self::Android,
+        Self::Ios,
+    ];
+
     pub fn is_web(self) -> bool {
         matches!(self, Self::WebStatic | Self::ItchHtml5Zip)
     }
@@ -37,6 +47,9 @@ pub struct BuildOptions {
     pub encrypt_assets: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub inspector: bool,
+    /// Show the engine version and commit in a corner of the page.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub version_label: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
@@ -77,8 +90,8 @@ impl BuildProfile {
                 "build profile {name} asset encryption requires a web target"
             );
             ensure!(
-                *target != ExportTarget::Android || !options.harden,
-                "build profile {name} cannot compact scripts for Android yet"
+                target.is_web() || !options.version_label,
+                "build profile {name} version label requires a web target"
             );
             ensure!(
                 !options.inspector || (target.is_web() && self.mode == BuildMode::Development),

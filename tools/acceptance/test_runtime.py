@@ -10,6 +10,41 @@ from project import CLI, ProjectCase, ROOT
 
 
 class Runtime(ProjectCase):
+    def test_m1_3_parallel_required_assets_join_before_commit(self):
+        self.manifest += ('\n[assets.first]\npath = "first.rgm"\n'
+                          '[assets.second]\npath = "second.rgm"\n')
+        self.scene["required"] = ["first", "second"]
+        (self.root / "first.rgm").write_bytes((ROOT / "fixtures/lod/coarse.rgm").read_bytes())
+        (self.root / "second.rgm").write_bytes((ROOT / "fixtures/lod/detail.rgm").read_bytes())
+        self.write()
+        authored = self.invoke("test", "--scenario", "probe")
+        packed = self.invoke("test", "--scenario", "probe", "--target", "web")
+        self.assertEqual(
+            {key: value for key, value in packed["snapshot"].items() if key != "appliedRevision"},
+            {key: value for key, value in authored["snapshot"].items() if key != "appliedRevision"})
+        self.assertEqual(packed["bundleStreaming"]["decodedFiles"], 2)
+        self.assertGreaterEqual(packed["bundleStreaming"]["workerCapacity"], 1)
+
+    def test_m3_9_mesh_sections(self):
+        self.manifest += '\n[assets.surface]\npath = "surface.rgm"\n'
+        self.scene["required"] = ["surface"]
+        self.scene["entities"] = [dict(id="surface", position=[0, 0, -5],
+                                       components=dict(asset="surface"))]
+        self.write()
+        vertex = (0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.5, 0.5,
+                  0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0)
+        sections = struct.pack("<I", 2) + struct.pack("<II", 3, 1) + struct.pack("<II", 7, 1)
+        mesh = b"RGM3" + sections + struct.pack("<15f", *vertex) * 6
+        path = self.root / "surface.rgm"
+        path.write_bytes(mesh)
+        self.invoke("validate")
+        self.assertEqual(self.invoke("test", "--scenario", "probe")["assertions"], 1)
+        self.assertEqual(self.invoke("test", "--scenario", "probe", "--target", "web")["assertions"], 1)
+        for broken in (mesh[:-4], mesh[:8] + struct.pack("<II", 3, 0) + mesh[16:],
+                       mesh[:8] + struct.pack("<II", 3, 3) + mesh[16:]):
+            path.write_bytes(broken)
+            self.invoke("validate", reject="surface.rgm")
+
     def test_m2_20_script_output_reaches_logs(self):
         self.script = '''fn helper(n) { debug(#{n:n}); }
 fn update(s,e) {
@@ -82,7 +117,7 @@ fn update(s,e) {
 
     def test_m2_12_cpu_particles(self):
         self.manifest += '\n[assets.tiles]\npath = "tiles.png"\n'
-        (self.root / "tiles.png").write_bytes((ROOT / "samples/gallery/game/pocket-arcade/assets/textures/atlas.png").read_bytes())
+        (self.root / "tiles.png").write_bytes((ROOT / "samples/gallery/game/pocket-arcade/assets/textures/jump.png").read_bytes())
         self.scene["atlas"] = "tiles"
         self.scene["particles"] = dict(capacity=5, emitters={
             "puff": dict(sprite=[0, 0, 1, 1], size=[8, 2], lifetime=[3, 3],
@@ -141,7 +176,7 @@ fn update(s,e) {
 
     def test_m2_5_performance_budgets(self):
         self.manifest += '\n[assets.tiles]\npath = "tiles.png"\n'
-        (self.root / "tiles.png").write_bytes((ROOT / "samples/gallery/game/pocket-arcade/assets/textures/atlas.png").read_bytes())
+        (self.root / "tiles.png").write_bytes((ROOT / "samples/gallery/game/pocket-arcade/assets/textures/jump.png").read_bytes())
         self.scene.update(atlas="tiles", particles=dict(capacity=8, emitters={
             "drip": dict(sprite=[0, 0, 1, 1], size=[8, 8], lifetime=[4, 4],
                          continuous=dict(position=[6, 8], count=1, interval_ticks=1))}))
@@ -229,7 +264,7 @@ fn update(s,e) {
         import json
 
         self.manifest += '\n[assets.tiles]\npath = "tiles.png"\n'
-        (self.root / "tiles.png").write_bytes((ROOT / "samples/gallery/game/pocket-arcade/assets/textures/atlas.png").read_bytes())
+        (self.root / "tiles.png").write_bytes((ROOT / "samples/gallery/game/pocket-arcade/assets/textures/jump.png").read_bytes())
         self.scene["atlas"] = "tiles"
         self.scene["tilemap"] = dict(tile_size=[1, 1], cell_size=[24, 24], chunk_size=1,
             layers=[dict(id="ground", lit=True, chunks=[dict(at=[0, 0], tiles=[1])])])
@@ -288,7 +323,7 @@ fn update(s,e) {
 
     def test_m2_12_layered_tilemap(self):
         self.manifest += '\n[assets.tiles]\npath = "tiles.png"\n'
-        (self.root / "tiles.png").write_bytes((ROOT / "samples/gallery/game/pocket-arcade/assets/textures/atlas.png").read_bytes())
+        (self.root / "tiles.png").write_bytes((ROOT / "samples/gallery/game/pocket-arcade/assets/textures/jump.png").read_bytes())
         self.scene["atlas"] = "tiles"
         self.scene["tilemap"] = dict(tile_size=[1, 1], cell_size=[24, 24], chunk_size=2,
             layers=[

@@ -78,6 +78,13 @@ impl Preview {
                 },
             )
         });
+        // The previous project still names its modules when a save breaks the new one.
+        if let Some(project) = result.as_ref().ok().or(self.current.as_ref()) {
+            for name in crate::modules::watched(workspace, project).unwrap_or_default() {
+                let stamp = stamp(workspace, &name);
+                watched.insert(name, stamp);
+            }
+        }
         self.watched = watched;
         let result = result.and_then(|project| {
             rgine_render::ui_html::check_project(&project)?;
@@ -101,6 +108,16 @@ impl Preview {
             ));
             return;
         }
+        if self.current.as_ref().is_some_and(|old| {
+            old.manifest.modules != project.manifest.modules
+                || old.module_sources != project.module_sources
+        }) {
+            self.error = Some(
+                "native modules changed. Run `rgine modules build --target web` and restart preview"
+                    .into(),
+            );
+            return;
+        }
         // The watch list retains the authoring inputs. The browser receives
         // only compiled models, the shaders its scenes use and the runtime inventory.
         let player = match player_project(&project) {
@@ -112,9 +129,11 @@ impl Preview {
         };
         let mut blobs = BTreeMap::new();
         let mut files = BTreeMap::new();
+        let mut sizes = BTreeMap::new();
         for (name, bytes) in &player.sources {
             let hash = player.source_hash(name).to_hex().to_string();
             files.insert(name, hash.clone());
+            sizes.insert(name, bytes.len());
             blobs.insert(hash, bytes.clone());
         }
         let stream = match player.stream_plan() {
@@ -127,7 +146,7 @@ impl Preview {
         let mut index = json!({
             "stream":stream,
             "livePreview":true, "name":project.manifest.name, "saveId":project.manifest.save_id,
-            "revision":project.revision, "files":files, "localization":project.manifest.localization,
+            "revision":project.revision, "files":files, "sizes":sizes, "localization":project.manifest.localization,
             "assets":player.manifest.assets, "actions":project.manifest.actions
         });
         if let Some(settings) = &project.manifest.input {
@@ -219,13 +238,10 @@ pub fn serve(workspace: Workspace, host: &Path, port: u16) -> Result<()> {
     if let Some(error) = &preview.error {
         return Err(anyhow!("{error}"));
     }
-    let host = crate::export::select_host(
-        host,
-        preview
-            .current
-            .as_ref()
-            .context("missing preview project")?,
-    )?;
+    let project = preview.current.as_ref();
+    let project = project.context("missing preview project")?;
+    crate::modules::check_player(&workspace, project, &host.join(project.web_features()))?;
+    let host = crate::export::select_host(host, project)?;
     let host_file = |name: &str| {
         fs::read(host.join(name)).context("build the browser host with tools/build-web first")
     };
@@ -261,14 +277,30 @@ pub fn serve(workspace: Workspace, host: &Path, port: u16) -> Result<()> {
             .next()
             .unwrap_or_default()
             .to_owned();
+        let page;
         let (mime, bytes): (&str, &[u8]) = match path.as_str() {
-            "/" | "/index.html" => ("text/html", include_bytes!("../../../web/index.html")),
+            "/" | "/index.html" => {
+                page = crate::export::web_page(preview.current.as_ref());
+                ("text/html", page.as_bytes())
+            }
+            "/favicon.png" => (
+                "image/png",
+                preview.current.as_ref().map_or_else(
+                    || include_bytes!("../../../assets/logo.png").as_slice(),
+                    crate::export::icon_png,
+                ),
+            ),
             "/player.js" => ("text/javascript", include_bytes!("../../../web/player.js")),
             "/stream.js" => ("text/javascript", include_bytes!("../../../web/stream.js")),
             "/decode.js" => ("text/javascript", include_bytes!("../../../web/decode.js")),
+            "/loading.js" => ("text/javascript", include_bytes!("../../../web/loading.js")),
             "/controls.js" => (
                 "text/javascript",
                 include_bytes!("../../../web/controls.js"),
+            ),
+            "/ui-scale.js" => (
+                "text/javascript",
+                include_bytes!("../../../web/ui-scale.js"),
             ),
             "/errors.js" => ("text/javascript", include_bytes!("../../../web/errors.js")),
             "/sounds.js" => ("text/javascript", include_bytes!("../../../web/sounds.js")),

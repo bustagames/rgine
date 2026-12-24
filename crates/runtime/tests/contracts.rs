@@ -183,6 +183,27 @@ fn invalid_mesh_and_cyclic_assets_are_rejected() -> Result<()> {
     assert_eq!(mesh.vertices[0][6..], [0., 0.]);
     textured[4 + 28..4 + 32].copy_from_slice(&1.1_f32.to_le_bytes());
     assert!(rgine_runtime::Mesh::decode(&textured).is_err());
+    let mut sectioned = b"RGM3".to_vec();
+    sectioned.extend(1_u32.to_le_bytes());
+    sectioned.extend(7_u32.to_le_bytes());
+    sectioned.extend(1_u32.to_le_bytes());
+    let vertex: [f32; 15] = [
+        0., 0., 0., 1., 1., 1., 0.5, 0.5, 0., 0., 1., 1., 0., 0., -1.,
+    ];
+    for _ in 0..3 {
+        for value in vertex {
+            sectioned.extend(value.to_le_bytes());
+        }
+    }
+    let mesh = rgine_runtime::Mesh::decode(&sectioned)?;
+    assert_eq!(mesh.sections.len(), 1);
+    assert_eq!(mesh.sections[0].material_id, 7);
+    assert_eq!(mesh.sections[0].vertices, 0..3);
+    assert_eq!(mesh.normals[0], [0., 0., 1.]);
+    assert_eq!(mesh.tangents[0], [1., 0., 0., -1.]);
+    assert!(rgine_runtime::Mesh::decode(&sectioned[..sectioned.len() - 4]).is_err());
+    sectioned[8 + 4..8 + 8].copy_from_slice(&0_u32.to_le_bytes());
+    assert!(rgine_runtime::Mesh::decode(&sectioned).is_err());
     let mut project = fixture()?;
     project
         .manifest
@@ -1150,7 +1171,15 @@ fn finish_native(player: &mut rgine_runtime::BundlePlayer) -> Result<()> {
 #[test]
 fn native_worker_cancellation_retry_and_repeated_release() -> Result<()> {
     use rgine_runtime::BundlePlayer;
-    use std::{sync::mpsc, thread, time::Duration};
+    use std::{
+        sync::{
+            Mutex,
+            atomic::{AtomicUsize, Ordering},
+            mpsc,
+        },
+        thread,
+        time::Duration,
+    };
     let project = media_project(1)?;
     let index = stream_index(&project)?;
     let blobs: std::collections::HashMap<_, _> = project
@@ -1162,16 +1191,22 @@ fn native_worker_cancellation_retry_and_repeated_release() -> Result<()> {
     let (blocked, started) = mpsc::channel();
     let (release, gate) = mpsc::channel();
     let caller = thread::current().id();
-    let mut attempts = 0;
+    let attempts = AtomicUsize::new(0);
+    let gate = Mutex::new(gate);
     let mut player = BundlePlayer::open(&index, 7, move |hash| {
         if hash == first {
             assert_ne!(thread::current().id(), caller);
-            assert_eq!(thread::current().name(), Some("rgine-assets"));
-            attempts += 1;
-            if attempts == 1 {
+            assert!(
+                thread::current()
+                    .name()
+                    .unwrap_or("")
+                    .starts_with("rgine-assets")
+            );
+            let attempt = attempts.fetch_add(1, Ordering::Relaxed) + 1;
+            if attempt == 1 {
                 blocked.send(())?;
-                gate.recv_timeout(Duration::from_secs(5))?;
-            } else if attempts == 2 {
+                gate.lock().unwrap().recv_timeout(Duration::from_secs(5))?;
+            } else if attempt == 2 {
                 return Ok(vec![0; 76].into());
             }
         }
@@ -1310,10 +1345,11 @@ fn native_replay_cancellation_does_not_wait_for_stalled_startup() -> Result<()> 
     let (block, started) = mpsc::channel();
     let (release, gate) = mpsc::channel();
     let (finished, done) = mpsc::channel();
+    let gate = std::sync::Mutex::new(gate);
     let player = BundlePlayer::open(&index, 7, move |hash| {
         if hash == base {
             block.send(())?;
-            gate.recv_timeout(Duration::from_secs(5))?;
+            gate.lock().unwrap().recv_timeout(Duration::from_secs(5))?;
             finished.send(())?;
         }
         Ok(blobs[&hash].clone())

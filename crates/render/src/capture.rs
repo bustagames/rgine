@@ -8,6 +8,7 @@ pub struct Capture {
     pub png: Vec<u8>,
     pub backend: String,
     pub adapter: String,
+    pub tier: rgine_runtime::Tier,
 }
 
 pub fn capture(game: &Session) -> Result<Capture> {
@@ -27,7 +28,12 @@ pub fn capture(game: &Session) -> Result<Capture> {
         depth_or_array_layers: 1,
     };
     let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-    let mut render = pollster::block_on(Renderer::new(&adapter, format, false))?;
+    let mut render = pollster::block_on(Renderer::new(
+        &adapter,
+        format,
+        false,
+        &game.project.manifest.tiers(),
+    ))?;
     let target = render.device.create_texture(&wgpu::TextureDescriptor {
         label: Some("capture"),
         size: capture_size,
@@ -53,14 +59,17 @@ pub fn capture(game: &Session) -> Result<Capture> {
             .assets
             .payload(&hud_id)
             .with_context(|| format!("HUD asset {hud_id} is not resident for capture"))?;
-        let hud = HudDocument::parse(bytes, &game.project.manifest.actions)?.layout_localized(
-            surface,
-            1.,
-            game.hud_values(),
-            game.project.manifest.localization.as_ref(),
-            Some(&game.frame.locale),
-            Some(&InputMapper::new(&game.project.manifest, None)?),
-        )?;
+        let fonts = rgine_host::ui_shape::FontSet::of_project(&game.project)?;
+        let hud = HudDocument::parse(bytes, &game.project.manifest.actions)?
+            .with_fonts(fonts)
+            .layout_localized(
+                surface,
+                game.project.manifest.hud_scale(surface, 1.),
+                game.hud_values(),
+                game.project.manifest.localization.as_ref(),
+                Some(&game.frame.locale),
+                Some(&InputMapper::new(&game.project.manifest, None)?),
+            )?;
         UiOverlay::new(&render.device, format)?
             .with_plain_views()
             .draw(
@@ -107,5 +116,6 @@ pub fn capture(game: &Session) -> Result<Capture> {
         png,
         backend: format!("{:?}", info.backend),
         adapter: info.name,
+        tier: render.tier,
     })
 }

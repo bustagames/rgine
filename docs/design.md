@@ -5,7 +5,7 @@ Status **Draft for interview** · A requirement comes from the project brief. A 
 ## Requirements
 
 - **AI-first development.** Use agents to build the engine and make agent-driven game development a supported workflow. A game exposes its conventions, scenes, module APIs, tests, and build targets through MCP. Engine interfaces should favor explicit schemas, examples, actionable diagnostics, and small changes that an agent or human can review.
-- **Fast gameplay iteration.** Developers can change scripts, UI, and common scene properties during a running preview. The workflow can inspect live state, advance the simulation, replay inputs, and capture visual evidence. Engine changes can use the same CLI and automated verification.
+- **Fast gameplay iteration.** Keep compatible UI and common scene property edits live. Rust changes can require a rebuild and restart. Automatic session resume is optional. The workflow can inspect live state, advance the simulation, replay inputs, and capture visual evidence. Engine changes can use the same CLI and automated verification.
 - **Loud failures in development.** Treat this as a core engine behavior for the engine and its games. During development a failure crashes the game and produces readable logs, so errors cannot go unnoticed. "Loud" means impossible to miss, not audible. Never handle an error silently.
 - **Graceful failures in release.** Release builds still track failures, and show the player an error message instead of closing without explanation. [Failure handling](architecture.md#failure-handling).
 - **Error window.** On desktop, mobile and web, capture errors in logs and show them in a window the user can dismiss. Dismissing it resumes the game, which suits an isolated failure. If the failure persists, the window appears again. Its text can be copied to find the cause. Release builds may lack code metadata and should still identify the error as far as possible.
@@ -26,6 +26,8 @@ Status **Draft for interview** · A requirement comes from the project brief. A 
 - **Game systems.** Grow support for 2D and 3D rendering, lighting, input, UI, physics, audio, animation, effects, save data, and production content workflows. Provide optional engine-managed adapters for services such as Steamworks and mobile ads.
 - **Scene and UI authoring.** Make scene composition easy to write, inspect, and live-preview. Use HTML and CSS concepts and source syntax for UI so agents can reuse familiar authoring patterns. Scenes declare required and streamed assets, lighting, and scene composition.
 - **Predictable asset lifetime.** Release unused scene and dynamically loaded assets automatically. Make intentional retention explicit, inspectable, and subject to memory budgets.
+- **Platform-scheduled asset loading.** A game requests all independent resources it needs and waits for the set at an explicit synchronization point; it does not choose a worker count. The engine delegates scheduling to the platform runtime and OS where possible, while enforcing memory budgets and cancellation. Activate a scene only after all required results are ready, without blocking the active frame; preserve deterministic commits and a single-thread fallback.
+- **Gameplay scheduling.** Offer scene-owned timers and resumable sequences for gameplay timing, procedural animation and waiting for asynchronous asset requests. Let gameplay start independent requests and resume after all required results arrive. Bound active work and clean up pending sequences when their owner ends.
 - **No garbage collection.** Engine and game code run without a tracing garbage collector. The browser's own collector for host JavaScript is outside the engine's control.
 - **No leaks.** Memory and loaded resources must not leak. Release resources when they are no longer used, and allow longer retention to optimize loading flows. [Rules](architecture.md#memory-rules).
 - **Organized game files.** Let games keep assets and source files in folders by type instead of the project root. [Recommended layout](architecture.md#recommended-project-layout).
@@ -35,14 +37,15 @@ Status **Draft for interview** · A requirement comes from the project brief. A 
 
 ### Accepted decisions
 
+- **Project icons.** Use the copper Rgine mark for the engine pages and as the fallback icon in game exports. A game can set its own icon in `game.toml`; web builds use the chosen icon as their favicon. Keep the cyan mark as an optional engine asset.
 - **Consoles.** Define the platform interfaces now. Port to each console after an agreement with its vendor, with platform SDK code in private repositories. [Contract](architecture.md#closed-platforms).
 - **Global illumination.** Use precomputed lighting on web and mobile, and dynamic global illumination on desktop and consoles. [Tiers](architecture.md#rendering-tiers).
 - **View style per camera.** Set pixel-perfect or realistic on each camera, with an optional scene default. The developer required mixing both in one game and left the granularity open. The per-camera choice is an engine design decision and can change. [Contract](architecture.md#view-styles).
 - **Material shaders.** Games can supply their own material shaders. The engine still owns render passes, and user-scriptable render pipelines stay out of scope.
-- **Native game modules.** Games can use Rust modules in addition to scripts. [Contract](architecture.md#native-game-modules).
+- **Rust-only gameplay.** Compile the same Rust game crates into development tools and release players. Remove Rhai entirely. See the [migration plan](rust-gameplay.md) and [current module contract](native-game-modules.md).
 - **Players and match state.** Key input by player and separate shared match state from what belongs to each screen. [Contract](architecture.md#players-and-online-readiness).
 - **Failures and logs.** Follow the [failure handling contract](architecture.md#failure-handling). Rejected live edits show the error window and keep the last working version. Release logs stay on the device unless the game enables sending and the player consents.
-- **Memory.** Set asset limits per platform, end conditions for retained assets and protection from script reference cycles, and run a 30-minute leak test. [Rules](architecture.md#memory-rules).
+- **Memory.** Set asset limits per platform, end conditions for retained assets and protection from reference cycles, and run a 30-minute leak test. [Rules](architecture.md#memory-rules).
 - **Sprites.** Support rotation, scale, flip, tint, opacity and multiple atlases per scene. [Contract](architecture.md#sprite-contract).
 - **Realistic materials.** Support smooth normals, normal maps, multiple PBR materials per scene, HDR with tone mapping and shadows for local lights. [Contract](architecture.md#realistic-materials).
 - **itch.io acceptance.** Count a web feature as complete only after it runs in a hosted itch.io draft on WebGPU and the WebGL2 fallback. Reject packages that contain a file above 200 MB.
@@ -56,22 +59,27 @@ Status **Draft for interview** · A requirement comes from the project brief. A 
 
 Acceptance samples and fixtures are authored for the engine and stay self-contained. The first interactive sample should exercise scene transitions, movement, interaction, UI, audio, saves, asset ownership, and the Codex edit-preview-test-export loop using engine-owned content. Test fixtures use generated geometry, synthetic data, and permissively licensed dependencies.
 
-The first public workflow candidate is a macOS development preview and a browser export, with Linux headless CI. Use macOS for the fastest local feedback in the current workspace. Use the web early to test portability of scripting, rendering, input, audio, and saves while the interfaces are still easy to change. Pick the next native export in the interview. The first technical milestone also compiles and runs a smoke program on Windows Vulkan, Android, and iOS so target-specific constraints surface early.
+The first public workflow candidate is a macOS development preview and a browser export, with Linux headless CI. Use macOS for the fastest local feedback in the current workspace. Use the web early to test portability of gameplay, rendering, input, audio, and saves while the interfaces are still easy to change. Pick the next native export in the interview. The first technical milestone also compiles and runs a smoke program on Windows Vulkan, Android, and iOS so target-specific constraints surface early.
 
-The first playable milestone passes when the standalone sample runs on the first target and a developer can use Codex to change an interaction rule or restyle the HUD, review the diff, reload the preview, replay the route, inspect the results, and export the build. Failed validation preserves the last working preview. Test save round trips and explicit asset retention in fixtures. [Implementation checklist](checklist.md).
+The first playable milestone passes when the standalone sample runs on the first target and a developer can use Codex to change an interaction rule or restyle the HUD, review the diff, reload or rebuild the preview, replay the route, inspect the results, and export the build. Failed validation preserves the last working preview. Test save round trips and explicit asset retention in fixtures. [Implementation checklist](checklist.md).
 
 ## Standalone test portfolio
 
-The [Rgine Gallery](../samples/gallery/README.md) holds the samples below in one project with a menu.
+The [Rgine Gallery](../samples/gallery/README.md) holds the samples below in one project with a menu. Signal Vault and Instance Grid are fixtures.
 
 - A responsive 2D layout sample checks pointer and touch input, safe-area changes, localization, and save migration.
-- [Target Run](../samples/gallery/game/target-run/README.md) checks aiming, cooldowns, hits, score transitions, scheduled reuse of scene entities, pause/retry, and browser score persistence.
-- [Signal Vault](../samples/gallery/game/signal-vault/README.md) checks ordered first-person
+- [Target Run](../samples/gallery/game/target-run/README.md) checks aiming at moving meshes, cover, reuse of scene entities, waves, score transitions, pause/retry, and browser score persistence.
+- [Sunwake](../samples/gallery/game/sunwake/README.md) checks puzzles, targeting, a door with a collision change, sound and saved progress through a complete route.
+- [Lantern Isles](../samples/gallery/game/lantern-isles/README.md) checks platforming, mesh frames, a following camera and a pixel-perfect map beside a realistic view.
+- [Ember Depths](../samples/gallery/game/ember-depths/README.md) checks fast first-person movement, mouse capture, many enemies and shots driven by one script, and meshes with baked light.
+- [Crosswalk City](../samples/gallery/game/crosswalk-city/README.md) checks crowds of thousands of figures.
+- [Verdant Reach](../samples/gallery/game/verdant-walk/README.md) is the graphics benchmark. Every graphics feature must be used and measured there.
+- [Signal Vault](../fixtures/signal-vault/README.md) checks ordered first-person
   interactions, a gate with a lift animation and a persistent collision change,
   portrait HUD feedback, and conversion from an authored layout.
 - [Pocket Orchard](../samples/gallery/game/pocket-orchard/README.md) checks controlled clocks, durable claims, capped offline accrual, versioned save migration, and fake service outcomes. A representative instanced workload and physical-device profiling remain open.
 - A first-person interaction sample checks hierarchy, object references, inventory conditions, door motion, and feedback through a complete route.
-- [Instance Grid](../samples/gallery/game/instance-grid/README.md) measures shared mesh/material batching and changed-transform uploads across native rendering and WebGPU/WebGL2 previews.
+- [Instance Grid](../fixtures/instance-grid/README.md) measures shared mesh/material batching and changed-transform uploads across native rendering and WebGPU/WebGL2 previews.
 
 Build each sample and its tests from engine-owned content. Keep acceptance criteria focused on the engine contract so individual sample themes do not become runtime dependencies.
 
@@ -79,7 +87,7 @@ Build each sample and its tests from engine-owned content. Keep acceptance crite
 
 | Area | Initial standalone sample | Production foundation | Long-term engine scope |
 | --- | --- | --- | --- |
-| Gameplay | First-person kinematic movement, 3D colliders and ray queries, input actions, scripts, prefabs and scene transitions | Complete several standalone routes for data-driven puzzles, scheduled action, and accelerated progression. Extend physics, animation, audio mixing and streaming, and debug tools. | Navigation and game AI tooling, networking and replication as product needs dictate |
+| Gameplay | First-person kinematic movement, 3D colliders and ray queries, input actions, gameplay code, prefabs and scene transitions | Complete several standalone routes for data-driven puzzles, scheduled action, and accelerated progression. Extend physics, animation, audio mixing and streaming, and debug tools. | Navigation and game AI tooling, networking and replication as product needs dictate |
 | Rendering | Static meshes, camera, basic forward lighting and materials, text and UI compositing | Portable sprites and tilemaps, 2D lighting, directional, point and spot lights, mobile instancing, skeletal animation and shadows, and bounded CPU particles | Area lights, baked lightmaps, light and reflection probes, global illumination, post-processing, GPU particles and VFX, large-world streaming, LOD, occlusion culling, and additional batching modes |
 | Content | Text scenes, HTML/CSS UI, standard image/audio import, and basic previews | Game-defined data tables, responsive safe-area UI and international typography, asset inspectors, reusable prefabs, lighting and scene composition tools | Collaborative content workflows, world and terrain authoring, high-volume cooking and distributed builds when needed |
 | Exports | macOS and web with early cross-target smoke tests | Installable or hostable builds on all six target families and hardware/browser validation | Production distribution workflows and store integrations selected per game |
@@ -152,7 +160,7 @@ features.
 
 ## Design principles for agent-built code
 
-- Schemas and maintained examples define what agents can change. Generate schema references, script API declarations, and MCP descriptions from the same definitions where practical.
+- Schemas and maintained examples define what agents can change. Generate schema references, gameplay API declarations, and MCP descriptions from the same definitions where practical.
 - Changes to engine behavior carry a regression fixture at the layer that observes it. Changes crossing runtime, tool, or export boundaries are verified through the relevant public entry point.
 - Keep editable project files in version control. Build and import outputs are generated from pinned inputs. Preview changes should be traceable to a source revision.
 - Resolve an engine checkout from the project's commit pin. Never silently substitute a newer engine commit; show deliberate local overrides in preview, test, and export provenance.

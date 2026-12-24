@@ -67,6 +67,9 @@ open questions and assumptions in [the interview](docs/interview.md).
   game's `rgine.lock`. Never silently switch revisions or substitute a global
   install. Record explicit overrides and dirty state in development. Release
   builds require the exact clean pin. Ship only the selected runtime and modules.
+- Do not clone an engine for each version or game. Reuse the checkout with that pin,
+  or add a Git worktree. Check `rgine engines list` when you finish, and remove the
+  worktrees that you created. See [installed engines](docs/architecture.md#installed-engines).
 - Treat CLI and MCP as first-class interfaces. Follow [the MCP contract](docs/mcp.md).
   Expose discoverable schemas, examples, diagnostics and project instructions.
   Keep source edits scoped, revision-checked, transactional and recoverable.
@@ -111,6 +114,15 @@ open questions and assumptions in [the interview](docs/interview.md).
 - Target Windows, macOS, Linux, Android, iOS and web. Use portable wgpu/WGSL
   rendering with Vulkan where supported, Metal on Apple targets and WebAssembly
   with WebGPU and WebGL2 fallback in browsers. Verify each claimed target.
+- Number the engine as `0.MINOR.PATCH+COMMIT` and follow the
+  [version rules](docs/architecture.md#engine-versions). Raise the minor when a
+  package of features is finished and the patch on each iteration within it. Run
+  `tools/bump-version.py patch` or `minor` once per change, right before it enters
+  `main`. The major stays 0 until the checklist is complete.
+- Commit a build of the gallery only when the owner explicitly asks to update the
+  one on GitHub Pages. Then run `tools/publish-gallery.py --publish`, which replaces
+  `play/`. Keep every other build in ignored folders. See
+  [the steps](docs/architecture.md#gallery-on-github-pages).
 - For itch.io, produce a self-contained HTML5 ZIP with root `index.html`,
   relative URLs and required notices. Check the packaged build over HTTP,
   including input, audio activation and storage. Track hosted iframe validation
@@ -129,7 +141,7 @@ open questions and assumptions in [the interview](docs/interview.md).
   the behavior. Preserve the assertions and move the passing case into a
   required lane in `tools/acceptance/cases.txt`. Run the affected lane and
   the quick checks. Use `python3 tools/test-suite.py all` for a full local run.
-- Leave changes unstaged and uncommitted until the developer requests a commit.
+- Commit each verified milestone in coherent commits unless the developer asks otherwise.
 - Run `tools/check` for formatting, license checks, Clippy, native tests,
   standalone replays and CLI/MCP contracts. Use `tools/cargo` for the local
   Rust toolchain. Rebuild the CLI when embedded web files change.

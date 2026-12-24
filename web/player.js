@@ -3,7 +3,9 @@ import {openSaves} from "./saves.js";
 import {errorWindow} from "./errors.js";
 import {queuePointer, validateControls, virtualControls} from "./controls.js";
 import {soundMemory} from "./sounds.js";
-import {openMedia, plaintextAddress, prepare, preload, transfer} from "./stream.js";
+import {scaleHud, setUiScale} from "./ui-scale.js";
+import {counter, hidePageLoading, pageLoading, phases} from "./loading.js";
+import {openMedia, plaintextAddress, prepare, preload, readBody, transfer} from "./stream.js";
 
 const canvas = document.querySelector("canvas");
 const hud = document.querySelector("main");
@@ -16,7 +18,7 @@ safeProbe.style.cssText = "position:fixed;left:0;top:0;width:0;height:0;box-sizi
     "var(--rgine-safe-bottom) var(--rgine-safe-left)";
 document.body.append(safeProbe);
 const allowedTags = new Set("div section span button strong em br p h1 h2 h3 small label output style".split(" "));
-const allowedAttributes = new Set("style class data-action data-bind data-capture data-release data-visible data-move data-stick data-deadzone data-button data-look data-l10n data-locale data-presentation data-prompt data-player data-controls data-fake-reward data-fake-review data-service-diagnostic data-safe-area data-image data-opacity data-reference data-shift aria-label aria-live role".split(" "));
+const allowedAttributes = new Set("style class data-action data-bind data-capture data-release data-visible data-move data-stick data-deadzone data-floating data-button data-look data-l10n data-locale data-presentation data-prompt data-player data-controls data-fake-reward data-fake-review data-service-diagnostic data-safe-area data-image data-opacity data-reference data-shift data-selectable aria-label aria-live role".split(" "));
 const OPEN_CONTROLS = "open controls";
 const fakeRewardStatuses = new Set(["accepted", "confirmed", "cancelled", "closed", "failed", "unavailable"]);
 const fakeReviewStatuses = new Set(["accepted", "cancelled", "closed", "failed", "unavailable"]);
@@ -132,6 +134,7 @@ function fail(error) {
     const fatal = error instanceof WebAssembly.RuntimeError || error?.code === "RG-GRAPHICS";
     errors.report(error, {resumable:!!host.resume && !host.panic && !fatal});
     status.hidden = true;
+    hidePageLoading();
 }
 window.addEventListener("error", event => {
     // Resource and cross-origin script errors carry no error object.
@@ -157,10 +160,28 @@ if (globalThis.GPUAdapter) {
 
 async function start() {
     status.textContent = "Loading…";
-    await init();
+    status.dataset.state = "loading";
+    // Read the player at once, because the preview server sends one file at a
+    // time. Its size counts once the project names the total.
+    let early = 0;
+    let received = bytes => { early += bytes; };
+    const wasm = fetchFile("rgine_render_bg.wasm");
+    const ready = wasm.then(response => {
+        // Compile the original, which the browser can cache, and count a copy.
+        const copy = response.clone();
+        return Promise.all([init({module_or_path:response}), readBody(copy, bytes => received(bytes), false)]);
+    });
+    // A failure is reported where the player is needed below.
+    ready.catch(() => {});
     let project = await (await fetchFile("project.json")).json();
     host.project = project;
     document.title = project.name;
+    if (project.versionLabel) {
+        const label = document.createElement("small");
+        label.id = "version";
+        label.textContent = project.versionLabel;
+        document.body.append(label);
+    }
     const requestedLocale = new URL(location.href).searchParams.get("locale");
     const queryLocale = project.localization?.locales[requestedLocale] ? requestedLocale : undefined;
     let selectedLocale = queryLocale ?? project.localization?.default;
@@ -170,8 +191,17 @@ async function start() {
         }
     }
     const gl = new URL(location.href).searchParams.get("backend") === "webgl2";
+    const phase = phases(pageLoading);
+    // The player and the first scene arrive together, so they share one count.
+    // The preview names no size, but its server does.
+    const playerBytes = project.playerBytes ?? Number((await wasm).headers.get("content-length"));
+    received = counter(playerBytes + project.stream.bootstrapBytes, phase(.8));
+    received(early);
     const game = await prepare(project,project.stream.bootstrap,validateMedia,
-        (files,index,decoded)=>Player.start(canvas,files,42,gl,index,!!project.livePreview,decoded));
+        async (files,index,decoded)=>{
+            await ready;
+            return Player.start(canvas,files,42,gl,index,!!project.livePreview,decoded);
+        }, {received, phase});
     host.game = game;
     game.set_identity(JSON.stringify(project));
     const verbose = !!project.livePreview || project.buildProfile === "development";
@@ -229,6 +259,8 @@ async function start() {
         try {
             game.step(serialized);
         } catch (error) {
+            // A panic leaves the game object unusable, also for its log.
+            if (error instanceof WebAssembly.RuntimeError) throw error;
             if (verbose) forwardLog();
             if (!error.assetPaths?.length) throw error;
             pending = new AbortController();
@@ -297,6 +329,7 @@ async function start() {
         }
     }
     canvas.dataset.backend = game.backend();
+    delete status.dataset.state;
     status.hidden = true;
 
     const held = new Map();
@@ -354,6 +387,7 @@ async function start() {
             canvas.height = size(canvas.clientHeight, Math.min(ratio, 2));
         }
         pixelRatio = ratio;
+        setUiScale(game.ui_scale(viewport.width, viewport.height));
         const hudScale = pixelViews ? ratio : canvas.width / Math.max(1, canvas.clientWidth);
         game.set_hud_insets(...safe.map(value => Math.round(value * hudScale)), hudScale);
     }
@@ -641,7 +675,8 @@ async function start() {
             const buttons = event.pointerType === "mouse" ? mouseButtons(event) : [];
             if (canvasHud) {
                 const rect = canvas.getBoundingClientRect();
-                const pointer = {phase, id:event.pointerId,
+                // Safari may assign negative pointer IDs; the engine stores their bit pattern as u32.
+                const pointer = {phase, id:event.pointerId >>> 0,
                     x:(event.clientX - rect.left) * canvas.width / rect.width,
                     y:(event.clientY - rect.top) * canvas.height / rect.height};
                 const route = JSON.parse(game.hud_pointer(JSON.stringify(pointer)));
@@ -658,7 +693,7 @@ async function start() {
                 }
             }
             const aim = hud.querySelector("[data-look]:not([hidden])");
-            if (event.pointerType === "touch" && (hud.querySelector("[data-move]") || aim)) {
+            if (event.pointerType === "touch" && (hud.querySelector("[data-move],[data-floating]") || aim)) {
                 const id = event.pointerId;
                 const last = drags.get(id);
                 if (phase === "down") {
@@ -676,7 +711,9 @@ async function start() {
             }
             if (phase === "down") {
                 activateAudio();
-                if ((aim || project.actions.includes("interact")) && document.pointerLockElement !== canvas && event.pointerType === "mouse") {
+                if (!game.free_mouse() && (aim || project.actions.includes("interact")) && document.pointerLockElement !== canvas && event.pointerType === "mouse") {
+                    // A menu with a capture button waits for that button.
+                    if (showsAny("[data-capture]") || game.hud_captures()) return;
                     canvas.requestPointerLock?.()?.catch(error => console.warn(error));
                     return;
                 }
@@ -691,7 +728,7 @@ async function start() {
                 look[1] -= event.movementY * 0.14;
                 return;
             }
-            const pointer = {phase, id:event.pointerId, x:event.clientX, y:event.clientY};
+            const pointer = {phase, id:event.pointerId >>> 0, x:event.clientX, y:event.clientY};
             queuePointer(pointers, pointer);
         });
     }
@@ -728,6 +765,9 @@ async function start() {
         }
     }
 
+    let freesMouse = false;
+    const showsAny = selector => [...hud.querySelectorAll(selector)].some(element => !element.closest("[hidden]"));
+
     function show(frame) {
         pendingReward = frame.services?.rewardedAds;
         pendingReview = frame.services?.reviewPrompts;
@@ -751,19 +791,22 @@ async function start() {
                 if (content.querySelector("[data-opacity],[data-reference],[data-shift]")) {
                     throw Error(`The HUD of ${scene} uses data-opacity, data-reference or data-shift with markup or CSS the engine canvas does not support`);
                 }
+                if (game.ui_scale(1, 1) !== undefined) scaleHud(content);
                 hud.append(content);
             }
             showImages();
             localizeHud(hud, project.localization, selectedLocale);
-            if ((hud.querySelector("[data-capture],[data-release]") || game.hud_captures()) && document.pointerLockElement === canvas) {
-                document.exitPointerLock();
-            }
+            freesMouse = false;
         }
         // A key of the view state comes first, as in the native players.
         const hudValue = key => frame.viewState && key in frame.viewState ? frame.viewState[key] : frame.state[key];
         for (const element of hud.querySelectorAll("[data-visible]")) {
             element.hidden = !hudValue(element.dataset.visible);
         }
+        // A menu needs the cursor back when it appears.
+        const frees = showsAny("[data-capture],[data-release]") || game.hud_frees_mouse();
+        if (frees && !freesMouse && document.pointerLockElement === canvas) document.exitPointerLock();
+        freesMouse = frees;
         if (document.pointerLockElement === canvas && !project.actions.includes("interact") &&
             !hud.querySelector("[data-look]:not([hidden])")?.getClientRects().length) document.exitPointerLock();
         for (const element of hud.querySelectorAll("[data-bind]")) {
@@ -878,7 +921,11 @@ async function start() {
             meter?.beforeRender(scene);
             advancePreload();
             streamSpriteTexture();
+            // The display refreshes at its own rate, so show the time since the last tick.
+            game.show_between(accumulated * 60);
             game.draw(canvas.width, canvas.height);
+            // The first frame can take long, so cover it until it is there.
+            hidePageLoading();
             meter?.end(now);
         } catch (error) {
             fail(error);
@@ -902,6 +949,7 @@ async function start() {
                 JSON.stringify(project.localization) !== JSON.stringify(candidate.localization);
             const paths = candidate.stream.documents.filter(name=>candidate.files[name]!==project.files[name] ||
                 !project.stream.documents.includes(name));
+            const scaled = game.ui_scale(1, 1) !== undefined;
             preloading?.controller.abort();
             preloading = undefined;
             reloading=true;
@@ -918,7 +966,7 @@ async function start() {
             }
             meter.reset();
             document.title = project.name;
-            if (changed) scene = undefined;
+            if (changed || scaled !== (game.ui_scale(1, 1) !== undefined)) scene = undefined;
             else showImages();
             const frame = JSON.parse(game.snapshot());
             show(frame);

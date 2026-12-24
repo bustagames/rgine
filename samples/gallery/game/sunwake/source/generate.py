@@ -1,9 +1,8 @@
-"""Rebuild the original Sunwake triangle streams and synthesized chimes."""
+"""Rebuild the original Sunwake triangle streams."""
 from pathlib import Path
 import math as m
 import random
 import struct
-import wave
 
 assets = Path(__file__).resolve().parents[1] / "assets"
 rng = random.Random(124)
@@ -70,7 +69,8 @@ for j,(z,c1,c2) in enumerate([(-80,"c17089","df8890"),(-63,"875687","ac6184"),(-
     for i in range(-22,23):
         x=i*4
         peak=(x,rng.uniform(3,10)+min(12,abs(x)*.21)-j*2,z)
-        tri((x-11,-3,z),peak,(x+11,-3,z),c1)
+        # Split the face for its shaded side; overlapping coplanar triangles flicker.
+        tri((x-3,-3,z),peak,(x+11,-3,z),c1)
         tri((x-11,-3,z),peak,(x-3,-3,z),c2)
 quad((-100,-2,-100),(100,-2,-100),(100,-2,100),(-100,-2,100),"534570")
 for _ in range(180):
@@ -78,6 +78,8 @@ for _ in range(180):
     x=rng.uniform(-34,34)
     w=rng.uniform(.25,2.1)
     tri((x-w,-1.98,z),(x+w,-1.98,z),(x,-1.98,z+.1),"ffc194" if abs(x+.17*z)<2 else "a4668a")
+# The larger court uses the view without the terrace.
+(assets / "models/horizon.rgm").write_bytes(b"RGM1" + mesh)
 # Broad flagstones, inlaid rails and gold seam down the causeway.
 rock=("766286","433957","302b4b")
 brass=("ffe2a1","d79356","9c5551")
@@ -137,16 +139,3 @@ for name,palette in [("dawn",["ff9c59","ffe39b","fff9d1","ff7851","db4562","ffb9
 ring(0,1.9,-5.7,1.35,1.35,["fff2b5"])
 ring(0,1.9,-5.65,1.19,.016,["ffb46e"])
 save("sun")
-
-for name,notes in [("chime",[523.25,784,1046.5]), ("awaken",[392,523.25,659.25,784,1046.5,1568])]:
-    frames=bytearray()
-    for i in range(44100):
-        sample=0
-        for n,f in enumerate(notes):
-            t=i/22050 - n*.11
-            if t>0:
-                sample += m.sin(t*tau*f)*min(1,t*120)*m.exp(-4*t)
-        frames.extend(struct.pack("<h",int(8100*sample)))
-    with wave.open(str(assets / "audio" / (name + ".wav")),"wb") as audio:
-        audio.setparams((1,2,22050,0,"NONE","NONE"))
-        audio.writeframes(frames)

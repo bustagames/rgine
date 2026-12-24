@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import {inflateSync} from "node:zlib";
-import {chromium} from "../.toolchain/node_modules/playwright-core/index.mjs";
-import {hostBuild} from "./browser-host.mjs";
+import {hostBuild, launchChrome} from "./browser-host.mjs";
 
 const directory = process.argv[2];
 assert(directory, "usage: node tools/test-canvas-hud.mjs PACKAGE_DIRECTORY");
@@ -25,7 +24,7 @@ async function pixel(page, x, y) {
 }
 
 try {
-    browser = await chromium.launch({channel:"chrome", headless:true});
+    browser = await launchChrome();
     for (const backend of ["default", "webgl2"]) for (const density of [1, 2]) {
         const page = await browser.newPage({viewport:{width:400,height:800},deviceScaleFactor:density});
         const errors = [];
@@ -62,6 +61,23 @@ try {
                 assert.deepEqual(await pixel(page, 25, 45), [0, 255, 0, 255]);
                 assert.deepEqual(await pixel(page, 320, 705), [255, 0, 0, 255]);
             }
+            // iOS Safari can give a touch a negative pointerId. It must cross both the
+            // canvas HUD and the next game tick without opening the error window.
+            await page.evaluate(() => {
+                const canvas = document.querySelector("canvas");
+                const capture = canvas.setPointerCapture;
+                canvas.setPointerCapture = () => {};
+                for (const phase of ["down", "up"]) {
+                    const event = new PointerEvent("pointer" + phase, {
+                        pointerId:-12345, pointerType:"touch", clientX:100, clientY:300, bubbles:true
+                    });
+                    if (event.pointerId !== -12345) throw Error("negative pointer ID was not preserved");
+                    canvas.dispatchEvent(event);
+                }
+                canvas.setPointerCapture = capture;
+            });
+            await page.waitForTimeout(100);
+            assert.equal(await page.locator("#rgine-error").count(), 0, "negative pointer ID opened an error window");
             await page.mouse.click(pixelGrid ? 330 : 300, 720);
             let changed = false;
             for (let attempt = 0; attempt < 30; attempt++) {

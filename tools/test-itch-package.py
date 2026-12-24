@@ -10,12 +10,15 @@ MAX_PATH_CHARS = 240
 MAX_UNCOMPRESSED = 500 * 1024 * 1024
 REQUIRED = {
     "index.html",
+    "favicon.png",
     "player.js",
     "errors.js",
     "sounds.js",
     "stream.js",
     "decode.js",
+    "loading.js",
     "controls.js",
+    "ui-scale.js",
     "saves.js",
     "rgine_render.js",
     "rgine_render_bg.wasm",

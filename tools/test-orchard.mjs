@@ -1,5 +1,4 @@
-import {chromium} from "../.toolchain/node_modules/playwright-core/index.mjs";
-import {hostBuild, openSample} from "./browser-host.mjs";
+import {hostBuild, openSample, launchChrome, patience} from "./browser-host.mjs";
 import assert from "node:assert/strict";
 
 const directory=process.argv[2];
@@ -7,7 +6,7 @@ assert(directory,"usage: node tools/test-orchard.mjs BUILD_DIRECTORY");
 const {server,base}=await hostBuild(directory);
 let browser;
 try{
-    browser=await chromium.launch({channel:"chrome",headless:true});
+    browser=await launchChrome();
     for(const mode of ["default","webgl2"]){
         const context=await browser.newContext({viewport:{width:900,height:760}});
         const seed=await context.newPage();
@@ -21,7 +20,7 @@ try{
         await seed.close();
 
         const page=await context.newPage();
-        page.setDefaultTimeout(7000);
+        page.setDefaultTimeout(30000 * patience);
         const errors=[];
         page.on("pageerror",error=>errors.push(String(error)));
         page.on("console",message=>{
@@ -34,75 +33,78 @@ try{
             window.setCalendar=value=>{calendar=value;};
             window.advance=async ticks=>{
                 if(now===undefined){now=performance.now();performance.now=()=>now;}
-                while(ticks-->0){now+=1000/60;await frame(now);}
+                while(ticks-->0){now+=16.667;await frame(now);await window.gpuIdle?.();}
             };
         });
         await page.goto(base+"/?backend="+mode);
         await page.waitForFunction(()=>document.querySelector("canvas").dataset.backend,null,{polling:50});
+        assert.equal(await page.locator("canvas").getAttribute("data-backend"),mode==="webgl2"?"Gl":"BrowserWebGpu");
         await page.evaluate(()=>window.advance(1));
-        await openSample(page,4,ticks=>page.evaluate(n=>window.advance(n),ticks));
-        assert.equal(await page.locator("[data-bind=credits]").textContent(),"12");
-        assert.equal(await page.locator("[data-bind=pending]").textContent(),"10",
-            "legacy save should migrate and accrue through the controlled startup interval");
-        assert.equal(await page.locator("[data-bind=rate]").textContent(),"3");
+        await openSample(page,6,ticks=>page.evaluate(n=>window.advance(n),ticks));
+        const text=key=>page.locator(`[data-bind=${key}]`).first().textContent();
+        assert.equal(await text("credits"),"27","an older save should turn its harvest into coins");
+        const step=async ticks=>page.evaluate(n=>window.advance(n),ticks);
+        const press=async action=>{await page.locator(`[data-action="${action}"]`).first().click();await step(1);};
 
+        // A tap on the front tree picks its fruit. The ray follows the camera of the scene.
         await page.evaluate(()=>window.setCalendar(1015));
-        await page.evaluate(()=>window.advance(1));
-        assert.equal(await page.locator("[data-bind=pending]").textContent(),"20");
-        await page.locator('[data-action="claim"]').click();
-        await page.evaluate(()=>window.advance(1));
-        assert.equal(await page.locator("[data-bind=credits]").textContent(),"72");
-        assert.equal(await page.locator("[data-bind=pending]").textContent(),"0");
-        await page.waitForTimeout(100);
+        await step(1);
+        await page.mouse.click(450,500);
+        await step(1);
+        assert.equal(await text("basket0"),"3","a tap on the middle tree should pick three apples");
+        await press("claim");
+        assert.equal(await text("basket0"),"8");
+        await step(180);
+        await press("sell_1");
+        assert.equal(await text("credits"),"37","the first guest pays ten coins for two apples");
+        assert.equal(await text("doneText"),"1 / 20");
+        await page.waitForFunction(()=>document.querySelector("canvas").dataset.save!=="pending",null,{polling:50});
         assert.equal(await page.locator("canvas").getAttribute("data-save"),"saved",
             mode+" IndexedDB checkpoint did not finish");
 
         await page.reload();
         await page.waitForFunction(()=>document.querySelector("canvas").dataset.backend,null,{polling:50});
         await page.evaluate(()=>window.advance(1));
-        await openSample(page,4,ticks=>page.evaluate(n=>window.advance(n),ticks));
-        assert.equal(await page.locator("[data-bind=credits]").textContent(),"72",
-            "claimed progress should survive an application reload");
-        assert.equal(await page.locator("[data-bind=claims]").textContent(),"1");
+        await openSample(page,6,ticks=>page.evaluate(n=>window.advance(n),ticks));
+        assert.equal(await text("credits"),"37","sold fruit should survive an application reload");
+        assert.equal(await text("basket0"),"6");
 
-        await page.evaluate(()=>window.setCalendar(50000));
-        await page.evaluate(()=>window.advance(1));
-        assert.equal(await page.locator("[data-bind=pending]").textContent(),"7200",
-            "offline production must stop at the upgraded storage cap");
-        await page.locator('[data-action="claim"]').click();
-        await page.evaluate(()=>window.advance(1));
-        assert.equal(await page.locator("[data-bind=credits]").textContent(),"21672");
+        await page.evaluate(()=>window.setCalendar(500000));
+        await step(1);
+        await press("claim");
+        assert.equal(await text("basket0"),"15","a tree holds at most three fruits after a long absence");
+        await press("gift");
 
         await page.locator('[data-action="service_request"]').click();
         await page.evaluate(()=>window.advance(1));
         await page.locator('[data-fake-reward="cancelled"]').click();
         await page.evaluate(()=>window.advance(1));
-        assert.equal(await page.locator("[data-bind=credits]").textContent(),"21672",
+        assert.equal(await text("credits"),"37",
             "cancelled fake service must not grant a reward");
         for(const outcome of ["failed","unavailable"]){
             await page.locator('[data-action="service_request"]').click();
             await page.evaluate(()=>window.advance(1));
             await page.locator(`[data-fake-reward="${outcome}"]`).click();
             await page.evaluate(()=>window.advance(1));
-            assert.equal(await page.locator("[data-bind=credits]").textContent(),"21672");
+            assert.equal(await text("credits"),"37");
         }
         await page.locator('[data-fake-reward="confirmed"]').click();
         await page.evaluate(()=>window.advance(1));
-        assert.equal(await page.locator("[data-bind=credits]").textContent(),"21672",
+        assert.equal(await text("credits"),"37",
             "a reward without an accepted request must be ignored");
         await page.locator('[data-action="service_request"]').click();
         await page.evaluate(()=>window.advance(1));
         await page.locator('[data-fake-reward="confirmed"]').click();
         await page.evaluate(()=>window.advance(1));
-        assert.equal(await page.locator("[data-bind=credits]").textContent(),"21672");
+        assert.equal(await text("credits"),"37");
         await page.locator('[data-fake-reward="accepted"]').click();
         await page.evaluate(()=>window.advance(1));
         await page.locator('[data-fake-reward="confirmed"]').click();
         await page.evaluate(()=>window.advance(1));
-        assert.equal(await page.locator("[data-bind=credits]").textContent(),"21712");
+        assert.equal(await text("credits"),"77");
         await page.locator('[data-fake-reward="confirmed"]').click();
         await page.evaluate(()=>window.advance(1));
-        assert.equal(await page.locator("[data-bind=credits]").textContent(),"21712",
+        assert.equal(await text("credits"),"77",
             "duplicate provider results must not pay twice");
         await page.locator('[data-action="review_request"]').click();
         await page.evaluate(()=>window.advance(1));
@@ -114,20 +116,21 @@ try{
         await page.evaluate(()=>window.advance(1));
         assert.match(await page.locator('[data-service-diagnostic]').textContent(),
             /review_prompts: closed \(delivered\)/);
-        assert.equal(await page.locator("[data-bind=credits]").textContent(),"21712",
+        assert.equal(await text("credits"),"77",
             "a review prompt must not grant a reward");
         await page.locator('canvas[data-save="saved"]').waitFor();
         await page.reload();
         await page.waitForFunction(()=>document.querySelector("canvas").dataset.backend,null,{polling:50});
         await page.evaluate(()=>window.advance(1));
-        await openSample(page,4,ticks=>page.evaluate(n=>window.advance(n),ticks));
-        assert.equal(await page.locator("[data-bind=credits]").textContent(),"21712");
+        await openSample(page,6,ticks=>page.evaluate(n=>window.advance(n),ticks));
+        assert.equal(await text("credits"),"77");
+        await press("gift");
         await page.locator('[data-fake-reward="confirmed"]').click();
         await page.evaluate(()=>window.advance(1));
-        assert.equal(await page.locator("[data-bind=credits]").textContent(),"21712",
+        assert.equal(await text("credits"),"77",
             "a restored balance cannot accept a callback from a previous page session");
         assert.deepEqual(errors,[]);
-        console.log(mode,"save migration, accelerated growth, cap, claims and fake provider outcomes passed");
+        console.log(mode,"save migration, taps, orders, capped growth and fake provider outcomes passed");
         await context.close();
     }
 }finally{

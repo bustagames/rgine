@@ -2,6 +2,14 @@
 
 Decisions so far: keep the engine, shipped samples, and tests game-agnostic; use open-source dependencies with permissive commercial-use licenses; defer the visual editor; and start with a Mac development preview plus desktop browser export. Keep engine and game code in separate repositories. During development, sibling checkouts are sufficient when Codex's MCP connection explicitly points the engine CLI at the game project. Commit the canonical engine repository and full Git commit ID as the project's version pin; machine-local checkout paths stay ignored. The first installable target, parity budgets, and device matrix remain open.
 
+**Logo and icons.** Use the copper logo as the engine default and the cyan version as an alternative. The engine page uses the logo as its favicon. A game export uses the copper icon unless the game declares its own; the selected icon also becomes a web build's favicon. The first project icon input is a square PNG in `game.toml`.
+
+**Gallery menu tags.** Show all sixteen games in one grid, including games
+rendered on a pixel grid. A single selected tag filters the covers; choosing
+it again or choosing All restores the full list. Offer only tags that match a
+current game. Sandbox can be added when a game fits it. Keep the keyboard and
+controller choice within the visible covers.
+
 ## Round 1 · Workflow and authoring
 
 **Development agent roles.** Coordinate one acceptance case from the main
@@ -19,7 +27,7 @@ case before expanding the workflow.
 | Should a release build use a dirty engine checkout? | Require the exact clean commit from the project lock for release builds. Allow deliberate overrides for development preview and tests, and report the actual commit plus a hash of uncommitted changes. | Reproducibility and whether development exports need an explicit override. |
 | Which agent actions should run without review, and which should be explicitly reviewed? | Let agents inspect, plan, validate, replay and profile; require the developer's normal approval for file changes and exports. | MCP capability and trust boundaries. |
 | Which UI behaviors must HTML/CSS authoring support beyond semantic elements, text, buttons, images and responsive layout? | Begin with a portable documented subset and explicit state/action bindings. | Native/web rendering parity, accessibility, browser embedding tradeoffs, and import needs. |
-| Which parts of gameplay state should survive script or UI reload? Are interpreted scripts sufficient, or are native extensions also needed? | Use bounded Rhai with JSON state transfer, compatible reload, and clear restart diagnostics. | Script host, state migration, and reload behavior. |
+| Which parts of gameplay state should survive script or UI reload? Are interpreted scripts sufficient, or are native extensions also needed? | Superseded by the [Rust-only decision](#rust-only-gameplay-decision). Compatible data edits stay live. Code changes can require a restart. | Script host, state migration, and reload behavior. |
 | Do you need starter templates, promptable asset creation, or only importing and editing existing content first? | Start with one engine-owned sample and fixtures, then add workflows proven useful by those projects. | First-run workflow and content tooling. |
 
 ## Round 2 · Shipping and migration
@@ -30,7 +38,7 @@ case before expanding the workflow.
 | What baseline and tolerance should the engine-owned samples use for visual and performance comparisons? | Pin sample content, build settings, and target hardware before enabling regression thresholds. | Screenshot baselines, performance budgets and reproducibility. |
 | Which standalone workload should follow the first sample: 2D mobile UI, scheduled action gameplay, time-based progression, or first-person interaction? | Use small synthetic fixtures for all four, then build the first full sample around the most important workload. | Next implementation slice, device matrix and production content scope. |
 | Which native integrations matter first for a shipping title? Do you need cloud or cross-device saves? | Use local save slots and fake providers first, then validate real providers in isolated platform builds. | Provider order, test environments and save model. |
-| How should games author and select localized UI text? | The browser path uses game-owned catalogs in `game.toml`, an explicit fallback catalog, `?locale=TAG` for preview/export checks, `data-locale` buttons for in-game changes, and a versioned saved locale when `save_id` is configured. | Whether catalogs should move to separate files and how native UI chooses bundled fonts. |
+| How should games author and select localized UI text? | The browser path uses game-owned catalogs in `game.toml`, an explicit fallback catalog, `?locale=TAG` for preview/export checks, `data-locale` buttons for in-game changes, and a versioned saved locale when `save_id` is configured. Native players follow the same rules. Their exports get the engine's Arabic or Japanese font, or fonts of the project, reduced to the characters in its texts. | Whether catalogs should move to separate files. |
 | How should engine source, modules, templates and games be licensed and distributed? | Use MIT for Rgine and permissively licensed dependencies that allow commercial modification and use without reciprocal source-disclosure requirements. Track notices per target. | Dependency selection, module distribution and support commitments. |
 
 **Port UI acceptance decision.** A port is not complete on a claimed target
@@ -58,8 +66,8 @@ algorithms and quality tiers using the pilot and target devices.
 **Platform, rendering and extension decisions.** Define console interfaces
 now and port after vendor agreements. Precompute global illumination on web
 and mobile, and make it dynamic on desktop and consoles. Allow game-supplied
-material shaders within engine-owned passes. Allow Rust game modules alongside
-scripts. Key input by player and separate match state from each screen.
+material shaders within engine-owned passes. The [Rust-only decision](#rust-only-gameplay-decision) replaces the earlier
+choice to allow Rust modules alongside scripts. Key input by player and separate match state from each screen.
 
 **View style decision.** One game can mix pixel-perfect and realistic scenes.
 This replaces the earlier choice of one visual style per game. The developer
@@ -83,6 +91,25 @@ time. [Contract](architecture.md#failure-handling).
 and [realistic materials](architecture.md#realistic-materials). Complete the
 materials before global illumination. Accept web features only after a hosted
 itch.io check.
+
+**RGM3 format decision.** Store consecutive material sections with explicit
+triangle counts, followed by position, linear color, UV, smooth normal and
+handed tangent per vertex. Keep RGM1 and RGM2 decoders. The material-ID
+namespace and source texture mapping remain open until PBR materials are
+implemented. Blender and FBX import use authored normals and tangents when
+present, and derive them from triangle geometry and UVs otherwise.
+
+**Smooth-basis rendering decision.** Keep the 36-byte legacy GPU vertex and
+allocate a separate normal/tangent buffer only for scenes that use RGM3.
+Legacy scenes keep their prior geometry budget and face-normal shader path.
+The new path has passed a Metal capture; browser backends and GPU memory
+across scene changes still need verification.
+
+**Sprite authoring defaults.** Keep the six-integer rectangle and use a
+map for optional transforms. The sprite camera scrolls scripted sprites
+in whole logical pixels independently of the tilemap and HUD. The 16-sheet
+limit per scene, scale and pivot limits, and eight-bit tint and opacity are
+initial implementation choices. See the [sprite contract](architecture.md#sprite-contract).
 
 **CPU particle scope.** Use the fixed simulation tick and the scene's
 sprite atlas for [2D emitters](architecture.md#cpu-particle-emitters).
@@ -111,8 +138,10 @@ development APK floor at API 26. An older Android floor would require another
 audio backend or a separate optional player. The player currently assumes
 Android's window-local content rectangle shares the surface coordinate system;
 confirm the resulting viewport insets after rotation and system-bar changes on
-hardware. Device graphics, audio, save paths, suspend/resume and signing with
-project credentials need validation.
+hardware. Android release export stages an aligned APK for external signing.
+It requires a clean pinned player receipt and saves compilation symbols outside
+the package. Device graphics, audio, save paths, suspend/resume and signing
+with project credentials need validation.
 
 **iOS safe-area geometry.** Convert the host's screen-positioned content
 rectangle to window-local coordinates and apply the shared bounded-rectangle
@@ -173,9 +202,10 @@ shared HUD layout for positioned nodes. Hidden subtrees leave both the draw
 list and hit regions; bound leaf text uses the same value in browser, native
 and offscreen capture. Cap the drawn value to the compositor's text budget.
 Resolve `data-l10n` leaf text through the same layout and fallback catalog.
-Native targets use the project's default locale; the browser passes its
-selected locale. Keep messages with unsupported direction, shaping, length or
-missing glyphs on the browser DOM path until the engine supports them.
+Native players and the browser pass their selected locale. Native players
+shape text in any direction with the fonts of the package. On the web, keep
+messages with unsupported direction, shaping, length or missing glyphs on the
+browser DOM path, so that web players need no fonts of their own.
 
 **Native checkpoints.** Use the existing `save_id` as the stable storage
 identity. The native player writes complete version-one checkpoints to SQLite
@@ -189,6 +219,13 @@ and overrides. Preserve the older direct character actions only for projects
 without an explicit input table. Controller preference storage and physical
 device compatibility remain separate validation work.
 
+**Gallery sound direction.** Use natural effects with recognizable materials
+and original instrumental music for every playable demo. Document each sound
+so it can be replaced or reused. The [gallery](../samples/gallery/audio.md)
+uses a separate loop per game and one for the menu. The 32 kHz PCM16 files
+keep stereo music and mono effects portable across the current players.
+Compare device playback and download costs before reducing the rate further.
+
 **Native spatial audio updates.** Submit a spatial cue while its streamed bytes
 are available on the starting tick. Send the bounded set of active voice IDs and
 listener gains each committed tick so the mixer updates motion and retires
@@ -197,11 +234,12 @@ physical playback and queue delay separately before claiming device coverage.
 
 **Mac memory measurement.** Read the current process's resident size through
 the Mach task API for native soaks. The shell `ps` command can be unavailable
-in sandboxed runs. Treat short runs as smoke checks; retain the 30-minute Metal
-and browser gate before closing M2.32. Device GPU allocation accounting remains
-open where the backend does not expose it.
+in sandboxed runs. Treat short runs as smoke checks. The 30-minute Metal and
+browser gate for M2.32 [passed on 2026-12-24](verification.md#memory-soak).
+Device GPU allocation accounting remains open where the backend does not expose
+it.
 
-**Native release code protection.** Keep authored Rhai readable in ordinary
+**Native release code protection before M2.40.** Keep authored Rhai readable in ordinary
 development packages, and compact it in native release packages. Allow an
 explicit hardened development export to test the same code path. Keep the
 matching original scripts, line maps and player debug image outside the app so
@@ -212,19 +250,53 @@ obfuscation beyond stripping and platform device acceptance remain open.
 | Question | Proposed default | What the answer determines |
 | --- | --- | --- |
 | What measurable workload represents the high-end goal? Which entity counts, content sizes, effects and frame budgets make it demanding? | Use an engine-owned advanced sample to select algorithms, quality tiers and budgets for the mapped features. | Render passes, streaming, world partitioning, parallelism, memory limits and benchmark scale. |
+| Which measured asset workloads benefit from concurrent reads or decoding, and how should each platform schedule them within memory budgets? | Let the game request the entire independent set and wait at a synchronization point. Use platform-reported CPU parallelism for the current loaders, then benchmark it against a serial baseline before tuning worker limits. | Native and browser scheduling policies, join behavior, responsiveness and peak staging memory. |
+| Which timer and coroutine-style waits should scripts support first, and what happens to them on pause, scene exit, save restore and hot reload? | Begin with bounded tick-based timers and waits for asset batches; resume in stable order at tick boundaries. Specify real-time waits separately. | Script API, determinism, ownership, cancellation, persistence and migration tests. |
 | Which planned multiplayer game should drive the first networking release, and which gameplay results must replay exactly across devices? | Keep fixed-tick offline replay as the starting point. Choose the first authority model, topology and transports using the game's latency and hosting requirements. | Network authority, prediction/rollback, physics guarantees and persistence boundaries. |
 | How long can a physics scene run before saving, and how much time can loading spend on restoration? | Use the bounded command history for short scenes on the pinned engine. Measure representative long-running scenes before choosing a compact checkpoint format. | Restore latency, save size, engine-version migrations, and whether solver state needs a portable snapshot format. |
 | What authoring and production workflows matter most: collaboration, large asset catalogs, animation, cinematics, localization, accessible UI, mods, or world editing? | Prioritize workflows exercised by the selected standalone workload. | Editor investment, content cooking, compatibility policy and collaboration format. |
 
 After each round, record the decision, why it matters, the document or milestone it changes, and any experiment needed to validate it.
 
+## Release branch automation
+
+The owner asked for a `release` branch that builds engine artifacts and updates
+the playable gallery on each push. The first workflow uses commit-specific tags
+and native CLI and player-host ZIPs for Linux, macOS and Windows. It deploys
+the gallery directly through GitHub Pages Actions, so no generated site commit
+is needed. The repository's Pages source and `github-pages` environment must
+permit that branch before the first deployment. The first hosted run still
+needs to verify binary downloads and the live Pages URL.
+
+## Rust-only gameplay decision
+
+The owner chose Rust for the engine and all executable gameplay. Remove Rhai
+entirely, including its use in development, examples and tests. One gameplay
+implementation must run in preview, headless tests and shipped players. The
+reason is to avoid maintaining separate behavior for development and release.
+This supersedes the earlier choices to keep Rhai alongside Rust, require live
+script replacement and compact scripts for distribution. Those earlier choices
+describe the original implementation.
+
+Compile game crates into each program. A clear rebuild and restart is acceptable
+for any Rust change, including large refactors. Compatible data and HUD edits
+should stay live. Automatic rebuild and resume is an optional experiment.
+Failure to preserve a live session must never block engine improvements or
+weaken durable save migration.
+
+The [M2.40 plan](rust-gameplay.md) proposes the API and migration sequence.
+The exact Rust types, build times and performance gains remain unverified.
+No speedup is assumed. The authoring and release contracts change as their
+replacement tests pass.
+
 ## Native game module decisions
 
-The [M2.30 proposal](native-game-modules.md) is a design, not an implemented
-engine promise. The owner should settle these choices before the public API is
-frozen. The recommendations below keep the first implementation bounded.
+The project owner accepted the eight recommendations for M2.30 on 2026-12-24.
+They set the first version of the [native module contract](native-game-modules.md),
+which is now implemented. The [Rust-only decision](#rust-only-gameplay-decision)
+supersedes the scripting parts of this table.
 
-| Decision for the owner | Options | Recommended default | Why it matters and how to validate it |
+| Question | Options considered | Decision | Why it matters and how to validate it |
 | --- | --- | --- | --- |
 | Which first workload needs Rust instead of Rhai? | (a) The counter fixture first, then a measured bottleneck. (b) Start from one game's bottleneck. (c) Wait until a game shows a need. | (a) Use one small engine-owned deterministic counter fixture, then select a real performance bottleneck from a game. | Determines the smallest useful API; compare fixed-tick CPU and iteration cost before adding more commands. |
 | How stable should the module API be? | (a) `v1` pinned to the exact engine commit. (b) A stable interface across engine versions. (c) No stability promise. | (a) Version `rgine-module-api` as `v1` and pin it to the exact engine commit for the first release; require an explicit adapter for later versions. | Prevents a game crate from silently compiling against changed engine internals; test a mismatched version at build time. |
@@ -234,3 +306,23 @@ frozen. The recommendations below keep the first implementation bounded.
 | What should a module failure do? | (a) Roll back returned errors and end the session after a panic. (b) End the session after any failure. (c) Try to continue after a panic where unwinding works. | (a) Roll back returned errors and invalid commands, and let play continue. After a panic or a web trap, end the session and keep its last checkpoint. | Avoids claiming recovery that a Wasm target cannot guarantee; run error and panic fixtures on native and web. |
 | Which permissions belong in v1? | (a) Deterministic observations and typed requests only. (b) Also storage through an engine interface. (c) Also network and SDK access. | (a) Only deterministic observations and typed state, checkpoint and presentation requests. Defer direct storage, network and SDK access. | Limits the public API and supports offline replay; verify a missing capability fails at build time. Native Rust still requires trusted source review. |
 | What budgets and order should apply? | (a) One declared order per scene, with limits set from measurements. (b) One order for the whole project. (c) Order derived from declared dependencies. | (a) One declared module order per scene, with fixed state size and command limits and per-target CPU budgets for profiling, chosen from measurements. | Makes state transitions repeatable and controls cost; profile the fixture and a representative game workload before setting release thresholds. |
+
+**Distance LOD residency.** Use an opt-in scene flag for distance LOD on
+movable actors. All views share the selected distance level of the main
+camera. Keep screen-space and crowd residency unchanged until the pilot
+provides a workload to evaluate their loading policy.
+
+**Home page gallery footage.** The owner chose a 30-second loop with five seconds
+each from Sunwake, Verdant Reach, Ember Depths, Crosswalk City, Lantern Isles and Ridge
+Rush. Use the [selected gameplay moments](site-footage.md), including the altar
+assembly, the trail bend, the gold-room fight, the mushroom bounce and beetle
+stomp, and the race overtakes. Keep the Sunwake image visible when the video
+cannot play or the visitor prefers reduced motion.
+
+**Gallery playtest follow-up.** The owner wants the six recorded games improved
+alongside the footage. They identified Verdant Reach's short bridge, which clipped
+rocks and ended in the pool, as the disconnected object; it should join both
+banks and permit a crossing. They chose to keep the fox protagonists for this
+pass and to plan Ember Depths' second level and boss separately. The immediate
+work covers the specific visual and control feedback recorded in each game's
+README, with open items kept unchecked until verified.
