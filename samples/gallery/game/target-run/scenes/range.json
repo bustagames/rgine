@@ -1,7 +1,7 @@
 {
  "version": 1,
  "id": "range",
- "script": "game/target-run/scripts/range.rhai",
+ "gameplay": "gallery-target-run",
  "music": {
   "asset": "music-range",
   "gain": 0.14

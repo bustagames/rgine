@@ -42,6 +42,8 @@ class RenderingTiers(ProjectCase):
         self.plain = self.manifest
 
     def test_m3_8_rendering_tier_exports(self):
+        self.static_scene()
+        self.plain = self.manifest
         host = self.root.parent / "host"
         host.mkdir()
         for file in ("rgine_render.js", "rgine_render_bg.wasm", "NOTICES.txt"):

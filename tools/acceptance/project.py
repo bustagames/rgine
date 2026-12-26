@@ -9,6 +9,14 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 CLI = ROOT / "target/debug" / ("rgine.exe" if os.name == "nt" else "rgine")
+MODULE = '''[[modules]]
+id = "acceptance"
+crate = "gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["stage"]
+capabilities = ["scene-state", "presentation", "checkpoint", "physics", "services"]
+'''
 
 
 class ProjectCase(unittest.TestCase):
@@ -26,16 +34,92 @@ actions = ["begin", "retry"]
 stage = "stage.json"
 [tests]
 probe = "probe.json"
+''' + MODULE
+        self.scene = dict(version=1, id="stage", gameplay="acceptance")
+        self.gameplay = '''use rgine_module_api::{GameModuleV1, ModuleErrorV1, StateV1,
+    TickInputV1, TickOutputV1, export_module};
+
+#[derive(Default)]
+struct Acceptance;
+
+impl GameModuleV1 for Acceptance {
+    fn update(&self, _input: TickInputV1, state: StateV1)
+        -> Result<TickOutputV1, ModuleErrorV1> {
+        Ok(state.into())
+    }
+}
+
+export_module!("acceptance", state_version = 1, Acceptance);
 '''
-        self.scene = dict(version=1, id="stage", script="stage.rhai")
-        self.script = "fn update(s,e) { #{state:s} }"
         self.steps = [dict(expect={"/tick": 1})]
+        self.body = None
+
+    def replace_gameplay(self, module, body):
+        self.rust(body)
+        path = self.root / "gameplay/src/lib.rs"
+        path.write_text(self.gameplay.replace('export_module!("acceptance"', f'export_module!("{module}"'),
+                        encoding="utf8")
+
+    def rust(self, body):
+        """Set a small Rust update. The body may update state and queue commands."""
+        if self.scene.pop("static_scene", False):
+            self.scene["gameplay"] = "acceptance"
+            self.manifest += "\n" + MODULE
+        self.body = body
+        self.gameplay = '''use rgine_module_api::*;
+
+#[derive(Default)]
+struct Acceptance;
+
+impl GameModuleV1 for Acceptance {
+    #[allow(unused_variables, unused_mut)]
+    fn update(&self, input: TickInputV1, saved: StateV1) -> Result<TickOutputV1, ModuleErrorV1> {
+        let mut state = saved.into_value();
+        let mut commands = Vec::new();
+''' + body + '''
+        let mut output = TickOutputV1::state(state.clone());
+        output.request(CommandV1::SceneState(state))?;
+        for command in commands {
+            output.request(command)?;
+        }
+        Ok(output)
+    }
+}
+
+export_module!("acceptance", state_version = 1, Acceptance);
+'''
 
     def write(self):
         (self.root / "game.toml").write_text(self.manifest, encoding="utf8")
         (self.root / "stage.json").write_text(json.dumps(self.scene))
-        (self.root / "stage.rhai").write_text(self.script, encoding="utf8")
         (self.root / "probe.json").write_text(json.dumps(dict(seed=17, steps=self.steps)))
+        if self.scene.get("static_scene"):
+            return
+        crate = self.root / "gameplay"
+        (crate / "src").mkdir(parents=True, exist_ok=True)
+        (crate / "Cargo.toml").write_text('''[package]
+name = "acceptance-gameplay"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rgine-module-api = "1"
+
+[workspace]
+''', encoding="utf8")
+        (crate / "src/lib.rs").write_text(self.gameplay, encoding="utf8")
+
+    def static_scene(self):
+        self.scene.pop("gameplay", None)
+        self.scene["static_scene"] = True
+        self.manifest = self.manifest.replace(MODULE, "")
+
+    def build_modules(self, target=None):
+        args = ("modules", "build")
+        if target:
+            args += ("--target", target)
+        return self.invoke(*args, timeout=600)
 
     def copy_project(self, path, entry=None):
         shutil.copytree(ROOT / path, self.root, dirs_exist_ok=True,
@@ -47,9 +131,20 @@ probe = "probe.json"
             self.assertEqual(text.count('\nentry = "menu"\n'), 1)
             manifest.write_text(text.replace('\nentry = "menu"\n', f'\nentry = "{entry}"\n'), encoding="utf8")
 
-    def invoke(self, *args, reject=None):
+    def invoke(self, *args, reject=None, timeout=180):
         command = [CLI, "--project", self.root, *args]
-        proc = subprocess.run(command, cwd=ROOT, text=True, capture_output=True, timeout=180)
+        proc = subprocess.run(command, cwd=ROOT, text=True, capture_output=True, timeout=timeout)
+        if (args[0] in {"test", "profile", "soak", "capture", "validate"}
+                and "Run `rgine modules build`" in proc.stderr
+                and (reject is None or reject not in proc.stderr)):
+            self.build_modules()
+            proc = subprocess.run(command, cwd=ROOT, text=True, capture_output=True, timeout=timeout)
+        if (args[0] == "export" and "--development" in args and "--host" not in args
+                and "rgine modules build --target" in proc.stderr
+                and (reject is None or reject not in proc.stderr)):
+            target = args[args.index("--target") + 1] if "--target" in args else "web"
+            self.build_modules(target)
+            proc = subprocess.run(command, cwd=ROOT, text=True, capture_output=True, timeout=timeout)
         self.assertNotIn("panicked", proc.stderr)
         if reject is not None:
             self.assertGreater(proc.returncode, 0, args)

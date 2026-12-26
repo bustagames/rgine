@@ -18,8 +18,7 @@ class GalleryAudio(unittest.TestCase):
             music = scene.get("music")
             self.assertTrue(music, name)
             self.assertGreater(music.get("gain", 1), 0, name)
-            folder = path.split("/")[1]
-            game = scene["data"]["mode"] if folder == "pocket-arcade" else folder
+            game = path.split("/")[1]
             track = music["asset"]
             self.assertEqual(scores.setdefault(game, track), track, name)
 

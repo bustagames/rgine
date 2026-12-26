@@ -8,7 +8,7 @@ assert(directory, "usage: node tools/test-web.mjs BUILD_DIRECTORY");
 const index = JSON.parse(await readFile(join(directory,"project.json")));
 assert(!Object.keys(index.files).some(path => path.endsWith("opening.json") || path.endsWith("reflow.json") || path.endsWith("offline.json")));
 assert((await readFile(join(directory,"NOTICES.txt"),"utf8")).includes("Rgine contributors"));
-assert((await readFile(join(directory,"NOTICES.txt"),"utf8")).includes("Rhai 1.27.0 (MIT OR Apache-2.0)"));
+assert(!(await readFile(join(directory,"NOTICES.txt"),"utf8")).includes("Rhai "));
 const {server, base} = await hostBuild(directory);
 let browser;
 try {

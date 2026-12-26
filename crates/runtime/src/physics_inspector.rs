@@ -116,7 +116,12 @@ macro_rules! world_methods {
 }
 pub(crate) use world_methods;
 
-#[cfg(all(test, feature = "physics-2d", feature = "physics-3d"))]
+#[cfg(all(
+    test,
+    feature = "physics-2d",
+    feature = "physics-3d",
+    feature = "game-modules"
+))]
 mod tests {
     use super::*;
     use crate::{Input, Project, Session};
@@ -136,10 +141,16 @@ actions = ["next"]
 [scenes]
 yard = "yard.json"
 lane = "lane.json"
+[[modules]]
+id = "motion"
+interface = "v1"
+state_version = 1
+scenes = ["yard", "lane"]
+capabilities = ["physics", "presentation"]
 "#
                 }
                 "yard.json" => {
-                    r#"{"version":1,"id":"yard","script":"yard.rhai","physics":{
+                    r#"{"version":1,"id":"yard","gameplay":"motion","physics":{
                     "dimension":"3d","gravity":[0,-9.81,0],"bodies":{
                     "ball":{"desc":{"body_type":"dynamic","position":[0,0.6,0],
                         "shape":{"kind":"ball","radius":0.5}}},
@@ -150,29 +161,12 @@ lane = "lane.json"
                         "triangles":[[0,2,1]]}}}}}}"#
                 }
                 "lane.json" => {
-                    r#"{"version":1,"id":"lane","script":"lane.rhai","physics":{
+                    r#"{"version":1,"id":"lane","gameplay":"motion","physics":{
                     "dimension":"2d","gravity":[0,0],"bodies":{
                     "actor":{"desc":{"body_type":"kinematic_position","position":[-5,0],
                         "shape":{"kind":"ball","radius":0.25}}},
                     "zone":{"sensor":true,"desc":{"body_type":"fixed","position":[0,0],
                         "shape":{"kind":"box","half_extents":[0.5,1]}}}}}}"#
-                }
-                "yard.rhai" => {
-                    r#"fn update(s,e) {
-                    if "next" in e.input.actions { return #{state:s, scene:"lane"}; }
-                    #{state:s}
-                }"#
-                }
-                "lane.rhai" => {
-                    r#"fn update(s,e) {
-                    if e.phase == "enter" { s.entered = 0; }
-                    if "next" in e.input.actions { return #{state:s, scene:"yard"}; }
-                    if !e.physics.active { return #{state:s}; }
-                    for hit in e.physics.events {
-                        if hit.kind == "sensor_entered" { s.entered += 1; }
-                    }
-                    #{state:s, physics:#{actor:#{op:"move", vector:[0.125, 0.0]}}}
-                }"#
                 }
                 _ => anyhow::bail!("unexpected project path {name}"),
             };

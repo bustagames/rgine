@@ -1,7 +1,7 @@
 """Exercise a real stdio server against an isolated writable project."""
 import json
 from pathlib import Path
-from shutil import copytree
+from shutil import copytree, ignore_patterns
 import subprocess
 import sys
 from statistics import median
@@ -44,13 +44,13 @@ def exercise(server, root):
     assert "rgine://project/assets/ui-board" in uris
     assert "rgine://project/tests/offline" in uris
     guide_text = rpc("resources/read", dict(uri=guide))["contents"][0]["text"]
-    assert "board" in guide_text and "project_read_source" in guide_text
-    assert "project_plan_source" in guide_text and "test_run" in guide_text
-    assert "prefabs/ID" in guide_text
+    assert "board" in guide_text and "modules build" in guide_text
+    assert "project_plan_source" in guide_text and "rgine test" in guide_text
     assert "project_plan_prefab_edit" in guide_text
     assert "move_file" in guide_text and "`game/`" in guide_text
     assert "project_plan_batch" in guide_text and "rgine://project/source-scenes/board" in uris
     tools = {t["name"]: t["inputSchema"] for t in rpc("tools/list")["tools"]}
+    assert "path" in tools["project_read_source"]["required"]
     assert {"batch","operation","revision","nextRevision"} == set(tools["project_apply_batch"]["required"])
     assert "changes" in tools["project_plan_batch"]["required"]
     assert "revision" in tools["project_apply_edit"]["required"]
@@ -109,7 +109,7 @@ def exercise(server, root):
     assert {"package", "serial", "logLines"} == set(tools["android_device"]["properties"])
     tool("android_device", dict(package="invalid/package"), error="invalid Android package ID")
     assert {"text", "symbols"} == set(tools["error_explain"]["properties"])
-    copied = "RG-SCRIPT: stage.rhai:1:1: failed\nBuild: 0123456789abcdef (release)\n"
+    copied = "RG-MODULE: fixture returned a failure\nBuild: 0123456789abcdef (release)\n"
     tool("error_explain", dict(text=copied), error="no archive for build 0123456789abcdef")
     assert set(capabilities["cookTargets"]) == {"web", "windows", "macos", "linux", "ios", "android"}
     cooked = tool("asset_cook", dict(target="web"))
@@ -137,9 +137,9 @@ def exercise(server, root):
     assert tests["offline"] == "offline.json"
     scenario = tool("project_inspect", dict(view="tests/offline"))["content"]["scenario"]
     assert scenario["steps"]
-    source = tool("project_read_source", dict(path="board.rhai"))
+    source = tool("project_read_source", dict(path="gameplay/src/lib.rs"))
     assert source["revision"] == revision
-    assert source["content"] == (root / "board.rhai").read_text()
+    assert source["content"] == (root / "gameplay/src/lib.rs").read_text()
     assert source["bytes"] == len(source["content"].encode())
     assert tool("preview_start", dict(seed=12))["appliedRevision"] == revision
     assert tool("preview_input", dict(pointers=[dict(phase="down", id=8, x=2, y=8)]))["state"]["captured"] == 8
@@ -173,22 +173,26 @@ def exercise(server, root):
          error="unknown prefab")
     tool("project_plan_prefab_edit", dict(prefab="piece", pointer="/color/0", value=999),
          error="piece.json")
-    script = root / "board.rhai"
+    script = root / "gameplay/src/lib.rs"
     script_before = script.read_text()
     html_source = tool("project_read_source", dict(path="board.html"))
     assert html_source["content"] == (root / "board.html").read_text()
     assert html_source["revision"] == prefab_plan["nextRevision"]
-    script_edit = dict(path="board.rhai", content=script_before + "\n// reviewed agent edit\n")
-    script_plan = tool("project_plan_source", script_edit)
-    assert script_plan["revision"] == prefab_plan["nextRevision"]
-    assert script_plan["beforeHash"] != script_plan["afterHash"]
-    script_request = dict(edit=script_edit, revision=script_plan["revision"], operation="script")
-    assert tool("project_apply_source", script_request) == script_plan
-    assert tool("project_apply_source", script_request) == script_plan
-    tool("project_apply_source", dict(script_request, operation="script-stale"), error="revision conflict")
-    tool("project_plan_source", dict(path="../escape.rhai", content=""), error="editable")
-    source_frame = tool("preview_reload")
-    assert source_frame["appliedRevision"] == script_plan["nextRevision"] and source_frame["tick"] == 3
+    # A Rust edit is committed with a new revision and requires a rebuild.
+    rust_edit = dict(path="gameplay/src/lib.rs", content=script_before + "\n// reviewed agent edit\n")
+    rust_plan = tool("project_plan_source", rust_edit)
+    assert rust_plan["revision"] == prefab_plan["nextRevision"]
+    assert rust_plan["beforeHash"] != rust_plan["afterHash"] and "modules build" in rust_plan["rebuild"]
+    rust_request = dict(edit=rust_edit, revision=rust_plan["revision"], operation="rust")
+    assert tool("project_apply_source", rust_request) == rust_plan
+    assert tool("project_apply_source", rust_request) == rust_plan
+    tool("project_apply_source", dict(rust_request, operation="rust-stale"), error="revision conflict")
+    tool("project_plan_source", dict(path="../escape.rs", content=""), error="editable")
+    tool("preview_reload", error="modules build")
+    assert tool("preview_snapshot")["appliedRevision"] == prefab_plan["nextRevision"]
+    script.write_text(script_before)
+    after = tool("preview_reload")
+    assert after["appliedRevision"] == prefab_plan["nextRevision"] and after["tick"] == 3
     html = root / "board.html"
     html_edit = dict(path="board.html", content=html.read_text() + "\n<!-- reviewed UI edit -->\n")
     html_plan = tool("project_plan_source", html_edit)
@@ -196,23 +200,9 @@ def exercise(server, root):
     assert tool("project_apply_source", html_request) == html_plan
     after = tool("preview_reload")
     assert after["appliedRevision"] == html_plan["nextRevision"] and after["tick"] == 3
-    tool("project_plan_source", dict(path="board.rhai", content="fn invalid("), error="board.rhai")
     tool("profile_run", dict(scenario="offline", warmup=1, frames=10))
-    backup = script.read_bytes()
-    script.write_text("fn invalid(")
-    tool("preview_reload", error="board.rhai")
-    assert tool("preview_snapshot") == after
-    # Printed lines arrive once with the next preview result, also when a tick fails.
-    script.write_text(script_before.replace("{", "{ print(event.phase);", 1).replace(
-        'if "bank" in', 'if "p" in input.actions { throw "stop here"; }\n    if "bank" in', 1))
-    printed = tool("preview_reload")["log"]
-    assert [(r["source"], r["message"]) for r in printed] == [("board.rhai:2", "reload")], printed
-    assert tool("preview_step", dict(ticks=2))["log"][0]["count"] == 2
-    assert "log" not in tool("preview_snapshot")
-    tool("preview_input", dict(actions=["p"]), error="Runtime error: stop here")
-    script.write_bytes(backup)
-    after = tool("preview_reload")
-    assert after["tick"] == 5
+    assert tool("preview_step", dict(ticks=2))["tick"] == 5
+    after = tool("preview_snapshot")
     if "--capture" in sys.argv:
         capture = tool("preview_snapshot", dict(capture=True))["capture"]
         assert Path(capture["path"]).read_bytes().startswith(b"\x89PNG")
@@ -232,11 +222,10 @@ def exercise(server, root):
         change("scene_field", pointer="/data/columns", value=6),
         dict(op="add_entity", scene="bank", entity=dict(id="token", position=[0, 0, -1])),
         dict(op="prefab_field", prefab="piece", pointer="/color/1", value=123),
-        dict(op="source", **dict(script_edit, content=script_edit["content"] + "// batch\n")),
         dict(op="source", path="board.html", content=html.read_text() + "<!-- batch -->\n")
     ])
     plan = tool("project_plan_batch", batch)
-    assert plan["files"] == ["bank.json", "board.html", "board.json", "board.rhai", "piece.json"]
+    assert plan["files"] == ["bank.json", "board.html", "board.json", "piece.json"]
     assert plan["changes"][0]["after"] == "anchor" and plan["changes"][0]["before"] is None
     assert plan["revision"] == after["appliedRevision"]
     assert tool("project_inspect")["revision"] == plan["revision"]
@@ -249,8 +238,8 @@ def exercise(server, root):
         (change("add_entity", entity=dict(id="cat", position=[1, 0, 0])), "duplicate ID"),
         (change("set_lighting", lighting=dict(direction=[0,0,0])), "light direction"),
         (change("set_lighting", lighting=dict(ambient=[0,2,0])), "RGB"),
-        (dict(op="source", path="../escape.rhai", content=""), "editable"),
-        (dict(op="source", path="bank.rhai", content="fn invalid("), "bank.rhai")
+        (dict(op="source", path="../escape.rs", content=""), "editable"),
+        (dict(op="source", path="bank.rs", content="fn invalid("), "editable")
     ]:
         invalid = dict(changes=batch["changes"] + [bad])
         tool("project_apply_batch", dict(commit, batch=invalid), error=error)
@@ -271,7 +260,7 @@ def exercise(server, root):
     assert anchor["id"] == "anchor" and cat["position"] == [3, 0, -2]
     assert world["lighting"] == lighting and cat["components"]["color"][1] == 123
     assert tool("project_inspect",dict(view="scenes/bank"))["content"]["entities"][0]["id"] == "token"
-    assert "batch" in script.read_text() and "batch" in html.read_text()
+    assert script.read_text() == script_before and "batch" in html.read_text()
     undo = dict(changes=[
         change("remove_entity", id="anchor"),
         change("reparent", id="cat", parent=None),
@@ -283,18 +272,18 @@ def exercise(server, root):
     assert tool("project_apply_batch", request) == restore
     assert tool("project_apply_batch", commit) == plan
 
-    # Create a scene, then move a sound and a script.
-    files = dict(changes=[dict(op="create_scene", scene="yard", path="yard/scenes/yard.json", script="yard/scripts/yard.rhai"),
+    # Create a Rust scene, then move its project assets.
+    files = dict(changes=[dict(op="create_scene", scene="yard", path="yard/scenes/yard.json", gameplay="fixture-contracts"),
                           dict(op="add_entity", scene="yard", entity=dict(id="post", position=[0, 0, -2])),
                           dict(op="move_file", **{"from":"click.wav", "to":"yard/audio/click.wav"}),
-                          dict(op="move_file", **{"from":"board.rhai", "to":"yard/scripts/board.rhai"})])
+                          dict(op="move_file", **{"from":"board.html", "to":"yard/ui/board.html"})])
     assets = tool("project_inspect", dict(view="project"))["content"]["assets"]
     layout = tool("project_plan_batch", files)
     assert tool("project_apply_batch", dict(operation="layout", batch=files, revision=layout["revision"],
                                             nextRevision=layout["nextRevision"])) == layout
     summary = tool("project_inspect", dict(view="project"))["content"]
     assert summary["assets"] == assets and "yard" in summary["scenes"]
-    assert "update" in tool("project_read_source", dict(path="yard/scripts/board.rhai"))["content"]
+    assert "batch" in tool("project_read_source", dict(path="yard/ui/board.html"))["content"]
     back = dict(changes=[dict(op="move_file", **{"from":c["to"], "to":c["from"]}) for c in files["changes"][2:]])
     returned = tool("project_plan_batch", back)
     tool("project_apply_batch", dict(operation="return", batch=back, revision=returned["revision"],
@@ -307,8 +296,9 @@ def exercise(server, root):
 
 
 with tempfile.TemporaryDirectory() as directory:
-    root = copytree("fixtures/contracts", Path(directory) / "game")
+    root = copytree("fixtures/contracts", Path(directory) / "game", ignore=ignore_patterns(".rgine"))
     executable = "target/debug/rgine" + (".exe" if sys.platform == "win32" else "")
+    subprocess.run([executable, "--project", root, "modules", "build"], check=True)
     with subprocess.Popen([executable, "mcp", "--project", root],
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as server:
         try:

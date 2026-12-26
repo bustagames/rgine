@@ -99,6 +99,7 @@ class Failures(ProjectCase):
     def package(self, profile):
         if not getattr(self, "exported", None):
             self.copy_project("fixtures/failures")
+            self.invoke("modules", "build", "--target", "linux")
             self.exported = self.root / ".rgine/builds/linux"
             self.invoke("export", "--development", "--target", "linux", "--output", self.exported)
         package = self.root / f".rgine/builds/{profile}"
@@ -121,14 +122,14 @@ class Failures(ProjectCase):
 
         # One failure stops play. The log and the copied text name the cause.
         player.key("1")
-        player.expect(r"^RG-SCRIPT: stage\.rhai:3:5: Runtime error: injected failure")
+        player.expect(r"^RG-MODULE: module fixture-failures failed in step: injected: injected failure")
         player.expect(re.escape(f"Build: {index['buildId']} ({profile})"))
         first = int(player.expect(r"^Scene: stage, tick (\d+), seed 42")[1])
         player.screenshot(profile)
         player.key("7", "c")
         copied = player.wait(lambda: (player.home / "wl-copy.txt").exists()
                              and (player.home / "wl-copy.txt").read_text(), "nothing copied")
-        self.assertIn("RG-SCRIPT: stage.rhai:3:5:", copied)
+        self.assertIn("RG-MODULE: module fixture-failures failed in step:", copied)
         self.assertIn(f"Project: {index['revision']}", copied)
         player.key("Return")
         time.sleep(0.5)
@@ -137,8 +138,8 @@ class Failures(ProjectCase):
         self.assertNotIn("printed line", player.log())
         player.key("7", "3")
         if not release:
-            player.expect(r"stage\.rhai:24: printed line")
-        player.expect(r"^RG-SCRIPT: stage\.rhai:\d+:\d+: Property not found: tikcs")
+            player.expect(r"fixture-failures: printed line")
+        player.expect(r"^RG-MODULE: module fixture-failures failed in step: field: missing field tikcs")
         self.assertGreater(int(player.expect(r"^Scene: stage, tick (\d+)")[1]), first)
         self.assertEqual("printed line" in player.log(), not release)
         player.key("Return", "4")
@@ -153,14 +154,14 @@ class Failures(ProjectCase):
         # A failure on every tick returns in one window with a count.
         player.key("2")
         for count in range(1, 4):
-            player.expect(r"^RG-SCRIPT: .+failure on every tick\nOccurrences: " + str(count) + "$")
+            player.expect(r"^RG-MODULE: .+failure on every tick\nOccurrences: " + str(count) + "$")
             player.key("Return" if count < 3 else "r")
         # Restart loads the last valid save.
         time.sleep(1)
         player.key("6")
         player.wait(lambda: player.saved() == 2, "restart lost the save")
         player.key("1")
-        player.expect(r"^RG-SCRIPT: stage\.rhai:3:5")
+        player.expect(r"^RG-MODULE: module fixture-failures failed in step: injected")
         player.key("q")
         self.assertEqual(player.exit_code(), 0 if release else 1)
 
@@ -193,13 +194,14 @@ class Failures(ProjectCase):
         player.key("Return", "6")
         player.wait(lambda: player.saved() == 4, "play did not continue after the crash notice")
         player.key("1")
-        player.expect(r"^RG-SCRIPT")
+        player.expect(r"^RG-MODULE")
         player.key("q")
         self.assertEqual(player.exit_code(), 0 if release else 1)
 
     def test_m2_24_linux_error_lookup(self):
         """Explain copied text from a stripped player with the archive of its build."""
         self.copy_project("fixtures/failures")
+        self.invoke("modules", "build", "--target", "linux")
         package, archives = self.root / ".rgine/builds/linux", self.root / "kept"
         report = self.invoke(
             "export", "--development", "--target", "linux",
@@ -224,14 +226,14 @@ class Failures(ProjectCase):
         player = Player(self, package, self.root / "home")
         player.start()
         player.key("1")
-        player.expect(r"^RG-SCRIPT: stage\.rhai:3:5: Runtime error: injected failure")
+        player.expect(r"^RG-MODULE: module fixture-failures failed in step: injected: injected failure")
         player.key("c")
         copied = player.wait(lambda: (player.home / "wl-copy.txt").exists()
                              and (player.home / "wl-copy.txt").read_text(), "nothing copied")
-        script = explain(copied)["script"]
-        self.assertEqual((script["path"], script["line"], script["column"], script["function"]),
-                         ("stage.rhai", 3, 5, "broken_rule"))
-        self.assertEqual((script["callers"][0]["line"], script["callers"][0]["function"]), (11, "update"))
+        explained = explain(copied)
+        self.assertEqual(explained["code"], "RG-MODULE")
+        self.assertEqual(explained["buildId"], report["buildId"])
+        self.assertIn("injected failure", explained["message"])
         player.key("q")
         self.assertEqual(player.exit_code(), 1)
 
@@ -250,7 +252,7 @@ class Failures(ProjectCase):
         other = panic.replace(report["buildId"], "0123456789abcdef")
         self.assertIn("no archive for build 0123456789abcdef", explain(other, ok=False))
         self.assertIn("belongs to build", explain(other, folder=archive, ok=False))
-        self.assertIn("no build ID", explain("RG-SCRIPT: x", ok=False))
+        self.assertIn("no build ID", explain("RG-MODULE: x", ok=False))
 
     def test_m2_21_linux_development_errors(self):
         self.drive("development")

@@ -105,6 +105,8 @@ const host = {stopped:false};
 Error.stackTraceLimit = 50;
 const errors = errorWindow({
     isRelease: () => host.project?.buildProfile !== "development" && !host.project?.livePreview,
+    reportEmail: () => host.project?.reportEmail,
+    gameName: () => host.project?.name,
     describe(error, count) {
         const panic = error instanceof WebAssembly.RuntimeError || error?.panic ? take_panic() ?? host.panic : undefined;
         if (panic) host.panic = panic;

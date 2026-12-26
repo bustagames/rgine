@@ -1,7 +1,7 @@
 //! Exercise what differs between targets, and fail on request.
 use rgine_module_api::{
-    CommandV1, GameModuleV1, ModuleErrorV1, PoseV1, StateV1, TICK_RATE, TickInputV1, TickOutputV1,
-    export_module, json, math,
+    CommandV1, GameModuleV1, ModuleErrorV1, PhaseV1, PoseV1, StateV1, TICK_RATE, TickInputV1,
+    TickOutputV1, export_module, json, math,
 };
 
 #[derive(Default)]
@@ -35,6 +35,16 @@ impl GameModuleV1 for Probe {
             "scriptTicks": input.scene_state.as_ref().map(|state| state["ticks"].clone()),
             "rolls": [input.random.below(6), input.random.below(6)],
         }));
+        let ticks = if input.phase == PhaseV1::Enter { 0 } else {
+            input.scene_state.as_ref().and_then(|scene| scene.get("ticks"))
+                .and_then(|value| value.as_u64()).unwrap_or(0)
+        } + 1;
+        let count = input.modules.get("counter").and_then(|state| state.get("count"))
+            .and_then(|value| value.as_u64()).unwrap_or(0);
+        output.request(CommandV1::SceneState(json!({"count":count,"ticks":ticks})))?;
+        if input.action("travel") {
+            output.request(CommandV1::Transition("room".into()))?;
+        }
         output.request(CommandV1::Pose {
             entity: "box".into(),
             pose: PoseV1 {

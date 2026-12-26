@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "outside",
-  "script": "water.rhai",
+  "gameplay": "fixture-materials",
   "fixed_camera": true,
   "spawn": [
     0,

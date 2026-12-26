@@ -185,7 +185,7 @@ mod tests {
 
     // A half-screen white wall in front of a black background.
     fn row(volumes: Value, distance: f32) -> Result<Vec<[u8; 3]>> {
-        let scene = json!({"id":"room","version":1,"script":"room.rhai","fixed_camera":true,
+        let scene = json!({"id":"room","version":1,"static_scene":true,"fixed_camera":true,
             "spawn":[0,0,0],"lighting":{"ambient":[1,1,1],"sunlight":[0,0,0]},
             "view_volumes":volumes,
             "entities":[{"id":"wall","position":[-50,0,-distance],"components":{"asset":"wall"}}]});
@@ -216,7 +216,6 @@ path="wall.rgm"
 "#
                 .to_vec(),
                 "room.json" => serde_json::to_vec(&scene)?,
-                "room.rhai" => b"fn update(s,e) { #{state:s} }".to_vec(),
                 "wall.rgm" => wall.clone(),
                 _ => anyhow::bail!("unexpected fixture file {path}"),
             })

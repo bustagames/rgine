@@ -150,6 +150,11 @@ pub trait Platform {
     fn copy_text(&mut self, _text: &str) -> Result<()> {
         bail!("this system has no clipboard")
     }
+
+    /// Open a report draft only after the player selects Email.
+    fn open_email(&mut self, _uri: &str) -> Result<()> {
+        bail!("this system has no email application")
+    }
 }
 
 const MAX_WAIT: Duration = Duration::from_millis(100);

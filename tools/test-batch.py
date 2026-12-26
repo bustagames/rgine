@@ -25,21 +25,23 @@ def apply(name, **kwargs):
 with tempfile.TemporaryDirectory() as directory:
     root = Path(directory) / "project"
     shutil.copytree("fixtures/contracts", root, ignore=shutil.ignore_patterns(".rgine"))
+    run("modules", "build")
     file = Path(directory) / "batch.json"
     batch = dict(changes=[
         dict(op="set_lighting", scene="board", lighting=dict(
             ambient=[0.3, 0.125, 0.2], sunlight=[0.7, 0.5, 0.8], direction=[0, 0, 1])),
         dict(op="prefab_field", prefab="piece", pointer="/color/0", value=148),
-        dict(op="source", path="board.rhai", content=(root / "board.rhai").read_text()+"\n// coordinated\n"),
+        dict(op="source", path="gameplay/src/lib.rs", content=(root / "gameplay/src/lib.rs").read_text()+"\n// coordinated\n"),
     ])
     file.write_text(json.dumps(batch))
     plan = run("plan", file)
-    assert plan["files"] == ["board.json", "board.rhai", "piece.json"]
-    assert not (root / ".rgine").exists()
+    assert plan["files"] == ["board.json", "gameplay/src/lib.rs", "piece.json"]
     originals = {name: (root / name).read_bytes().decode() for name in plan["files"]}
     with ThreadPoolExecutor(max_workers=4) as pool:
         assert list(pool.map(apply, ["once"] * 4)) == [plan] * 4
     apply("different", error="revision conflict")
+    run("validate", error="rgine modules build")
+    run("modules", "build")
     assert run("validate")["revision"] == plan["nextRevision"]
     assert run("test", "--scenario", "reflow", "--target", "web")["assertions"] > 0
     updated = {name: (root / name).read_bytes() for name in plan["files"]}
@@ -54,12 +56,12 @@ with tempfile.TemporaryDirectory() as directory:
     pending.write_text(json.dumps(journal))
     (root / "piece.json").write_bytes(originals["piece.json"].encode())
     run("validate", error="interrupted edit")
-    external = b"// preserve an outside writer\n" + updated["board.rhai"]
-    (root / "board.rhai").write_bytes(external)
+    external = b"// preserve an outside writer\n" + updated["gameplay/src/lib.rs"]
+    (root / "gameplay/src/lib.rs").write_bytes(external)
     run("recover", error="recovery conflict")
-    assert (root / "board.rhai").read_bytes() == external and pending.exists()
+    assert (root / "gameplay/src/lib.rs").read_bytes() == external and pending.exists()
     assert (root / "board.json").read_bytes() == updated["board.json"]
-    (root / "board.rhai").write_bytes(updated["board.rhai"])
+    (root / "gameplay/src/lib.rs").write_bytes(updated["gameplay/src/lib.rs"])
     assert run("recover") == dict(status="rolledBack", revision=plan["revision"])
     assert not pending.exists() and not receipt.exists()
     for name, before in originals.items():

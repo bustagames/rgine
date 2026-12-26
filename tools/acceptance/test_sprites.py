@@ -36,18 +36,25 @@ sprite_filter = "linear"
         (self.root / "ramp.png").write_bytes(png(2, 1, bytes.fromhex("000000ff ffffffff")))
         self.scene.update(atlas="white", sprite_atlases=["pattern", "ramp"], fixed_camera=True,
                           view_style=dict(kind="pixel", width=80, height=60, lock="expand"))
-        self.script = '''fn update(s,e) {
-            let x = if "begin" in e.input.actions { 2 } else { 1 };
-            #{state:s, sprite_camera:[x,1], sprites:[
-                [0,0,4,4,5,5],
-                #{rect:[0,0,1,1,6,5], atlas:"pattern", pivot:[0,0], scale:[3,4]},
-                #{rect:[0,0,2,2,21,13], atlas:"pattern", pivot:[1,1],
-                  rotation:90, scale:[4,3], flip:[true,true]},
-                #{rect:[0,0,2,4,7,5], tint:[0,0,1], opacity:0.5},
-                #{rect:[0,0,4,4,11,5], tint:[0,1,0]},
-                #{rect:[0,0,2,1,31,5], atlas:"ramp", pivot:[0,0], scale:[5,4]}
-            ]}
-        }'''
+        self.rust('''
+let x = if input.action("begin") { 2 } else { 1 };
+commands.push(CommandV1::SpriteCamera([x,1]));
+let pattern = Some("pattern".into());
+let sprites = vec![
+    SpriteV1::Rect([0,0,4,4,5,5]),
+    SpriteV1::Styled(StyledSpriteV1 { atlas:pattern.clone(), pivot:Some([0.,0.]), scale:[3.,4.],
+        ..StyledSpriteV1::new([0,0,1,1,6,5]) }),
+    SpriteV1::Styled(StyledSpriteV1 { atlas:pattern, pivot:Some([1.,1.]), rotation:90.,
+        scale:[4.,3.], flip:[true,true], ..StyledSpriteV1::new([0,0,2,2,21,13]) }),
+    SpriteV1::Styled(StyledSpriteV1 { tint:[0.,0.,1.], opacity:0.5,
+        ..StyledSpriteV1::new([0,0,2,4,7,5]) }),
+    SpriteV1::Styled(StyledSpriteV1 { tint:[0.,1.,0.],
+        ..StyledSpriteV1::new([0,0,4,4,11,5]) }),
+    SpriteV1::Styled(StyledSpriteV1 { atlas:Some("ramp".into()), pivot:Some([0.,0.]), scale:[5.,4.],
+        ..StyledSpriteV1::new([0,0,2,1,31,5]) }),
+];
+commands.push(CommandV1::DrawSprites(sprites));
+''')
 
         self.steps = [dict(expect={"/sprites/0":[0,0,4,4,5,5], "/sprites/2/atlas":"pattern",
                                    "/sprites/2/rotation":90.0, "/spriteCamera":[1,1]}),
@@ -55,12 +62,11 @@ sprite_filter = "linear"
 
     def test_m2_33_sprite_contract(self):
         self.replay()
-        # In a split scene only the local view owns the camera and sprites.
-        single = self.script
-        self.script = ("fn update(s,e) { #{state:s} }\n"
-                       + single.replace("fn update(s,e)", "fn view(s,v,e)").replace("state:s", "view:v"))
-        self.replay()
-        self.script = single
+        # Presentation can have a separate projection without altering gameplay.
+        single = self.body
+        self.rust(single + 'commands.push(CommandV1::ViewState(json!({"x":x})));')
+        self.assertEqual(self.replay()["viewState"], {"x":2})
+        self.rust(single)
         original = self.manifest
         self.manifest = "gpu_budget_bytes = 87\n" + original
         self.write()
@@ -70,22 +76,27 @@ sprite_filter = "linear"
         self.write()
         self.invoke("test", "--scenario", "probe", "--target", "web")
         self.steps = [dict(expect={"/tick":1})]
-        source = self.script
+        source = self.body
         for old, new, reason in [
-            ('atlas:"pattern"', 'atlas:"ghost"', "undeclared sprite atlas"),
-            ('rect:[0,0,2,2', 'rect:[1,0,2,2', "outside scene atlas"),
-            ("scale:[4,3]", "scale:[0,3]", "sprite scale"),
+            ('Some("pattern".into())', 'Some("ghost".into())', "undeclared sprite atlas"),
+            ('new([0,0,2,2', 'new([1,0,2,2', "outside scene atlas"),
+            ("scale:[4.,3.]", "scale:[0.,3.]", "sprite scale"),
             ("opacity:0.5", "opacity:1.1", "sprite opacity"),
-            ("tint:[0,1,0]", "tint:[0,-1,0]", "sprite tint"),
-            ("rotation:90", "rotation:90, typo:1", "invalid update result"),
-            ("sprite_camera:[x,1]", "sprite_camera:[0.5,1]", "invalid update result"),
-            ("sprite_camera:[x,1]", "sprite_camera:[1,2,3]", "requires exactly two integers"),
-            ("[0,0,4,4,5,5]", "[0,0,4,4,5,5,1]", "six integers"),
+            ("tint:[0.,1.,0.]", "tint:[0.,-1.,0.]", "sprite tint"),
         ]:
-            self.script = source.replace(old, new)
+            self.rust(source.replace(old, new))
             self.write()
             self.invoke("test", "--scenario", "probe", reject=reason)
-        self.script = source
+        for old, new, diagnostic in [
+            ("rotation:90.", "rotation:90., typo:1", "no field named `typo`"),
+            ("SpriteCamera([x,1])", "SpriteCamera([0.5,1])", "expected `i32`"),
+            ("SpriteCamera([x,1])", "SpriteCamera([1,2,3])", "expected an array with a size of 2"),
+            ("Rect([0,0,4,4,5,5])", "Rect([0,0,4,4,5,5,1])", "expected an array with a size of 6"),
+        ]:
+            self.rust(source.replace(old, new))
+            self.write()
+            self.invoke("modules", "build", reject=diagnostic)
+        self.rust(source)
         self.scene["sprite_atlases"].append("white")
         self.write()
         self.invoke("validate", reject="duplicate sprite atlas")
@@ -118,8 +129,7 @@ sprite_filter = "linear"
         self.scene["lighting_2d"] = dict(ambient=[1,1,1], sprites=True)
         self.write()
         output = self.root.parent / "web"
-        self.invoke("export", "--development", "--host", ROOT / "target/web-host",
-                    "--output", output)
+        self.invoke("export", "--development", "--output", output)
         subprocess.run([sys.executable, "tools/test-parity.py", self.root, "--package", output],
                        cwd=ROOT, check=True, timeout=90)
         subprocess.run(["node", "tools/test-sprites.mjs", output],

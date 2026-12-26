@@ -1,7 +1,7 @@
 {
   "id": "menu",
   "version": 1,
-  "script": "game/menu/scripts/menu.rhai",
+  "gameplay": "gallery-menu",
   "fixed_camera": true,
   "music": {"asset": "music-menu", "gain": 0.17},
   "required": [

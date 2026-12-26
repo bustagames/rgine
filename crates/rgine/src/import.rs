@@ -58,10 +58,12 @@ pub struct Options {
     adapter_version: u32,
     #[arg(long)]
     scene: String,
-    /// Folder for a new scene, which gets scenes/ and scripts/ inside it. Later
-    /// imports of the scene follow its registered files.
+    /// Folder for a new scene. Later imports follow its registered path.
     #[arg(long)]
     folder: Option<String>,
+    /// Rust gameplay module for a new scene. Defaults to the entry scene's owner.
+    #[arg(long)]
+    gameplay: Option<String>,
     #[arg(long, conflicts_with = "apply", required_unless_present = "apply")]
     plan: bool,
     #[arg(long)]
@@ -167,10 +169,10 @@ fn source_digest(bytes: &[u8], sidecar: Option<&[u8]>) -> String {
 
 fn fingerprint(document: &Value) -> Result<String> {
     let mut unsigned = document.clone();
-    // The script can move without counting as an edit of the scene. This name
-    // also keeps the fingerprints of scenes imported before files could move.
-    let id = document["id"].as_str().context("invalid import scene ID")?;
-    unsigned["script"] = json!(format!("import-{id}.rhai"));
+    unsigned
+        .as_object_mut()
+        .context("invalid import scene")?
+        .remove("gameplay");
     unsigned["data"]["rgineImport"]
         .as_object_mut()
         .context("invalid import provenance")?
@@ -245,7 +247,7 @@ pub fn run(workspace: &Workspace, options: Options) -> Result<Value> {
         provenance["sourceGuid"] = json!(guid);
     }
     let mut previous_hash = None;
-    let (path, script);
+    let (path, gameplay);
     if let Some(registered) = project.manifest.scenes.get(&scene).cloned() {
         let bytes = &project.sources[&registered];
         let existing: Value = serde_json::from_slice(bytes)?;
@@ -269,24 +271,33 @@ pub fn run(workspace: &Workspace, options: Options) -> Result<Value> {
             "imported scene {scene} contains edits; preserve them before refreshing the import"
         );
         previous_hash = Some(digest(bytes));
-        script = project.scenes[&scene].script.clone();
+        gameplay = project.scenes[&scene]
+            .gameplay
+            .clone()
+            .context("imported scene has no Rust gameplay owner")?;
+        ensure!(
+            options
+                .gameplay
+                .as_ref()
+                .is_none_or(|owner| owner == &gameplay),
+            "the gameplay owner of imported scene {scene} changed"
+        );
         path = registered;
     } else {
+        gameplay = options
+            .gameplay
+            .clone()
+            .or_else(|| project.scenes[&project.manifest.entry].gameplay.clone())
+            .context("the entry scene has no Rust gameplay owner; pass --gameplay")?;
         let folder = options
             .folder
             .or_else(|| uses_layout(&project).then(|| "game".to_owned()));
-        (path, script) = match folder {
+        path = match folder {
             Some(folder) => {
                 let folder = folder.trim_end_matches('/');
-                (
-                    format!("{folder}/scenes/{scene}.json"),
-                    format!("{folder}/scripts/{scene}.rhai"),
-                )
+                format!("{folder}/scenes/{scene}.json")
             }
-            None => (
-                format!("import-{scene}.json"),
-                format!("import-{scene}.rhai"),
-            ),
+            None => format!("import-{scene}.json"),
         };
     }
 
@@ -327,7 +338,7 @@ pub fn run(workspace: &Workspace, options: Options) -> Result<Value> {
         })
         .collect();
     let mut document = json!({
-        "version":1, "id":scene, "script":script,
+        "version":1, "id":scene, "gameplay":gameplay,
         "entities":entities, "data":{"rgineImport":provenance}
     });
     document["data"]["rgineImport"]["fingerprint"] = json!(fingerprint(&document)?);
@@ -346,7 +357,7 @@ pub fn run(workspace: &Workspace, options: Options) -> Result<Value> {
     );
     let mut result = json!({
         "adapter":options.adapter, "adapterVersion":ADAPTER_VERSION, "sourceHash":hash,
-        "scenePath":path, "scriptPath":script, "ids":ids, "sourceIds":source_ids,
+        "scenePath":path, "gameplay":gameplay, "ids":ids, "sourceIds":source_ids,
         "findings":mapping.findings, "revision":project_plan["revision"],
         "nextRevision":project_plan["nextRevision"], "applied":options.apply
     });

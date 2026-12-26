@@ -28,7 +28,6 @@ rgine-module-api = { workspace = true, optional = true }
 libm = "0.2"
 png = "0.18"
 toml = "0.9"
-rhai = { version = "1.27", default-features = false, features = ["std", "runtime-rng", "compact_str", "serde", "no_module", "no_time", "no_custom_syntax", "internals", "portable-math"] }
 rapier2d = {
     version = "=0.36.1",
     default-features = false,
@@ -47,8 +46,21 @@ rusqlite = { version = "0.37", features = ["bundled"], optional = true }
 cpal = { version = "0.18.2", optional = true }
 
 [dev-dependencies]
+rgine-module-api = { path = "../module-api" }
 tempfile = "3"
 
 [[test]]
 name = "modules"
+required-features = ["game-modules"]
+
+[[test]]
+name = "retention"
+required-features = ["game-modules"]
+
+[[test]]
+name = "logging"
+required-features = ["game-modules"]
+
+[[test]]
+name = "contracts"
 required-features = ["game-modules"]

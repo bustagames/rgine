@@ -57,18 +57,18 @@ rgine --project . import --adapter godot --adapter-version 1 --source originals/
 ```
 
 Plan returns the proposed batch and actionable findings without modifying
-project files. Apply registers the scene and its stub Rhai script in a
-recoverable transaction. A project that uses the
+project files. Apply registers a scene bound to the entry scene's Rust gameplay
+module in a recoverable transaction. Pass `--gameplay ID` to select another
+declared module. A project that uses the
 [recommended layout](architecture.md#recommended-project-layout) gets
-`game/scenes/imported.json` and `game/scripts/imported.rhai`. Others get
-`import-imported.json` and `import-imported.rhai` at the root. Pass
-`--folder game/puzzle` to use the `scenes/` and `scripts/` folders inside it.
-The result reports `scenePath` and `scriptPath`. Pass `--source-hash` and `--revision`
-from the plan to require that exact input. Re-import preserves the stub script
+`game/scenes/imported.json`; others get `import-imported.json` at the root.
+Pass `--folder game/puzzle` to place the scene under its `scenes/` folder.
+The result reports `scenePath` and `gameplay`. Pass `--source-hash` and `--revision`
+from the plan to require that exact input. Re-import preserves the owner
 and refuses to overwrite a scene that has been edited since the last import.
 The existing entry scene and source assets stay intact.
 
-You can move or rename the scene and its script, with
+You can move or rename the scene, with
 [`rgine move`](architecture.md#creating-and-moving-files) or by hand, and run
 the same import again. It follows the registered paths and ignores `--folder`.
 The original can move too. The import accepts its new path when the old file is

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "stage",
-  "script": "stage.rhai",
+  "gameplay": "fixture-lod",
   "fixed_camera": true,
   "entities": [
     {"id":"near","position":[-1,0,-4],"movable":true,

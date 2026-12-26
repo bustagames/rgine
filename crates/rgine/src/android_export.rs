@@ -13,7 +13,6 @@ pub struct AndroidBuild<'a> {
     pub host: &'a Path,
     pub output: &'a Path,
     pub development: bool,
-    pub harden: bool,
     pub profile_name: Option<&'a str>,
 }
 
@@ -78,9 +77,7 @@ impl AndroidBuild<'_> {
             !self.development || host.join("debug.keystore").is_file(),
             "missing Android development key, run tools/build-android"
         );
-        let mut bundle =
-            cook::run_with_progress(workspace, project, CookTarget::Android, progress)?;
-        let protection = bundle.compact_scripts(project, self.harden, progress)?;
+        let bundle = cook::run_with_progress(workspace, project, CookTarget::Android, progress)?;
         let (profile, signature) = if self.development {
             ("development", "debug")
         } else {
@@ -123,12 +120,10 @@ impl AndroidBuild<'_> {
         let mut index = json!({"target":"android","targetArch":"aarch64","revision":project.revision,
             "name":bundle.manifest.name,"files":files,"grids":bundle.stream["grids"],
             "materialGrids":bundle.stream["materialGrids"],"buildProfile":profile,"signature":signature,
-            "applicationId":id,"engine":export::artifact_engine(engine)});
+            "applicationId":id,"engine":export::artifact_engine(engine),
+            "reportEmail":bundle.manifest.report_email});
         if let Some(name) = self.profile_name {
             index["buildProfileName"] = json!(name);
-        }
-        if let Some(protection) = &protection {
-            index["protection"] = protection.clone();
         }
         crate::modules::describe(project, &mut index);
         let manifest = format!(
@@ -218,9 +213,6 @@ impl AndroidBuild<'_> {
         let mut report = json!({"target":"android","targetArch":"aarch64","revision":project.revision,
             "path":self.output,"buildId":index["buildId"],"entrypoint":"Game.apk","buildProfile":profile,"signature":signature,
             "applicationId":id,"packageFiles":entries.len(),"uncompressedBytes":size,"engine":engine,"cook":bundle.report});
-        if let Some(protection) = protection {
-            report["protection"] = protection;
-        }
         if let Some(limit) = limit {
             report["maxUncompressedBytes"] = json!(limit);
         }

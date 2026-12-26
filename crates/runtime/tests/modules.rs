@@ -39,7 +39,7 @@ impl GameModuleV1 for Probe {
         let mut output = TickOutputV1::state(json!({
             "calls": state.whole("calls").unwrap_or(0) + 1,
             "entered": input.phase == PhaseV1::Enter,
-            "script": input.scene_state,
+            "scene": input.scene_state,
             "at": input.poses.as_ref().map(|poses| poses["box"].position[0]),
             "entities": input.entities.to_vec(),
             "random": input.random.unit(),
@@ -75,6 +75,48 @@ impl GameModuleV1 for Probe {
     }
 }
 
+struct Owner;
+
+impl GameModuleV1 for Owner {
+    fn update(&self, input: TickInputV1, state: StateV1) -> Result<TickOutputV1, ModuleErrorV1> {
+        let mut state = state.into_value();
+        if state.get("ticks").is_none() {
+            state = json!({"ticks":0,"seen":0,"saved":null});
+        }
+        state["ticks"] = json!(state["ticks"].as_u64().unwrap_or(0) + 1);
+        if let Some(counter) = input.modules.get("counter") {
+            state["seen"] = counter["total"].clone();
+        }
+        if let Some(saved) = input.saved_checkpoint.as_deref() {
+            state["saved"] = saved.clone();
+        }
+        let mut output = TickOutputV1::state(state.clone());
+        output.request(CommandV1::SceneState(state))?;
+        if input.action("keep") {
+            output.request(CommandV1::CheckpointData(json!({"level":3})))?;
+        }
+        if input.action("both") {
+            output.request(CommandV1::Pose {
+                entity: "box".into(),
+                pose: PoseV1 {
+                    position: [5., 0., 0.],
+                    yaw: 0.,
+                },
+            })?;
+        }
+        if input.action("leave") {
+            output.request(CommandV1::Transition("hall".into()))?;
+        }
+        Ok(output)
+    }
+}
+
+static OWNER: ModuleV1 = ModuleV1 {
+    id: "owner",
+    state_version: 1,
+    create: || Box::new(Owner),
+};
+
 static COUNTER: ModuleV1 = ModuleV1 {
     id: "counter",
     state_version: 2,
@@ -86,7 +128,7 @@ static PROBE: ModuleV1 = ModuleV1 {
     create: || Box::new(Probe),
 };
 
-static LINKED: [LinkedModule; 2] = [
+static LINKED: [LinkedModule; 3] = [
     LinkedModule {
         module: &COUNTER,
         source: "c",
@@ -94,6 +136,10 @@ static LINKED: [LinkedModule; 2] = [
     LinkedModule {
         module: &PROBE,
         source: "p",
+    },
+    LinkedModule {
+        module: &OWNER,
+        source: "o",
     },
 ];
 
@@ -125,23 +171,17 @@ interface = "v1"
 state_version = 1
 scenes = ["room", "hall"]
 capabilities = ["scene-state", "poses", "presentation"]
+[[modules]]
+id = "owner"
+interface = "v1"
+state_version = 1
+scenes = ["room", "hall"]
+capabilities = ["module-states", "scene-state", "checkpoint", "presentation"]
 "#;
-const SCRIPT: &str = r#"fn update(state, event) {
-    if state == #{} { state = #{ticks: 0, seen: 0, saved: ()}; }
-    state.ticks += 1;
-    let counter = event.modules.get("counter");
-    if counter != () { state.seen = counter.total; }
-    if event.input.saved != () { state.saved = event.input.saved; }
-    let result = #{state: state};
-    if "keep" in event.input.actions { result.checkpoint = #{level: 3}; }
-    if "both" in event.input.actions { result.poses = #{box: [5.0, 0.0, 0.0, 0.0]}; }
-    if "leave" in event.input.actions { result.scene = "hall"; }
-    result
-}"#;
 
 fn project(manifest: &str, order: Value) -> Result<Project> {
     let scene = |id: &str, order: &Value| {
-        json!({"version":1, "id":id, "script":"room.rhai", "module_order":order,
+        json!({"version":1, "id":id, "gameplay":"owner", "module_order":order,
             "required":["box"], "entities":[
             {"id":"box", "movable":true, "position":[4, 0, 0], "components":{"asset":"box"}}, {"id":"wall", "position":[0, 0, 0]}]})
         .to_string()
@@ -154,7 +194,7 @@ fn project(manifest: &str, order: Value) -> Result<Project> {
             "game.toml" => manifest.to_owned(),
             "room.json" => scene("room", &order),
             "hall.json" => scene("hall", &json!([])),
-            _ => SCRIPT.to_owned(),
+            _ => anyhow::bail!("unexpected fixture file {path}"),
         }
         .into_bytes())
     })
@@ -199,9 +239,9 @@ fn participants_see_the_last_committed_values() -> Result<()> {
     );
     game.step(&press(&["increment", "move"]))?;
     assert_eq!(game.frame.modules["counter"], json!({"total": 1}));
-    // The script and the module both read what the tick started with.
+    // Every module reads the values committed before this tick.
     assert_eq!(game.frame.state["seen"], 0);
-    assert_eq!(game.frame.modules["probe"]["script"]["ticks"], 1);
+    assert_eq!(game.frame.modules["probe"]["scene"]["ticks"], 1);
     assert_eq!(game.frame.modules["probe"]["at"], 4);
     assert_eq!(game.frame.poses["box"], [1., 0., 0., 0.]);
     game.step(&press(&[]))?;
@@ -234,7 +274,7 @@ fn a_rejected_tick_changes_nothing_and_play_continues() -> Result<()> {
         &mut game,
         &press(&["move", "both"]),
         "RG-MODULE",
-        "both set the pose of box",
+        "module owner: [\"pose\",\"box\",5.0,0.0,0.0,0.0] repeats a request",
     )?;
     let mut held = start()?;
     held.step(&press(&["increment"]))?;
@@ -269,18 +309,18 @@ fn a_panic_ends_the_session() -> Result<()> {
 }
 
 #[test]
-fn saves_keep_modules_beside_the_script() -> Result<()> {
+fn saves_keep_scene_state_beside_module_states() -> Result<()> {
     let manifest = MANIFEST.replace(r#"["scene-state", "#, r#"["checkpoint", "scene-state", "#);
     let open = || Session::start(project(&manifest, json!([]))?, 7);
     let mut game = open()?;
     game.step(&press(&["increment", "keep"]))?;
-    let first = game.frame.checkpoint.clone().expect("a script checkpoint");
+    let first = game.frame.checkpoint.clone().expect("a scene checkpoint");
     assert_eq!(first["level"], 3);
     assert_eq!(
         first["modules"]["counter"],
         json!({"interface":"v1", "version":2, "state":{"total":1}})
     );
-    // A module that saves alone does not erase the script's progress.
+    // A module that saves alone does not erase scene progress.
     game.step(&press(&["increment", "save"]))?;
     let saved = game.frame.checkpoint.clone().expect("a module checkpoint");
     assert_eq!(saved["level"], 3);
@@ -344,7 +384,7 @@ fn scenes_choose_their_modules_and_order() -> Result<()> {
     assert_eq!(game.frame.modules["counter"]["total"], 1);
 
     // Order changes the record of a replay, not its result.
-    let mut swapped = Session::start(project(MANIFEST, json!(["probe", "counter"]))?, 7)?;
+    let mut swapped = Session::start(project(MANIFEST, json!(["probe", "counter", "owner"]))?, 7)?;
     let mut game = start()?;
     for session in [&mut swapped, &mut game] {
         session.step(&press(&["increment", "move"]))?;

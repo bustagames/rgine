@@ -1,0 +1,10 @@
+[package]
+name = "fixture-lod"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rgine-module-api = "1"
+
+[workspace]

@@ -1,7 +1,10 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
+: "${RGINE_MODULE_TARGET_DIR:=$PWD/target/module-runners}"
+export RGINE_MODULE_TARGET_DIR
 python3 tools/check-tree.py
+python3 tools/test-test-suite.py
 tools/cargo fmt --all --check
 python3 tools/licenses.py
 tools/cargo clippy --locked --workspace --all-targets -- -D warnings
@@ -11,24 +14,33 @@ tools/cargo test --locked -p rgine-runtime --no-default-features
 # The host as a closed platform builds it, without the save database.
 tools/cargo clippy --locked -p rgine-host --no-default-features --all-targets -- -D warnings
 tools/cargo test --locked -p rgine-host --no-default-features
-tools/cargo test --locked -p rgine-runtime --features scene-inspector inspector::tests
-tools/cargo clippy --locked -p rgine-runtime --features scene-inspector,physics-2d,physics-3d --all-targets -- -D warnings
-tools/cargo test --locked -p rgine-runtime --features scene-inspector,physics-2d,physics-3d --lib inspector
+tools/cargo test --locked -p rgine-host --features game-modules
+tools/cargo test --locked -p rgine-runtime --features scene-inspector,game-modules inspector::tests
+tools/cargo clippy --locked -p rgine-runtime --features scene-inspector,physics-2d,physics-3d,game-modules --all-targets -- -D warnings
+tools/cargo test --locked -p rgine-runtime --features scene-inspector,physics-2d,physics-3d,game-modules --lib inspector
 tools/cargo clippy --locked -p rgine-runtime --features game-modules --all-targets -- -D warnings
+tools/cargo test --locked -p rgine-runtime --features game-modules --lib motion::tests
 tools/cargo test --locked -p rgine-runtime --features game-modules --test modules
+tools/cargo test --locked -p rgine-runtime --features game-modules --test invariants
+tools/cargo test --locked -p rgine-runtime --features game-modules --test retention
+tools/cargo test --locked -p rgine-runtime --features game-modules --test logging
+tools/cargo test --locked -p rgine-runtime --features game-modules,physics-2d,physics-3d --test contracts
 tools/cargo test --locked -p rgine-runtime --features physics-2d physics2d --lib
 tools/cargo test --locked -p rgine-runtime --features physics-3d physics3d --lib
 # The workspace build leaves out the native player and its audio device.
 tools/cargo clippy --locked -p rgine-render --features desktop-player --all-targets -- -D warnings
 tools/cargo test --locked -p rgine-render --features desktop-player
+tools/cargo test --locked -p rgine-render --features game-modules --lib
 tools/cargo test --locked -p rgine-runtime --features audio-device audio --lib
 tools/cargo build --locked -p rgine
 python3 tools/test-mcp.py
 python3 tools/test-batch.py
 python3 tools/test-jobs.py
 python3 tools/test-cook.py
+target/debug/rgine --project fixtures/physics modules build
 target/debug/rgine --project fixtures/physics test --scenario crossing --target web
 python3 tools/test-modules.py
+python3 tools/test-rust-gameplay.py
 python3 tools/test-instance-grid.py
 python3 fixtures/signal-vault/source/generate.py --check
 python3 tools/test-cli.py

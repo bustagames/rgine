@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "room",
-  "script": "room.rhai",
+  "gameplay": "counter",
   "fixed_camera": true,
   "required": ["ui-room"]
 }

@@ -34,6 +34,18 @@ try {
             if (!response.ok() && !response.url().endsWith("/favicon.ico")) errors.push(response.url());
         });
         await page.goto(base + mount);
+        const roadmap = page.locator('.roadmap-home .more');
+        const next = page.locator('.roadmap-preview li').first();
+        const nextVersion = await next.locator('strong').textContent();
+        const nextTitle = await next.locator('span').textContent();
+        assert.equal(await roadmap.getAttribute('href'), 'site/roadmap.html');
+        await roadmap.click();
+        await page.waitForURL(`${base}${mount}site/roadmap.html`);
+        assert.deepEqual(await page.locator('.release-number').allTextContents(),
+            ['0.2','0.3','0.4','0.5','0.6','0.7','0.8','0.9','1.0']);
+        const nextRelease = page.locator('.release').filter({has: page.getByText(nextVersion, {exact:true})});
+        assert.equal(await nextRelease.locator('h3').textContent(), nextTitle);
+        await page.goto(base + mount);
         const links = await page.locator("nav a").evaluateAll(all => all.map(link => link.href));
         const pages = [page.url(), ...links.filter(link => link.startsWith(base))];
         assert.equal(pages.length, 4, "home page and its sub-pages");
@@ -48,6 +60,15 @@ try {
                 if (!index) {
                     const button = await page.locator(".play").boundingBox();
                     assert(button.y + button.height < 640, "play button is below the first screen");
+                    const github = page.locator(".hero-actions .source");
+                    const source = await github.boundingBox();
+                    assert.equal(await github.getAttribute("href"), "https://github.com/ricardobusta/rgine");
+                    assert(source.y + source.height < 700, "GitHub button is below the first screen");
+                    if (width > 640) {
+                        assert(Math.abs(source.y - button.y) < 2, "hero buttons are not side by side");
+                    } else {
+                        assert(source.y >= button.y + button.height, "hero buttons overlap on mobile");
+                    }
                 }
                 if (process.argv[3]) await page.screenshot({path:join(process.argv[3], `page${index}-${width}.png`), fullPage:true});
             }

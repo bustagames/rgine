@@ -11,7 +11,10 @@ mod output;
 mod random;
 mod state;
 
-pub use output::{CommandV1, TickOutputV1};
+pub use output::{
+    ClipPlayV1, CommandV1, CrowdControlV1, ParticleBurstV1, PhysicsCommandV1, PhysicsOpV1,
+    PresentationCueV1, ServiceRequestV1, SpriteV1, StyledSpriteV1, TickOutputV1, TileEditV1,
+};
 pub use random::RandomV1;
 /// JSON values for [`StateV1`].
 pub use serde_json::{Value, json};
@@ -95,7 +98,7 @@ macro_rules! export_module {
 pub enum PhaseV1 {
     /// The scene has just been entered. No time passes.
     Enter,
-    /// A live edit changed scene data or scripts. No time passes.
+    /// A live edit changed scene data. No time passes.
     Reload,
     /// One fixed tick of `1 / TICK_RATE` seconds.
     Step,
@@ -123,20 +126,96 @@ pub struct PoseV1 {
     pub yaw: f64,
 }
 
-/// Everything a module can know about a tick. Every participant of the tick,
-/// including the scene script, sees the values that the last tick committed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LifecycleV1 {
+    Suspend,
+    Resume,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PointerPhaseV1 {
+    Down,
+    Move,
+    Up,
+    Cancel,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PointerV1 {
+    pub id: u32,
+    pub phase: PointerPhaseV1,
+    pub x: f32,
+    pub y: f32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ServiceResultV1 {
+    pub capability: String,
+    pub attempt: String,
+    pub status: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ActionSourceV1 {
+    pub action: String,
+    pub device: String,
+    pub player: u8,
+}
+
+/// Everything a module can know about a tick. Every participant sees the
+/// values that the last tick committed.
 #[derive(Clone, Debug)]
 pub struct TickInputV1 {
     pub tick: u64,
+    pub seed: u32,
     pub phase: PhaseV1,
     pub scene: String,
+    /// Logical scene viewport in pixels.
+    pub viewport: [u32; 2],
+    /// Top, right, bottom and left safe-area insets in logical pixels.
+    pub viewport_insets: [u32; 4],
+    /// Main camera origin after movement and collision for this tick.
+    pub view_origin: [f32; 3],
+    /// Main camera forward ray after movement and look input for this tick.
+    pub view_direction: [f32; 3],
+    /// Entity currently targeted by the main camera, if any.
+    pub target: Option<String>,
+    /// Properties of the targeted scene entity, if any.
+    pub target_properties: Option<Map<String, Value>>,
+    /// Explicit replay or host calendar in milliseconds.
+    pub calendar: i64,
+    pub lifecycle: Option<LifecycleV1>,
+    /// Whether the most recent press came from touch input.
+    pub touch: bool,
+    /// Scene pointer events in logical coordinates.
+    pub pointers: Vec<PointerV1>,
+    /// Validated platform service callbacks for this tick.
+    pub services: Vec<ServiceResultV1>,
+    /// Validated scene data on enter and reload. Read it into game-owned state
+    /// when a data edit needs to affect later ticks.
+    pub data: Option<Arc<Value>>,
     /// All players together.
     pub controls: ControlsV1,
     /// Each player in order, starting with player 1.
     pub players: Vec<ControlsV1>,
+    pub player_status: Vec<String>,
+    pub sources: Vec<ActionSourceV1>,
+    pub locale: String,
+    pub local_player: u8,
+    pub view_state: Option<Value>,
     /// Stable IDs of the scene's entities, in scene order.
     pub entities: Arc<[String]>,
-    /// State of the scene script. Needs the `scene-state` capability.
+    /// Whether this step received a saved checkpoint.
+    pub saved: bool,
+    /// The scene-owned portion of a checkpoint supplied on this step.
+    pub saved_checkpoint: Option<Arc<Value>>,
+    /// Current physics world and events when the scene has a physics world.
+    pub physics: Option<Arc<Value>>,
+    /// Animation playback state committed on the previous tick.
+    pub animations: Option<Arc<Value>>,
+    /// Previous committed states of all modules. Needs `module-states`.
+    pub modules: Arc<Map<String, Value>>,
+    /// State projected to the scene HUD. Needs the `scene-state` capability.
     pub scene_state: Option<Value>,
     /// Poses of the movable entities. Needs the `poses` capability.
     pub poses: Option<Map<String, PoseV1>>,

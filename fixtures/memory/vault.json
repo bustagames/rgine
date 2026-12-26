@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "vault",
-  "script": "room.rhai",
+  "gameplay": "fixture-memory",
   "data": {"next":"north"},
   "fixed_camera": true,
   "spawn": [0, 1, 4],

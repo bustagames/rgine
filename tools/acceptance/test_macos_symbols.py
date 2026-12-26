@@ -12,41 +12,40 @@ class MacSymbols(ProjectCase):
     def test_m2_11_native_hardened_scripts(self):
         self.assertEqual(sys.platform, "darwin", "run this case in the native-macos lane")
         self.copy_project("fixtures/failures")
-        script_path = self.root / "stage.rhai"
-        source = script_path.read_text()
+        source_path = self.root / "gameplay/src/lib.rs"
+        source = source_path.read_text()
         plain = self.root / ".rgine/builds/plain.app"
-        compact = self.root / ".rgine/builds/compact.app"
+        changed = self.root / ".rgine/builds/changed.app"
         archives = self.root / "kept"
 
-        def packaged_script(output):
+        def packaged_files(output):
             resources = output / "Contents/Resources"
             index = json.loads((resources / "project.json").read_text())
-            return index, (resources / index["files"]["stage.rhai"]).read_bytes()
+            return index, {path.name for path in output.rglob("*") if path.is_file()}
 
+        self.invoke("modules", "build", "--target", "macos")
         self.invoke("export", "--development", "--target", "macos", "--output", plain)
-        plain_index, plain_script = packaged_script(plain)
-        self.assertEqual(plain_script.decode(), source)
+        plain_index, plain_files = packaged_files(plain)
+        self.assertNotIn("lib.rs", plain_files)
         self.assertNotIn("protection", plain_index)
 
-        script_path.write_text(source.replace(
-            'state = #{ticks:0, saved:0, stuck:false};',
-            'state = #{ticks:0, saved:0, stuck:false}; broken_rule();'))
+        source_path.write_text(source.replace('let mut state = if input.phase == PhaseV1::Enter {',
+            'if input.phase == PhaseV1::Enter { return Err(ModuleErrorV1::new("injected", "injected failure")); }\n        let mut state = if input.phase == PhaseV1::Enter {'))
+        self.invoke("modules", "build", "--target", "macos")
         report = self.invoke("export", "--development", "--target", "macos",
-                             "--harden", "--symbols", archives, "--output", compact)
-        index, compact_script = packaged_script(compact)
-        self.assertEqual(index["protection"], report["protection"])
-        self.assertEqual(index["protection"]["scripts"], "rhai-compact")
-        self.assertLess(len(compact_script), len(source))
-        self.assertNotIn(b"Each action injects one failure", compact_script)
+                             "--symbols", archives, "--output", changed)
+        index, changed_files = packaged_files(changed)
+        self.assertNotEqual(index["buildId"], plain_index["buildId"])
+        self.assertNotIn("lib.rs", changed_files)
+        self.assertNotIn("archive.json", changed_files)
         archive = archives / report["buildId"]
         self.assertEqual(report["symbols"], str(archive))
-        self.assertFalse(str(archive).startswith(str(compact)))
-        self.assertEqual((archive / "scripts/stage.rhai").read_text(), script_path.read_text())
-        self.assertTrue(json.loads((archive / "archive.json").read_text())["scripts"]["stage.rhai"])
+        self.assertFalse(str(archive).startswith(str(changed)))
+        self.assertIn("modules", json.loads((archive / "archive.json").read_text()))
 
-        home = self.root / "compact-home"
+        home = self.root / "changed-home"
         home.mkdir()
-        player = compact / "Contents/MacOS/rgine-player"
+        player = changed / "Contents/MacOS/rgine-player"
         try:
             subprocess.run([player], cwd=self.root, capture_output=True, text=True,
                            env=dict(os.environ, HOME=str(home)), timeout=12)
@@ -54,22 +53,25 @@ class MacSymbols(ProjectCase):
             pass  # The error window stays open until a person dismisses it.
         log = home / "Library/Application Support/Rgine/logs/Rgine-failure-probes.log"
         text = log.read_text() if log.exists() else ""
-        self.assertIn("RG-SCRIPT: stage.rhai:", text)
+        self.assertIn("RG-MODULE: module fixture-failures failed in enter", text)
         explained = subprocess.run([CLI, "--project", self.root, "explain-error",
                                     "--symbols", archives], input=text, text=True,
                                    capture_output=True, timeout=30, check=True)
-        script = json.loads(explained.stdout)["script"]
-        self.assertEqual((script["path"], script["line"], script["function"]),
-                         ("stage.rhai", 3, "broken_rule"))
+        resolved = json.loads(explained.stdout)
+        self.assertEqual(resolved["code"], "RG-MODULE")
+        self.assertEqual(resolved["buildId"], report["buildId"])
+        self.assertIn("injected failure", resolved["message"])
 
     def test_m2_24_macos_error_lookup(self):
         self.assertEqual(sys.platform, "darwin", "run this case in the native-macos lane")
         self.copy_project("fixtures/failures")
-        source = (self.root / "stage.rhai").read_text()
+        source_path = self.root / "gameplay/src/lib.rs"
+        source = source_path.read_text()
         archives = self.root / "kept"
 
         def package(name):
             output = self.root / f".rgine/builds/{name}.app"
+            self.invoke("modules", "build", "--target", "macos")
             report = self.invoke("export", "--development", "--target", "macos",
                                  "--symbols", archives, "--output", output)
             archive = archives / report["buildId"]
@@ -77,7 +79,7 @@ class MacSymbols(ProjectCase):
             self.assertEqual(report["symbols"], str(archive))
             self.assertTrue((archive / "rgine-player").is_file(),
                             "build the player with tools/build-macos")
-            self.assertTrue((archive / "scripts/stage.rhai").is_file())
+            self.assertIn("modules", json.loads((archive / "archive.json").read_text()))
 
             # Exercise the release error wording using a development export;
             # the CLI requires a clean pinned engine for a release export.
@@ -88,7 +90,7 @@ class MacSymbols(ProjectCase):
 
             player = output / "Contents/MacOS/rgine-player"
             packaged = {path.name for path in output.rglob("*") if path.is_file()}
-            self.assertFalse(packaged & {"archive.json", "stage.rhai", "rgine-player.dSYM"})
+            self.assertFalse(packaged & {"archive.json", "lib.rs", "rgine-player.dSYM"})
             sections = subprocess.run(["otool", "-l", player], text=True,
                                       capture_output=True, check=True).stdout
             self.assertNotIn("__DWARF", sections)
@@ -119,22 +121,18 @@ class MacSymbols(ProjectCase):
             return text[match.start():]
 
         # A failure on entry supplies a real error report without macOS key
-        # injection or Accessibility permission. It keeps the source line.
-        self.assertIn('state = #{ticks:0, saved:0, stuck:false};', source)
-        script_path = self.root / "stage.rhai"
-        script_path.write_text(source.replace(
-            'state = #{ticks:0, saved:0, stuck:false};',
-            'state = #{ticks:0, saved:0, stuck:false}; broken_rule();'))
-        script_report, _, script_player = package("script")
-        script_error = logged(script_player, "script-home", r"RG-SCRIPT: stage\.rhai:.*injected failure")
-        self.assertIn(f"Build: {script_report['buildId']} (release)", script_error)
-        script = explain(script_error)["script"]
-        self.assertEqual((script["path"], script["line"], script["column"], script["function"]),
-                         ("stage.rhai", 3, 5, "broken_rule"))
-        self.assertEqual((script["callers"][0]["line"], script["callers"][0]["function"]),
-                         (8, "update"))
+        # injection or Accessibility permission.
+        self.assertIn('let mut state = if input.phase == PhaseV1::Enter {', source)
+        source_path.write_text(source.replace('let mut state = if input.phase == PhaseV1::Enter {',
+            'if input.phase == PhaseV1::Enter { return Err(ModuleErrorV1::new("injected", "injected failure")); }\n        let mut state = if input.phase == PhaseV1::Enter {'))
+        module_report, _, module_player = package("module")
+        module_error = logged(module_player, "module-home", r"RG-MODULE: .*injected failure")
+        self.assertIn(f"Build: {module_report['buildId']} (release)", module_error)
+        resolved = explain(module_error)
+        self.assertEqual(resolved["code"], "RG-MODULE")
+        self.assertIn("injected failure", resolved["message"])
 
-        script_path.write_text(source)
+        source_path.write_text(source)
         panic_report, archive, panic_player = package("panic")
         panic = logged(panic_player, "panic-home", r"RG-PANIC:.*?Stack:\n",
                        RGINE_PANIC_TICK="0")
@@ -148,4 +146,4 @@ class MacSymbols(ProjectCase):
         other = panic.replace(panic_report["buildId"], "0123456789abcdef")
         self.assertIn("no archive for build 0123456789abcdef", explain(other, ok=False))
         self.assertIn("belongs to build", explain(other, folder=archive, ok=False))
-        self.assertIn("no build ID", explain("RG-SCRIPT: x", ok=False))
+        self.assertIn("no build ID", explain("RG-MODULE: x", ok=False))

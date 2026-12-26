@@ -736,7 +736,7 @@ impl Renderer {
     }
 }
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(all(test, not(target_arch = "wasm32"), feature = "game-modules"))]
 mod tests {
     use crate::{Offscreen, capture};
     use anyhow::Result;
@@ -773,7 +773,7 @@ mod tests {
             .collect();
         encoder.write_header()?.write_image_data(&texels)?;
         let scene = |id: &str, cameras: &Value| {
-            json!({"id":id, "version":1, "script":"room.rhai", "atlas":"atlas", "fixed_camera":true,
+            json!({"id":id, "version":1, "gameplay":"render-test", "data":{"probe":"camera-composition"}, "atlas":"atlas", "fixed_camera":true,
                 "spawn":[0,0,0], "ambient":[0,1,0], "sky":[[0,1,0],[0,0.2,0]],
                 "lighting":{"ambient":[1,1,1],"sunlight":[0,0,0]}, "cameras":cameras,
                 "entities":[{"id":"wall","movable":true,"position":[0,0.55,-3],"components":{"asset":"wall"}}]})
@@ -792,15 +792,16 @@ b="b.json"
 [assets]
 wall={path="wall.rgm"}
 atlas={path="atlas.png"}
+[[modules]]
+id="render-test"
+interface="v1"
+state_version=1
+scenes=["a","b"]
+capabilities=["presentation"]
 "#
                 .to_vec(),
                 "a.json" => serde_json::to_vec(&scenes[0])?,
                 "b.json" => serde_json::to_vec(&scenes[1])?,
-                "room.rhai" => br#"fn update(s,e) {
-                    for id in ["a","b"] { if id in e.input.actions { return #{state:s, scene:id}; } }
-                    #{state:s, sprites:[[0,0,8,8,4,4]]}
-                }"#
-                .to_vec(),
                 "wall.rgm" => wall(),
                 "atlas.png" => atlas.clone(),
                 _ => anyhow::bail!("unexpected fixture file {path}"),

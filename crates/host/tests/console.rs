@@ -7,9 +7,13 @@ use rgine_host::{
     player::run,
     ui_layout::HudLayout,
 };
+use rgine_module_api::{
+    CommandV1, GameModuleV1, LifecycleV1, ModuleErrorV1, ModuleV1, PhaseV1, StateV1, TickInputV1,
+    TickOutputV1,
+};
 use rgine_runtime::{
-    AudioMixer, BundlePlayer, Defect, Gamepad, MusicTrack, PointerPhase, Project, Session,
-    SpatialVoice, Viewport,
+    AudioMixer, BundlePlayer, Defect, Gamepad, LinkedModule, MusicTrack, PointerPhase, Project,
+    Session, SpatialVoice, Viewport,
 };
 use serde_json::{Value, json};
 use std::{
@@ -35,28 +39,70 @@ room = "room.json"
 path = "room.html"
 [assets.tone]
 path = "tone.wav"
+[[modules]]
+id = "console-test"
+interface = "v1"
+state_version = 1
+scenes = ["room"]
+capabilities = ["scene-state", "checkpoint", "presentation"]
 "#;
 
-const SCRIPT: &str = r#"
-fn update(state, event) {
-    let input = event.input;
-    if event.phase == "enter" { state = #{jumps:0, taps:0, suspends:0, resumes:0, restored:0}; }
-    if input.saved != () { state.jumps = input.saved.jumps; state.restored += 1; }
-    if input.lifecycle == "resume" { state.resumes += 1; }
-    if input.lifecycle == "suspend" {
-        state.suspends += 1;
-        return #{state:state, checkpoint:#{jumps:state.jumps}};
+struct ConsoleTest;
+impl GameModuleV1 for ConsoleTest {
+    fn update(
+        &self,
+        input: TickInputV1,
+        saved: StateV1,
+    ) -> std::result::Result<TickOutputV1, ModuleErrorV1> {
+        let mut state = if input.phase == PhaseV1::Enter {
+            json!({"jumps":0,"taps":0,"suspends":0,"resumes":0,"restored":0})
+        } else {
+            saved.into_value()
+        };
+        if let Some(checkpoint) = input.saved_checkpoint.as_deref() {
+            state["jumps"] = checkpoint["jumps"].clone();
+            state["restored"] = json!(state["restored"].as_u64().unwrap_or(0) + 1);
+        }
+        if input.lifecycle == Some(LifecycleV1::Resume) {
+            state["resumes"] = json!(state["resumes"].as_u64().unwrap_or(0) + 1);
+        }
+        if input.lifecycle == Some(LifecycleV1::Suspend) {
+            state["suspends"] = json!(state["suspends"].as_u64().unwrap_or(0) + 1);
+        } else if input.phase == PhaseV1::Step {
+            if input.action("break") {
+                return Err(ModuleErrorV1::new("injected", "injected failure"));
+            }
+            if input.action("tap") {
+                state["taps"] = json!(state["taps"].as_u64().unwrap_or(0) + 1);
+            }
+            if input.action("jump") {
+                state["jumps"] = json!(state["jumps"].as_u64().unwrap_or(0) + 1);
+            }
+        }
+        let mut output = TickOutputV1::state(state.clone());
+        output.request(CommandV1::SceneState(state.clone()))?;
+        if input.lifecycle == Some(LifecycleV1::Suspend) {
+            output.request(CommandV1::CheckpointData(json!({"jumps":state["jumps"]})))?;
+        }
+        if input.phase == PhaseV1::Step && input.action("jump") {
+            output.request(CommandV1::Sound("tone".into()))?;
+        }
+        Ok(output)
     }
-    if event.phase != "step" { return #{state:state}; }
-    if "break" in input.actions { throw "injected failure"; }
-    if "tap" in input.actions { state.taps += 1; }
-    if "jump" in input.actions {
-        state.jumps += 1;
-        return #{state:state, sound:"tone"};
-    }
-    #{state:state}
 }
-"#;
+static CONSOLE: ModuleV1 = ModuleV1 {
+    id: "console-test",
+    state_version: 1,
+    create: || Box::new(ConsoleTest),
+};
+static LINKED: [LinkedModule; 1] = [LinkedModule {
+    module: &CONSOLE,
+    source: "test",
+}];
+#[unsafe(no_mangle)]
+fn rgine_game_modules() -> &'static [LinkedModule] {
+    &LINKED
+}
 
 const HUD: &str = r#"<style>
 .jumps{position:absolute;left:24px;top:24px;width:200px;height:40px;background:#26304a;color:#fff}
@@ -338,9 +384,8 @@ fn package() -> Result<impl Fn() -> Result<BundlePlayer>> {
         ("game.toml", MANIFEST.as_bytes()),
         (
             "room.json",
-            br#"{"version":1,"id":"room","script":"room.rhai","required":["ui-room","tone"]}"#,
+            br#"{"version":1,"id":"room","gameplay":"console-test","required":["ui-room","tone"]}"#,
         ),
-        ("room.rhai", SCRIPT.as_bytes()),
         ("room.html", HUD.as_bytes()),
         (
             "tone.wav",
@@ -432,7 +477,10 @@ fn a_console_plays_saves_and_restores_without_a_window() -> Result<()> {
             Send(Event::Suspend),
             // The save is there before the engine asks for the next event.
             Until("save", |system| {
-                assert_eq!(saved(system), &json!({"jumps":1}));
+                let checkpoint = saved(system);
+                assert_eq!(checkpoint["jumps"], 1);
+                assert_eq!(checkpoint["modules"]["console-test"]["version"], 1);
+                assert_eq!(checkpoint["modules"]["console-test"]["state"]["jumps"], 1);
                 true
             }),
             Send(Event::Resume),
@@ -446,7 +494,7 @@ fn a_console_plays_saves_and_restores_without_a_window() -> Result<()> {
     assert!(system.peak > 0.01, "the console heard nothing");
     assert_eq!(system.renderers, 1);
     assert!(system.messages.is_empty());
-    assert_eq!(saved(&system), &json!({"jumps":2}));
+    assert_eq!(saved(&system)["jumps"], 2);
 
     let (result, system) = play(
         "development",
@@ -457,7 +505,7 @@ fn a_console_plays_saves_and_restores_without_a_window() -> Result<()> {
         })],
     )?;
     result?;
-    assert_eq!(saved(&system), &json!({"jumps":2}));
+    assert_eq!(saved(&system)["jumps"], 2);
     Ok(())
 }
 
@@ -471,7 +519,7 @@ fn a_controller_answers_the_error_window() -> Result<()> {
             Pad(&[0]),
             Until("jump", |system| system.count("jumps") == 1),
             Pad(&[]),
-            // A script error keeps the last tick behind the window.
+            // A gameplay error keeps the last tick behind the window.
             Pad(&[3]),
             Until("window", |system| {
                 system.shows("Continue") && system.count("jumps") == 1

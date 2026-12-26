@@ -28,3 +28,11 @@ blend = "alpha"
 
 [tests]
 visit = "visit.json"
+
+[[modules]]
+id = "fixture-materials"
+crate = "gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["outside", "inside"]
+capabilities = ["scene-state"]

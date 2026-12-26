@@ -133,7 +133,6 @@ pub struct WebBuild<'a> {
     pub output: &'a Path,
     pub development: bool,
     pub itch: bool,
-    pub harden: bool,
     pub encrypt_assets: bool,
     pub inspector: bool,
     pub version_label: bool,
@@ -153,7 +152,6 @@ impl WebBuild<'_> {
             output,
             development,
             itch,
-            harden,
             encrypt_assets,
             inspector,
             version_label,
@@ -173,9 +171,8 @@ impl WebBuild<'_> {
                 "select the browser player"
             }
         })?;
-        let mut bundle =
+        let bundle =
             cook::run_with_progress(workspace, project, rgine_runtime::CookTarget::Web, progress)?;
-        let protection = bundle.compact_scripts(project, harden, progress)?;
         let cook::Bundle {
             stream,
             manifest,
@@ -317,7 +314,7 @@ impl WebBuild<'_> {
         let mut index = json!({"revision":project.revision,"name":manifest.name,"files":files,"stream":stream,
         "sizes":sizes,"playerBytes":fs::metadata(root.join("rgine_render_bg.wasm"))?.len(),
         "assets":manifest.assets,"actions":manifest.actions,"engine":artifact_engine,"saveId":manifest.save_id,
-        "localization":manifest.localization,
+        "localization":manifest.localization,"reportEmail":manifest.report_email,
         "buildProfile":if development {"development"} else {"release"}});
         if let Some(settings) = &manifest.input {
             index["inputBindings"] = json!(settings.resolve(&manifest.actions)?);
@@ -334,9 +331,6 @@ impl WebBuild<'_> {
         }
         if !sprite_textures.is_empty() {
             index["spriteTextures"] = json!(sprite_textures);
-        }
-        if let Some(protection) = &protection {
-            index["protection"] = protection.clone();
         }
         if let Some(media) = &media {
             index["mediaEncryption"] = media.metadata();

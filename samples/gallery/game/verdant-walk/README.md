@@ -42,7 +42,7 @@ Reported by the owner; tracked here as each change is verified.
 
 - [x] Extend the bridge across the pool to both banks and move shoreline rocks
   away from its railing. The owner identified this as the disconnected object.
-- [ ] Improve the water's appearance at close range, where it looks plasticky.
+- [x] Soften the water's close-range sheen and remove the bright surface lace.
 - [x] Join the waterfall ribbons into a continuous sheet with ripples.
-- [ ] Give the sky a stronger sense of depth and an enveloping 3D dome; the
-  current skybox feels flat.
+- [x] Add a second, slower cloud layer to the ray-based sky dome and strengthen
+  the atmosphere behind the distant geometry.

@@ -43,3 +43,11 @@ path = "chime.wav"
 
 [tests]
 cycle = "cycle.json"
+
+[[modules]]
+id = "fixture-memory"
+crate = "gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["north", "south", "vault"]
+capabilities = ["presentation", "scene-state"]

@@ -31,25 +31,28 @@ class Layout(ProjectCase):
     def test_m2_35_new_project(self):
         (self.root / ".gitignore").write_text("*.tmp\n")
         self.scaffold('Quotes "and" more')
+        roots = {path.name for path in self.root.iterdir()}
+        self.assertEqual(roots, {"game.toml", "game", ".gitignore", ".rgine"})
+        self.build_modules()
+        self.assertTrue((self.root / "rgine.modules.lock").is_file())
         self.assertEqual(self.invoke("validate")["name"], 'Quotes "and" more')
         guide = subprocess.run([CLI, "--project", self.root, "guide"], cwd=ROOT,
                                check=True, capture_output=True, text=True).stdout
         self.assertIn("rgine validate", guide)
         self.assertIn("generated files that Git would add", guide)
-        self.assertEqual(self.invoke("test", "--scenario", "start")["assertions"], 2)
-        self.assertEqual(self.invoke("test", "--scenario", "start", "--target", "web")["assertions"], 2)
+        self.assertIn("rgine modules build", guide)
         rules = (self.root / ".gitignore").read_text().splitlines()
         self.assertEqual(rules[0], "*.tmp")
         for rule in ("/.rgine/", "/.codex/config.toml", "/.claude/settings.local.json",
                      "/.claude/projects/", "/.claude/transcripts/", "/symbols/", "/build/", "/dist/",
                      "*.apk", "*.ipa", "/tmp/", "/test-results/", "*.log"):
             self.assertEqual(rules.count(rule), 1, rule)
-        # Authored files stay in game/, apart from the generated folder.
-        roots = {path.name for path in self.root.iterdir()}
-        self.assertEqual(roots, {"game.toml", "game", ".gitignore", ".rgine"})
+        self.assertEqual(self.invoke("test", "--scenario", "start")["assertions"], 2)
+        self.assertEqual(self.invoke("test", "--scenario", "start", "--target", "web")["assertions"], 2)
         for folder in (self.root / "game").rglob("*"):
             self.assertTrue(folder.is_file() or any(folder.iterdir()), folder)
-        before = {path: path.read_bytes() for path in self.root.rglob("*") if path.is_file()}
+        before = {path: path.read_bytes() for path in self.root.rglob("*")
+                  if path.is_file() and not path.is_relative_to(self.root / ".rgine")}
         again = subprocess.run([CLI, "new", self.root], capture_output=True, text=True)
         self.assertNotEqual(again.returncode, 0)
         self.assertIn("already exists", again.stderr)
@@ -91,12 +94,11 @@ class Layout(ProjectCase):
         self.assertEqual(made["nextRevision"], plan["nextRevision"])
         self.invoke("create", "hud", "town")
         self.invoke("create", "prefab", "crate")
-        self.invoke("create", "script", "game/scripts/town/logic.rhai", "--scene", "town")
-        self.invoke("create", "scene", "harbour", "--script", "game/scripts/town/logic.rhai",
+        self.invoke("create", "scene", "harbour", "--gameplay", "main",
                     "--path", "game/scenes/coast/harbour.json")
         self.assertIn("# keep this comment\n", manifest.read_text())
         scene = json.loads((self.root / "game/scenes/town.json").read_text())
-        self.assertEqual(scene["script"], "game/scripts/town/logic.rhai")
+        self.assertEqual(scene["gameplay"], "main")
         for path in ("game/ui/town.html", "game/prefabs/crate.json", "game/scenes/coast/harbour.json"):
             self.assertTrue((self.root / path).is_file(), path)
         self.assertEqual(self.invoke("validate")["scenes"], 3)
@@ -111,9 +113,9 @@ class Layout(ProjectCase):
         # A repeated command must act again after the project was restored.
         self.invoke("create", "scene", "again")
         kept = manifest.read_text()
-        for name in ("scenes/again.json", "scripts/again.rhai"):
+        for name in ("scenes/again.json",):
             (self.root / "game" / name).unlink()
-        manifest.write_text(kept.replace('again = "game/scenes/again.json"\n', ""))
+        manifest.write_text(kept.replace('again = "game/scenes/again.json"\n', "").replace(', "again"', ''))
         self.invoke("create", "scene", "again")
         self.assertEqual(manifest.read_text(), kept)
         self.assertTrue((self.root / "game/scenes/again.json").is_file())
@@ -138,6 +140,7 @@ class Layout(ProjectCase):
 
     def test_m2_35_moves_keep_ids(self):
         self.copy_project("samples/gallery")
+        self.build_modules()
         ids = self.ids()
         replay = self.invoke("test", "--scenario", "crossing")
         scene = self.root / "game/sunwake/scenes/court.json"
@@ -145,7 +148,7 @@ class Layout(ProjectCase):
         chime = (self.root / "game/sunwake/assets/audio/chime.wav").read_bytes()
         changes = [{"op": "move_file", "from": old, "to": new} for old, new in {
             "game/sunwake/scenes/court.json": "game/dawn/scenes/court.json",
-            "game/sunwake/scripts/sanctuary.rhai": "game/dawn/scripts/yard.rhai",
+            "game/sunwake/ui/title.html": "game/dawn/ui/title.html",
             "game/sunwake/assets/audio/chime.wav": "game/shared/assets/audio/chime.wav",
             "game/sunwake/ui/court.html": "game/dawn/ui/court.html",
             "game/sunwake/prefabs/prism.json": "game/shared/prefabs/prism.json",
@@ -164,9 +167,10 @@ class Layout(ProjectCase):
             self.assertFalse((self.root / change["from"]).exists(), change)
             self.assertTrue((self.root / change["to"]).is_file(), change)
         self.assertEqual((self.root / "game/shared/assets/audio/chime.wav").read_bytes(), chime)
-        # Only the script path changes in the scene, and comments survive.
+        # The moved scene keeps its Rust gameplay binding and comments survive.
         self.assertEqual((self.root / "game/dawn/scenes/court.json").read_text(),
-                         text.replace("game/sunwake/scripts/sanctuary.rhai", "game/dawn/scripts/yard.rhai"))
+                         text)
+        self.assertEqual(json.loads(text)["gameplay"], "gallery-sunwake")
         self.assertIn("# target-run\n", (self.root / "game.toml").read_text())
         moved = self.invoke("test", "--scenario", "crossing")
         self.assertEqual(moved["snapshot"]["state"], replay["snapshot"]["state"])
@@ -188,7 +192,7 @@ class Layout(ProjectCase):
     def test_m2_35_interrupted_move_recovers(self):
         self.copy_project("samples/gallery")
         moves = {"game/sunwake/assets/audio/chime.wav": "game/new/audio/chime.wav",
-                 "game/sunwake/scripts/sanctuary.rhai": "game/new/court.rhai"}
+                 "game/sunwake/ui/title.html": "game/new/title.html"}
         batch = {"changes": [{"op": "move_file", "from": a, "to": b} for a, b in moves.items()]}
         file = self.root / "batch.json"
         file.write_text(json.dumps(batch))
@@ -250,28 +254,24 @@ class Layout(ProjectCase):
 
         first = imported()
         self.assertEqual(first["scenePath"], "game/scenes/stage.json")
-        self.assertEqual(first["scriptPath"], "game/scripts/stage.rhai")
+        self.assertEqual(first["gameplay"], "main")
         other = imported("--folder", "game/puzzle", scene="other")
         self.assertEqual(other["scenePath"], "game/puzzle/scenes/other.json")
-        script = self.root / first["scriptPath"]
-        script.write_text(script.read_text() + "// ported behaviour\n")
+        gameplay = self.root / "game/gameplay/src/lib.rs"
+        gameplay.write_text(gameplay.read_text() + "\n// reviewed gameplay\n")
 
-        # Move the scene with the tool and its script by hand.
+        # Move the scene while keeping its game module in the project.
         self.invoke("move", first["scenePath"], "game/scenes/town/stage.json")
         scene = self.root / "game/scenes/town/stage.json"
-        moved = self.root / "game/scripts/town/stage.rhai"
-        moved.parent.mkdir()
-        script.rename(moved)
-        scene.write_text(scene.read_text().replace("game/scripts/stage.rhai", "game/scripts/town/stage.rhai"))
         self.assertEqual(self.invoke("validate")["scenes"], 3)
         source.write_text(text.replace("3, 0, 0", "6, 0, 0").replace("x: 3", "x: 6"))
         fresh = imported()
         self.assertEqual(fresh["scenePath"], "game/scenes/town/stage.json")
         self.assertEqual(fresh["ids"], first["ids"])
         document = json.loads(scene.read_text())
-        self.assertEqual(document["script"], "game/scripts/town/stage.rhai")
+        self.assertEqual(document["gameplay"], "main")
         self.assertEqual([e["position"] for e in document["entities"]][1], [6, 0, 0])
-        self.assertIn("// ported behaviour\n", moved.read_text())
+        self.assertIn("// reviewed gameplay\n", gameplay.read_text())
         self.assertFalse((self.root / first["scenePath"]).exists())
 
         # The original can move too. A copy at another path is a different source.

@@ -174,7 +174,7 @@ def catalog(cli, project, override=False):
     return report
 
 
-def build_project(cli, project, profile, target, mode, harden, encrypt, override, inspector=False):
+def build_project(cli, project, profile, target, mode, encrypt, override, inspector=False):
     if profile:
         options = ("--target", target) if target else ()
         return invoke(cli, project, "build", "--profile", profile, *options, override=override)
@@ -186,8 +186,6 @@ def build_project(cli, project, profile, target, mode, harden, encrypt, override
         options.append("--development")
     if target == "itch-html5-zip":
         options.append("--itch")
-    if harden:
-        options.append("--harden")
     if encrypt:
         options.append("--encrypt-assets")
     if inspector:

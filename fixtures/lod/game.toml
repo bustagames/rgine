@@ -15,3 +15,11 @@ path = "coarse.rgm"
 
 [tests]
 distances = "distances.json"
+
+[[modules]]
+id = "fixture-lod"
+crate = "gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["stage"]
+capabilities = ["presentation", "scene-state"]

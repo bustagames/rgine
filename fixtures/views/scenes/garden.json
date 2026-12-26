@@ -1,5 +1,5 @@
 {
-  "version": 1, "id": "two-views", "script": "scripts/views.rhai",
+  "version": 1, "id": "two-views", "gameplay": "fixture-views",
   "required": ["ui-two-views"], "fixed_camera": true, "vertical_fov": 45,
   "data": {"title":"Realistic view with a pixel-perfect map", "other":"two-views-pixel"},
   "cameras": [

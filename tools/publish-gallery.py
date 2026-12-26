@@ -12,7 +12,6 @@ from pathlib import Path
 import shutil
 import subprocess
 import tarfile
-import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / "target/pages"
@@ -28,17 +27,6 @@ def run(*args):
 
 def output(*args):
     return subprocess.check_output(list(map(str, args)), cwd=ROOT)
-
-
-def web_features(project):
-    """Name the player that build-web must produce for the scenes of a project."""
-    manifest = tomllib.loads((project / "game.toml").read_text(encoding="utf8"))
-    dimensions = set()
-    for path in manifest["scenes"].values():
-        scene = json.loads((project / path).read_text(encoding="utf8"))
-        if scene.get("physics"):
-            dimensions.add(scene["physics"]["dimension"])
-    return ",".join(f"physics-{dimension}" for dimension in sorted(dimensions))
 
 
 def check_limits(site):
@@ -60,10 +48,17 @@ def build():
         archive.extractall(WORK, filter="data")
     project = WORK / GAME
     run("tools/cargo", "build", "--locked", "-p", "rgine")
-    features = web_features(project)
-    run("tools/build-web", *([features] if features else []))
     cli = [ROOT / "target/debug/rgine", "--project", project]
     run(*cli, "link")
+    run(*cli, "modules", "build", "--target", "web")
+    # Release exports require committed game sources and resolved dependencies.
+    # The pin belongs to this disposable copy, since the engine cannot pin itself.
+    git = ["git", "-C", project]
+    run(*git, "init", "--quiet")
+    run(*git, "add", "--", ".")
+    run(*git, "-c", "user.name=Rgine Build", "-c", "user.email=build@rgine.invalid",
+        "-c", "commit.gpgSign=false", "-c", f"core.hooksPath={os.devnull}",
+        "commit", "--quiet", "-m", "Pin the gallery release inputs")
     site = WORK / "site"
     # Keep the symbols of earlier builds: players can still report their errors.
     run(*cli, "export", "--version-label", "--output", site / "play",

@@ -163,8 +163,12 @@ fn relative(root: &Path, path: &Path) -> Result<String> {
     Ok(path.context("module path is not UTF-8")?.replace('\\', "/"))
 }
 
-/// Record the current source of each module in a project read from its folder.
-pub fn attach(workspace: &Workspace, project: &mut Project) -> Result<()> {
+/// Record each module's source hash using the current project snapshot.
+pub(crate) fn attach_with(
+    workspace: &Workspace,
+    project: &mut Project,
+    mut read: impl FnMut(&str) -> Result<std::sync::Arc<[u8]>>,
+) -> Result<()> {
     if project.manifest.modules.is_empty() {
         return Ok(());
     }
@@ -172,9 +176,10 @@ pub fn attach(workspace: &Workspace, project: &mut Project) -> Result<()> {
     for (id, files) in module_files(workspace, project)? {
         let mut hash = blake3::Hasher::new();
         for path in files {
-            hash.update(relative(&workspace.0, &path)?.as_bytes());
+            let path = relative(&workspace.0, &path)?;
+            hash.update(path.as_bytes());
             hash.update(&[0]);
-            hash.update(blake3::hash(&fs::read(path)?).as_bytes());
+            hash.update(blake3::hash(&read(&path)?).as_bytes());
         }
         sources.insert(id, hash.finalize().to_hex().to_string());
     }
@@ -655,20 +660,32 @@ fn resolve(workspace: &Workspace, engine: &Path, output: &Path) -> Result<()> {
 fn build_runner(engine: &Path, output: &Path, release: bool) -> Result<PathBuf> {
     let folder = output.join("program");
     invalidate(&folder)?;
+    let target = match std::env::var_os("RGINE_MODULE_TARGET_DIR") {
+        Some(path) => std::path::absolute(PathBuf::from(path))?,
+        None => output.join("target"),
+    };
+    fs::create_dir_all(&target)?;
+    // With a shared Cargo directory, protect the build and the copy as one
+    // operation. Cargo's own lock is released before the copy starts.
+    let copy_lock = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(target.join("rgine-runner.lock"))?;
+    copy_lock.lock()?;
     let mut command = cargo(engine);
     command
         .args(["build", "--locked", "-p", "rgine-game-runner"])
         .arg("--manifest-path")
         .arg(output.join("Cargo.toml"))
         .arg("--target-dir")
-        .arg(output.join("target"));
+        .arg(&target);
     if release {
         command.arg("--release");
     }
     run(&mut command, "the build of the native modules")?;
     let name = program("rgine");
-    let built = output
-        .join("target")
+    let built = target
         .join(if release { "release" } else { "debug" })
         .join(&name);
     // A running program can keep its old file.

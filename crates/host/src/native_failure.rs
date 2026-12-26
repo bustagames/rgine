@@ -9,7 +9,7 @@ use crate::{
 use anyhow::{Context, Result};
 use rgine_runtime::{
     BuildIdentity, BuildMode, BundlePlayer, Defect, FailureReport, Gamepad, Pointer, PointerPhase,
-    Session, error_code, install_panic_hook, take_panic,
+    Session, error_code, install_panic_hook, report_email_uri, take_panic,
 };
 use std::{
     collections::BTreeSet,
@@ -61,6 +61,7 @@ pub enum Choice {
     Resume,
     Restart,
     Copy,
+    Email,
     Quit,
 }
 
@@ -70,6 +71,7 @@ impl Choice {
             Self::Resume => "resume",
             Self::Restart => "restart",
             Self::Copy => "copy",
+            Self::Email => "email",
             Self::Quit => "quit",
         }
     }
@@ -192,6 +194,8 @@ struct Panel {
     rows: usize,
     lines: usize,
     copied: Option<bool>,
+    emailed: Option<bool>,
+    email_enabled: bool,
     opened: Instant,
     pressed: Option<Choice>,
     drag: Option<f32>,
@@ -368,6 +372,8 @@ impl Failures {
             rows: 1,
             lines: usize::MAX,
             copied: None,
+            emailed: None,
+            email_enabled: self.build.report_email.is_some(),
             opened: Instant::now(),
             pressed: None,
             drag: None,
@@ -400,6 +406,7 @@ impl Failures {
             "Enter" | "NumpadEnter" => Some(panel.choices()[panel.focus]),
             "KeyR" => Some(Choice::Restart),
             "KeyC" => Some(Choice::Copy),
+            "KeyE" if panel.email_enabled => Some(Choice::Email),
             "KeyQ" => Some(Choice::Quit),
             _ => None,
         }
@@ -448,8 +455,10 @@ impl Failures {
         let hit = self.layout(display).ok()?;
         let hit = hit.action_at(x, y).map(str::to_owned);
         let panel = self.panel.as_mut()?;
-        let choice = [Choice::Resume, Choice::Restart, Choice::Copy, Choice::Quit]
-            .into_iter()
+        let choice = panel
+            .choices()
+            .iter()
+            .copied()
             .find(|choice| hit.as_deref() == Some(choice.name()));
         match down {
             Some(true) => {
@@ -509,6 +518,20 @@ impl Failures {
                 eprintln!("Could not copy the error: {error:#}");
             }
             panel.copied = Some(copied.is_ok());
+        }
+    }
+
+    /// Ask the platform to open a draft. The player reviews and sends it.
+    pub fn email(&mut self, open: impl FnOnce(&str) -> Result<()>) {
+        let (Some(address), Some(panel)) = (self.build.report_email.as_deref(), &mut self.panel)
+        else {
+            return;
+        };
+        let result =
+            report_email_uri(address, &self.name, &panel.details).and_then(|uri| open(&uri));
+        panel.emailed = Some(result.is_ok());
+        if result.is_err() {
+            eprintln!("Could not open an email application for the crash report");
         }
     }
 
@@ -627,7 +650,19 @@ const BUTTON: f32 = 44.;
 impl Panel {
     fn choices(&self) -> &'static [Choice] {
         const ALL: &[Choice] = &[Choice::Resume, Choice::Restart, Choice::Copy, Choice::Quit];
-        if self.resumable { ALL } else { &ALL[1..] }
+        const EMAIL: &[Choice] = &[
+            Choice::Resume,
+            Choice::Restart,
+            Choice::Copy,
+            Choice::Email,
+            Choice::Quit,
+        ];
+        match (self.resumable, self.email_enabled) {
+            (true, true) => EMAIL,
+            (false, true) => &EMAIL[1..],
+            (true, false) => ALL,
+            (false, false) => &ALL[1..],
+        }
     }
 
     fn scroll_by(&mut self, lines: isize) {
@@ -800,6 +835,11 @@ impl Panel {
                 Choice::Resume => "Continue",
                 Choice::Restart => "Restart",
                 Choice::Copy => copy,
+                Choice::Email => match self.emailed {
+                    None => "Email",
+                    Some(true) => "Opened",
+                    Some(false) => "No app",
+                },
                 Choice::Quit => "Quit",
             };
             let primary = index == self.focus;
@@ -984,6 +1024,45 @@ mod tests {
             .rect(&format!("rgine-error-{}", choice.name()))
             .unwrap();
         [rect.x + rect.width / 2., rect.y + rect.height / 2.]
+    }
+
+    #[test]
+    fn email_choice_requires_configuration_and_opens_a_report_draft() {
+        let mut disabled = Failures::new(BuildIdentity::default(), "Game", None);
+        disabled.report(&anyhow::anyhow!("broken"), None, true);
+        disabled.panel.as_mut().unwrap().opened -= GUARD;
+        assert_eq!(disabled.key("KeyE"), None);
+        assert!(
+            disabled
+                .layout(phone(640, 1136))
+                .unwrap()
+                .rect("rgine-error-email")
+                .is_none()
+        );
+
+        let build = BuildIdentity {
+            report_email: Some("reports@example.test".into()),
+            ..Default::default()
+        };
+        let mut enabled = Failures::new(build, "Game & Friends", None);
+        enabled.report(&anyhow::anyhow!("broken"), None, true);
+        enabled.panel.as_mut().unwrap().opened -= GUARD;
+        assert_eq!(enabled.key("KeyE"), Some(Choice::Email));
+        let display = phone(640, 1136);
+        let [x, y] = center(&mut enabled, display, Choice::Email);
+        enabled.pointer(display, Some(true), x, y);
+        assert_eq!(
+            enabled.pointer(display, Some(false), x, y),
+            Some(Choice::Email)
+        );
+        let mut draft = String::new();
+        enabled.email(|uri| {
+            draft = uri.into();
+            Ok(())
+        });
+        assert!(draft.starts_with("mailto:reports@example.test?subject=Game%20%26%20Friends%20crash%20report&body=RG-ENGINE%3A%20broken%0A"));
+        assert!(draft.contains("Build%3A%20"));
+        assert!(enabled.is_open());
     }
 
     #[test]

@@ -1723,8 +1723,8 @@ mod tests {
         let project = rgine_runtime::Project::read(|path| {
             Ok(match path {
                 "game.toml" => source.clone().into_bytes(),
-                "room.json" => br#"{"version":1,"id":"room","script":"room.rhai"}"#.to_vec(),
-                _ => b"fn update(state, event) { #{state:state} }".to_vec(),
+                "room.json" => br#"{"version":1,"id":"room","static_scene":true}"#.to_vec(),
+                _ => unreachable!("unexpected project file"),
             })
         });
         project.unwrap().manifest

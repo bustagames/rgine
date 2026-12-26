@@ -197,7 +197,7 @@ pub fn read(bytes: &[u8], binary: bool, sidecar: Option<&[u8]>) -> Result<Mappin
         if let Some(actor) = actors.remove(&index) {
             if let Some(blueprint) = actor.blueprint {
                 findings.push(Finding::unsupported(key.clone(), format!("Blueprint {blueprint}"),
-                    "Port this Blueprint behavior to the game script, then validate it with a replay."));
+                    "Port this Blueprint behavior to the game's Rust module, then validate it with a replay."));
             }
             record_fields(&mut findings, key, actor.remaining.keys());
         }

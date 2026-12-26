@@ -25,9 +25,13 @@ nav .brand {margin-right:auto; font-size:22px; font-weight:750; letter-spacing:-
 .bar nav {padding-block:8px}
 footer {border-top:1px solid var(--line); padding-block:24px; color:var(--soft); font-size:15px}
 
-.play {display:inline-flex; align-items:center; justify-content:center; gap:14px; padding:15px 28px; border-radius:6px; background:var(--sun); color:#211c3a; font-size:18px; font-weight:700; text-decoration:none}
+.hero-actions {display:flex; flex-wrap:wrap; align-items:center; gap:12px}
+.play, .source {display:inline-flex; align-items:center; justify-content:center; min-height:60px; padding:15px 28px; border-radius:6px; font-size:18px; font-weight:700; text-decoration:none}
+.play {gap:14px; background:var(--sun); color:#211c3a}
 .play::before {content:""; border:solid transparent; border-width:8px 0 8px 14px; border-left-color:currentColor}
 .play:hover {background:#fff}
+.source {border:2px solid #fff; color:#fff; background:#1a163399}
+.source:hover {background:#fff; color:var(--ink)}
 
 .hero {position:relative; display:grid; grid-template-rows:auto 1fr; min-height:min(76vh,680px); color:#fff; background:#1a1633; overflow:hidden}
 .hero-poster, .hero-video {position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:62% 50%}
@@ -50,6 +54,23 @@ footer {border-top:1px solid var(--line); padding-block:24px; color:var(--soft);
 .group {display:grid; grid-template-columns:200px 1fr; gap:20px 32px}
 .targets {border-bottom:1px solid var(--line)}
 .targets div {display:grid; grid-template-columns:180px 1fr auto; gap:2px 24px; padding:12px 0; border-top:1px solid var(--line)}
+.release-map {margin:0; padding:0; list-style:none; border-top:1px solid var(--line)}
+.release {display:grid; grid-template-columns:140px 1fr; gap:16px 28px; padding:26px 0; border-bottom:1px solid var(--line)}
+.release-head {display:flex; flex-direction:column; align-items:flex-start; gap:4px}
+.release-number {font-size:32px; line-height:1.15; font-weight:750; letter-spacing:-.04em}
+.release-state {font-size:14px; color:var(--soft)}
+.release.current .release-number, .release.final-release .release-number {color:var(--link)}
+.release h3 {font-size:21px}
+.release p {max-width:54em; margin-top:6px}
+.release ul {margin:10px 0 0; padding-left:1.3em}
+.release li + li {margin-top:5px}
+.release-gate {color:var(--soft)}
+.roadmap-source {margin-top:16px}
+.roadmap-home {display:grid; grid-template-columns:1fr 1fr; gap:28px 72px; align-items:center}
+.roadmap-home p {max-width:32em; margin-top:12px; color:var(--soft)}
+.roadmap-preview {padding:0; margin:0; list-style:none; border-top:1px solid var(--line)}
+.roadmap-preview li {display:grid; grid-template-columns:72px 1fr; gap:12px; padding:12px 0; border-bottom:1px solid var(--line)}
+.roadmap-preview strong {color:var(--link)}
 dt {font-weight:650}
 dd {color:var(--soft)}
 dd.state {color:var(--ink)}
@@ -61,6 +82,7 @@ pre {margin:20px 0 0; padding:18px 20px; border-radius:8px; background:var(--tin
 @media (max-width:860px) {
   .brief {grid-template-columns:1fr 1fr}
   .group {grid-template-columns:1fr}
+  .roadmap-home {grid-template-columns:1fr}
   .pitch p {max-width:18em}
 }
 @media (max-width:640px) {
@@ -75,10 +97,13 @@ pre {margin:20px 0 0; padding:18px 20px; border-radius:8px; background:var(--tin
   .hero nav.wrap {position:absolute; inset:0 0 auto; width:auto; margin:0; padding:4px 20px; gap:0; justify-content:space-between}
   .pitch {padding-block:24px 32px}
   .pitch p {max-width:none; margin:10px 0 22px}
-  .play {width:100%}
+  .hero-actions {display:grid; grid-template-columns:1fr}
+  .play, .source {width:100%}
   .items {grid-template-columns:1fr; gap:20px}
   .covers {grid-template-columns:repeat(3,1fr); gap:16px 12px; font-size:14px; line-height:1.35}
   .targets div {grid-template-columns:1fr auto}
+  .release {grid-template-columns:1fr; gap:8px}
+  .release-head {flex-direction:row; align-items:baseline; gap:12px}
   .targets dd:not(.state) {grid-row:2; grid-column:1 / -1}
   pre {white-space:pre-wrap; overflow-wrap:anywhere}
   pre code {font-size:13px}

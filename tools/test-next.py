@@ -2,6 +2,7 @@
 import argparse
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import unittest
 
@@ -67,8 +68,12 @@ def main():
     if not names:
         parser.error("empty selection")
     names = ["harness", *(name for name in names if name != "harness")]
+    os.environ.setdefault("RGINE_MODULE_TARGET_DIR", str(ROOT / "target/module-runners"))
     build = ["tools/cargo", "build", "--locked", "-p", "rgine"]
-    subprocess.run((["bash"] if os.name == "nt" else []) + build, check=True)
+    if os.name == "nt":
+        git_bash = runpy.run_path(str(ROOT / "tools/test-suite.py"))["git_bash"]
+        build.insert(0, git_bash())
+    subprocess.run(build, check=True)
     outcome = unittest.TextTestRunner(verbosity=2).run(unittest.TestSuite(tests[name] for name in names))
     if not outcome.wasSuccessful() or outcome.skipped or outcome.expectedFailures:
         raise SystemExit(1)

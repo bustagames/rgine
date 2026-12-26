@@ -35,8 +35,9 @@ tools/build-web</code></pre>
         </div>
         <div>
           <h2>Create a game</h2>
-          <p class="soft">Open the address that the preview prints, then edit the files in <code>game/</code>.</p>
+          <p class="soft">Build the Rust gameplay module, then open the address that preview prints. Scene data and HUD edits reload live; Rust edits need a rebuild and restart.</p>
 <pre><code>target/debug/rgine new ../my-game --name "My Game"
+target/debug/rgine --project ../my-game modules build
 target/debug/rgine --project ../my-game preview</code></pre>
         </div>
         <div>

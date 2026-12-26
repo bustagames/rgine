@@ -961,8 +961,7 @@ ui-room={path="room.html"}
 icon={path="icon.png"}
 "#
                 .to_vec(),
-                "room.json" => br#"{"id":"room","version":1,"script":"room.rhai","required":["icon"],"entities":[]}"#.to_vec(),
-                "room.rhai" => b"fn update(state,event) { #{state:state} }".to_vec(),
+                "room.json" => br#"{"id":"room","version":1,"static_scene":true,"required":["icon"],"entities":[]}"#.to_vec(),
                 "room.html" => b"<section style='display:flex'><div data-image='icon' style='width:9px;height:9px'></div></section>".to_vec(),
                 "icon.png" => icon.clone(),
                 _ => anyhow::bail!("unexpected fixture file"),

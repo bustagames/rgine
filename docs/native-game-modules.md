@@ -1,18 +1,11 @@
 # Native game modules, interface version 1
 
-**Current implementation.** The [Rust-only migration](rust-gameplay.md)
-will replace the script requirement and the advice to reserve Rust for
-bottlenecks. Follow this page for existing v1 projects during the migration.
+**Current implementation.** Rust modules own executable gameplay. The
+[migration plan](rust-gameplay.md) tracks the remaining fixture ports and gates.
 
-A game can move a bounded, performance-critical system from Rhai to Rust. The
-engine compiles the game's crates into every program that runs the game: the
-test runner, the browser player and the native players. Rhai remains the
-default for game rules. Modules live in the game repository, and the engine and
-its samples never depend on a particular game.
-
-Measure first with `rgine profile`. A module costs a Rust toolchain, longer
-builds and a player build for each target, so use one only for a system that
-a script cannot run fast enough.
+The engine compiles a game's crates into its test runner, browser player and
+native players. A scene names one of these modules as its `gameplay` owner.
+Modules live in the game repository; Rust edits need a rebuild and restart.
 
 The project owner [accepted the decisions](interview.md#native-game-module-decisions)
 behind this contract on 2026-12-24.
@@ -39,7 +32,8 @@ targets that nobody has tested yet.
 
    ```rust
    use rgine_module_api::{
-       GameModuleV1, ModuleErrorV1, StateV1, TickInputV1, TickOutputV1, export_module, json,
+       CommandV1, GameModuleV1, ModuleErrorV1, StateV1, TickInputV1,
+       TickOutputV1, export_module, json,
    };
 
    #[derive(Default)]
@@ -48,7 +42,9 @@ targets that nobody has tested yet.
    impl GameModuleV1 for Counter {
        fn update(&self, input: TickInputV1, state: StateV1) -> Result<TickOutputV1, ModuleErrorV1> {
            let count = state.whole("count").unwrap_or(0) + u64::from(input.action("increment"));
-           let mut output = TickOutputV1::state(json!({"count": count}));
+           let next = json!({"count": count});
+           let mut output = TickOutputV1::state(next.clone());
+           output.request(CommandV1::SceneState(next))?;
            if input.action("save") {
                output.request_checkpoint()?;
            }
@@ -71,15 +67,27 @@ targets that nobody has tested yet.
    capabilities = ["checkpoint"]
    ```
 
-4. Run `rgine modules build`, then `rgine test --scenario NAME`.
+4. Set `"gameplay": "counter"` in the scene JSON. Its module must list that
+   scene in `scenes`. Run `rgine modules build`, then `rgine test --scenario NAME`.
 5. Before an export or `rgine preview`, run
    `rgine modules build --target web`, or name another target.
 
-Read a module's state in Rhai with `event.modules.get("counter")`. The HUD binds
-script values, so the script copies what the HUD shows. That copy is one tick
-behind.
+`SceneState` projects the owner's value to HUD bindings and inspection on the
+same committed tick. `Transition` enters another declared scene. `input.data`
+contains scene data on `Enter` and `Reload`; a game can retain values it needs
+on later steps in its module state.
+`Animation` selects a skeleton clip with `ClipPlayV1`, and `Highlight` names
+entities for the scene outline. Both require the `presentation` capability.
+Invalid clip or entity IDs reject the whole tick under the scene's validation.
 
 ## Declaration and build
+
+By default each game keeps its runner's Cargo cache under
+`.rgine/modules/target`. Set `RGINE_MODULE_TARGET_DIR` to an ignored local
+directory to reuse compiled dependencies across game runners. The engine
+copies the finished runner into the game's own workspace and verifies its
+receipt against the project before use. Target players use their own build
+directories.
 
 - `id` is the stable name in saves and replays. `scenes` lists where the
   module runs. Modules run in the order of `game.toml`. A scene can set another
@@ -132,37 +140,40 @@ trait GameModuleV1 {
 }
 ```
 
-`TickInputV1` has the tick, the phase (`Enter`, `Reload` or `Step`), the scene,
-the controls of all players together and of each player, the stable IDs of the
-scene's entities, a random stream and what the capabilities add. Its random
-stream depends only on the session seed, module, phase and tick. It has no clock,
-path, screen size, locale, GPU handle or engine reference.
+`TickInputV1` has the tick, phase (`Enter`, `Reload` or `Step`), scene and logical
+viewport size, scene data on enter or reload, controls, entity IDs, the main
+camera origin, direction, target and target properties. It also receives the
+controlled calendar, pointer events, lifecycle events and service results. A
+module with `module-states` reads the previous committed states of other modules.
+On a step that receives a save, `saved_checkpoint` holds its scene-owned data
+and `saved` is true. Its random stream depends only on the session seed,
+module, phase and tick. It has no wall clock, path, GPU handle or engine reference.
 
 | Capability | Adds |
 | --- | --- |
-| `scene-state` | Reads the state of the scene script |
+| `scene-state` | Reads the previous committed HUD state |
+| `module-states` | Reads the previous committed states of other modules |
 | `poses` | Reads the poses of movable entities |
-| `checkpoint` | Can request a save |
-| `presentation` | Can set the pose of a movable entity, the camera and one sound |
+| `checkpoint` | Can request a save or provide scene-owned checkpoint data as the scene owner |
+| `presentation` | Can set entity poses, frames and activation; cameras; sprites, tiles and crowds; and one sound |
+| `services` | Can request an optional service attempt and observe its result |
 
 A capability is denied unless the module declares it. A build fails with the
 module, the capability and the target when the target does not provide it. In
-version 1 all targets provide the same four.
+version 1 all targets provide the same six.
 
 One tick is one transaction:
 
-1. Every module and then the scene script read the values that the last tick
+1. Every module reads the values that the last tick
    committed. No participant sees the results of another one in the same tick.
 2. The engine checks the outputs. Two participants cannot set the same pose, the
    camera or a sound in one tick, so their order never decides a result.
 3. Everything commits together, or nothing does. After a rejected tick the
    states, the save and the presentation are those of the tick before.
 
-In a scene with a [`view` function](architecture.md#match-state-and-view), a
-module cannot set the camera or a sound, because these differ between players.
 When a tick leaves the scene, requests for poses, camera and sound are dropped.
 A module's state outlives the scene, and the module continues with it in the next
-scene that lists it. Modules do not run while the game is suspended.
+scene that lists it. Modules receive the suspend event, then pause until resume.
 
 Fixed limits reject a tick the same way on every device:
 
@@ -201,11 +212,7 @@ Paths in messages start with `/game` in place of the folder on your computer.
 
 ## Saves and replays
 
-- A checkpoint holds `modules.ID` with `interface`, `version` and `state` beside
-  the fields of the scene script. The script cannot use the field `modules` in
-  these games, and does not see it in `event.input.saved`.
-- A save that a module requests keeps the script's part of the previous
-  checkpoint.
+- A checkpoint holds `modules.ID` with `interface`, `version` and `state`.
 - Raise `state_version` in `game.toml` and in the crate when the shape of the
   state changes, and convert older states in `migrate`. The engine calls it once
   before the tick that reads the save.
@@ -215,7 +222,7 @@ Paths in messages start with `/game` in place of the folder on your computer.
 - Snapshots contain `modules` and `moduleDigest`. The digest covers the state and
   commands of every module call so far, so equal digests mean that every tick
   was equal. Test reports list the module set with source hashes.
-- Scripts, scenes and HUDs still reload live. A changed module needs a new build
+- Scenes and HUDs still reload live. A changed module needs a new build
   and a restarted session.
 
 ## Security
@@ -227,7 +234,7 @@ other people need a separate design with real isolation.
 
 ## Test fixture
 
-[fixtures/modules](../fixtures/modules/game.toml) is the engine's own example. Its
+[fixtures/modules](../fixtures/modules/game.toml) now has Rust-owned scenes. Its
 `counter` counts and saves, its `probe` computes with the engine's math and
 random numbers and fails on request, and its `idle` crate is not declared, so no
 package may contain it. Run it with:

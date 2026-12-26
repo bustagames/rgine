@@ -795,30 +795,148 @@ fn queue(pointers: &mut VecDeque<Pointer>, pointer: Pointer) -> bool {
     true
 }
 
-#[cfg(all(test, feature = "sqlite"))]
+#[cfg(all(test, feature = "sqlite", feature = "game-modules"))]
 mod tests {
     use super::*;
     use crate::native_checkpoint::SqliteStorage;
+    use rgine_module_api::{
+        CommandV1, GameModuleV1, LifecycleV1, ModuleErrorV1, ModuleV1, PhaseV1, PointerPhaseV1,
+        StateV1, TickInputV1, TickOutputV1, json,
+    };
+    use rgine_runtime::LinkedModule;
     use rgine_runtime::{AudioMixer, Project};
     use std::{rc::Rc, sync::Arc};
 
-    const SCRIPT: &str = r#"
-fn update(state, event) {
-    if event.phase == "enter" { state = #{ticks:0, moves:0, suspends:0, resumes:0, cancels:0}; }
-    if event.input.saved != () { state.restored = event.input.saved.ticks; }
-    for pointer in event.input.pointers {
-        if pointer.phase == "move" { state.moves += 1; }
-        if pointer.phase == "cancel" { state.cancels += 1; }
+    const BASE: &str = "base";
+
+    struct HostTest;
+    impl GameModuleV1 for HostTest {
+        fn update(
+            &self,
+            input: TickInputV1,
+            saved: StateV1,
+        ) -> std::result::Result<TickOutputV1, ModuleErrorV1> {
+            let mut state = saved.into_value();
+            if input.phase == PhaseV1::Enter {
+                let probe = input
+                    .data
+                    .as_ref()
+                    .and_then(|data| data["probe"].as_str())
+                    .unwrap_or(BASE);
+                state = match probe {
+                    "base" | "reject-save" => {
+                        json!({"probe":probe,"ticks":0,"moves":0,"suspends":0,"resumes":0,"cancels":0})
+                    }
+                    "pads" => json!({"probe":probe,"jumps":0,"interacts":0}),
+                    "touch" => json!({"probe":probe,"touch":false}),
+                    "capture" => json!({"probe":probe,"paused":false}),
+                    _ => json!({"probe":probe}),
+                };
+            }
+            let probe = input
+                .scene_state
+                .as_ref()
+                .filter(|_| input.saved_checkpoint.is_some())
+                .and_then(|state| state["probe"].as_str())
+                .or_else(|| state["probe"].as_str())
+                .unwrap_or(BASE)
+                .to_owned();
+            match probe.as_str() {
+                "base" | "reject-save" => {
+                    if let Some(checkpoint) = input.saved_checkpoint.as_deref() {
+                        if probe == "reject-save" {
+                            return Err(ModuleErrorV1::new("save-version", "unknown save version"));
+                        }
+                        state["restored"] = checkpoint["ticks"].clone();
+                    }
+                    for pointer in &input.pointers {
+                        let key = match pointer.phase {
+                            PointerPhaseV1::Move => Some("moves"),
+                            PointerPhaseV1::Cancel => Some("cancels"),
+                            _ => None,
+                        };
+                        if let Some(key) = key {
+                            state[key] = json!(state[key].as_u64().unwrap_or(0) + 1);
+                        }
+                    }
+                    if input.lifecycle == Some(LifecycleV1::Suspend) {
+                        state["suspends"] = json!(state["suspends"].as_u64().unwrap_or(0) + 1);
+                    }
+                    if input.lifecycle == Some(LifecycleV1::Resume) {
+                        state["resumes"] = json!(state["resumes"].as_u64().unwrap_or(0) + 1);
+                    }
+                    if input.phase == PhaseV1::Step && input.lifecycle != Some(LifecycleV1::Suspend)
+                    {
+                        state["ticks"] = json!(state["ticks"].as_u64().unwrap_or(0) + 1);
+                    }
+                }
+                "capture" => {
+                    if input.action("start") || input.action("menu") {
+                        state["paused"] = json!(false);
+                        let mut output = TickOutputV1::state(state.clone());
+                        output.request(CommandV1::SceneState(state))?;
+                        output.request(CommandV1::Transition(
+                            if input.action("start") {
+                                "play"
+                            } else {
+                                "room"
+                            }
+                            .into(),
+                        ))?;
+                        return Ok(output);
+                    }
+                    if input.action("pause") {
+                        state["paused"] = json!(state["paused"] != true);
+                    }
+                }
+                "pads" | "scale" => {
+                    if probe == "pads" {
+                        for (action, key) in [("jump", "jumps"), ("interact", "interacts")] {
+                            if input.action(action) {
+                                state[key] = json!(state[key].as_u64().unwrap_or(0) + 1);
+                            }
+                        }
+                        state["look"] = json!(input.controls.look);
+                        state["pointers"] = json!(input.pointers.len());
+                        state["pads"] = json!(state["jumps"].as_u64().unwrap_or(0) < 100);
+                    }
+                    state["movement"] = json!(input.controls.movement);
+                }
+                "touch" => {
+                    state["touch"] = json!(input.touch);
+                }
+                _ => {}
+            }
+            let mut output = TickOutputV1::state(state.clone());
+            output.request(CommandV1::SceneState(state.clone()))?;
+            if probe == "camera" && input.phase == PhaseV1::Step && input.lifecycle.is_none() {
+                output.request(CommandV1::Camera([input.tick as f64, 0., 0., 0., 0.]))?;
+            }
+            if probe == "base" && input.lifecycle == Some(LifecycleV1::Suspend) {
+                output.request(CommandV1::CheckpointData(json!({"ticks":state["ticks"]})))?;
+            }
+            Ok(output)
+        }
     }
-    if event.input.lifecycle == "suspend" {
-        state.suspends += 1;
-        return #{state:state, checkpoint:#{ticks:state.ticks}};
+    static HOST_TEST: ModuleV1 = ModuleV1 {
+        id: "host-test",
+        state_version: 1,
+        create: || Box::new(HostTest),
+    };
+    static LINKED: [LinkedModule; 2] = [
+        LinkedModule {
+            module: &HOST_TEST,
+            source: "test",
+        },
+        LinkedModule {
+            module: &crate::test_contracts_game::MODULE,
+            source: "test",
+        },
+    ];
+    #[unsafe(no_mangle)]
+    fn rgine_game_modules() -> &'static [LinkedModule] {
+        &LINKED
     }
-    if event.input.lifecycle == "resume" { state.resumes += 1; }
-    if event.phase == "step" { state.ticks += 1; }
-    #{state:state}
-}
-"#;
 
     const DISPLAY: Display = Display {
         viewport: Viewport {
@@ -830,14 +948,34 @@ fn update(state, event) {
     };
 
     fn host(data: &std::path::Path) -> Result<NativeHost> {
-        host_with(data, SCRIPT, BuildMode::Development)
+        host_with(data, BASE, BuildMode::Development)
     }
 
-    fn host_with(data: &std::path::Path, script: &str, mode: BuildMode) -> Result<NativeHost> {
-        host_from(data, mode, room(script))
+    fn host_with(data: &std::path::Path, probe: &str, mode: BuildMode) -> Result<NativeHost> {
+        host_from(data, mode, room(probe))
     }
 
-    fn room(script: &str) -> BTreeMap<&str, &str> {
+    fn room(probe: &str) -> BTreeMap<&str, &str> {
+        let scene = match probe {
+            "base" => r#"{"version":1,"id":"room","gameplay":"host-test","data":{"probe":"base"}}"#,
+            "reject-save" => {
+                r#"{"version":1,"id":"room","gameplay":"host-test","data":{"probe":"reject-save"}}"#
+            }
+            "camera" => {
+                r#"{"version":1,"id":"room","gameplay":"host-test","data":{"probe":"camera"}}"#
+            }
+            "touch" => {
+                r#"{"version":1,"id":"room","gameplay":"host-test","data":{"probe":"touch"}}"#
+            }
+            "pads" => r#"{"version":1,"id":"room","gameplay":"host-test","data":{"probe":"pads"}}"#,
+            "scale" => {
+                r#"{"version":1,"id":"room","gameplay":"host-test","data":{"probe":"scale"}}"#
+            }
+            "capture" => {
+                r#"{"version":1,"id":"room","gameplay":"host-test","data":{"probe":"capture"}}"#
+            }
+            _ => unreachable!("unknown host test probe"),
+        };
         BTreeMap::from([
             (
                 "game.toml",
@@ -849,13 +987,15 @@ save_id = "rgine.native-host"
 actions = []
 [scenes]
 room = "room.json"
+[[modules]]
+id = "host-test"
+interface = "v1"
+state_version = 1
+scenes = ["room"]
+capabilities = ["scene-state", "checkpoint", "presentation"]
 "#,
             ),
-            (
-                "room.json",
-                r#"{"version":1,"id":"room","script":"room.rhai"}"#,
-            ),
-            ("room.rhai", script),
+            ("room.json", scene),
         ])
     }
 
@@ -903,13 +1043,13 @@ room = "room.json"
     #[test]
     fn a_slow_load_shows_its_progress_until_the_scene_is_ready() -> Result<()> {
         let data = tempfile::tempdir()?;
-        let mut files = room(SCRIPT);
+        let mut files = room(BASE);
         let settings = "[loading]\nindicator = \"bar\"\n[assets.ui-room]\npath = \"room.html\"\n";
         let manifest = format!("{}\n{settings}", files["game.toml"]);
         files.insert("game.toml", &manifest);
         files.insert(
             "room.json",
-            r#"{"version":1,"id":"room","script":"room.rhai","required":["ui-room"]}"#,
+            r#"{"version":1,"id":"room","gameplay":"host-test","data":{"probe":"base"},"required":["ui-room"]}"#,
         );
         files.insert("room.html", "<p>Ready</p>");
         let gate = Arc::new(std::sync::Mutex::new(()));
@@ -943,14 +1083,7 @@ room = "room.json"
 
     #[test]
     fn a_capture_button_and_then_a_scene_click_ask_for_the_mouse() -> Result<()> {
-        let mut files = room(
-            r#"fn update(state, event) {
-    if "start" in event.input.actions { return #{state:#{paused:false}, scene:"play"}; }
-    if "menu" in event.input.actions { return #{state:#{paused:false}, scene:"room"}; }
-    if "pause" in event.input.actions { state.paused = state.paused != true; }
-    #{state:state}
-}"#,
-        );
+        let mut files = room("capture");
         files.insert(
             "game.toml",
             r#"version = 1
@@ -965,11 +1098,17 @@ play = "play.json"
 path = "room.html"
 [assets.ui-play]
 path = "play.html"
+[[modules]]
+id = "host-test"
+interface = "v1"
+state_version = 1
+scenes = ["room", "play"]
+capabilities = ["scene-state", "presentation"]
 "#,
         );
         files.insert(
             "room.json",
-            r#"{"version":1,"id":"room","script":"room.rhai"}"#,
+            r#"{"version":1,"id":"room","gameplay":"host-test","data":{"probe":"capture"}}"#,
         );
         files.insert(
             "room.html",
@@ -977,7 +1116,7 @@ path = "play.html"
         );
         files.insert(
             "play.json",
-            r#"{"version":1,"id":"play","script":"room.rhai"}"#,
+            r#"{"version":1,"id":"play","gameplay":"host-test","data":{"probe":"capture"}}"#,
         );
         files.insert(
             "play.html",
@@ -1035,23 +1174,12 @@ button,div{position:absolute;width:100px;height:100px;top:0}
         pads_in(
             data,
             hud,
-            r#"{"version":1,"id":"room","script":"room.rhai"}"#,
+            r#"{"version":1,"id":"room","gameplay":"host-test","data":{"probe":"pads"}}"#,
         )
     }
 
     fn pads_in(data: &std::path::Path, hud: &str, scene: &str) -> Result<NativeHost> {
-        let mut files = room(
-            r#"fn update(state, event) {
-    if event.phase == "enter" { state = #{jumps:0, interacts:0}; }
-    if "jump" in event.input.actions { state.jumps += 1; }
-    if "interact" in event.input.actions { state.interacts += 1; }
-    state.movement = event.input.movement;
-    state.look = event.input.look;
-    state.pointers = event.input.pointers.len();
-    state.pads = state.jumps < 100;
-    #{state:state}
-}"#,
-        );
+        let mut files = room("pads");
         files.insert(
             "game.toml",
             r#"version = 1
@@ -1073,6 +1201,12 @@ messages = {}
 room = "room.json"
 [assets.ui-room]
 path = "room.html"
+[[modules]]
+id = "host-test"
+interface = "v1"
+state_version = 1
+scenes = ["room"]
+capabilities = ["scene-state"]
 "#,
         );
         files.insert("room.html", hud);
@@ -1208,12 +1342,7 @@ path = "room.html"
     #[test]
     fn a_ui_scale_enlarges_the_hud_and_its_controls() -> Result<()> {
         use PointerPhase::{Down, Move};
-        let mut files = room(
-            r#"fn update(state, event) {
-    state.movement = event.input.movement;
-    #{state:state}
-}"#,
-        );
+        let mut files = room("scale");
         files.insert(
             "game.toml",
             r#"version = 1
@@ -1229,11 +1358,17 @@ lock = "short"
 room = "room.json"
 [assets.ui-room]
 path = "room.html"
+[[modules]]
+id = "host-test"
+interface = "v1"
+state_version = 1
+scenes = ["room"]
+capabilities = ["scene-state"]
 "#,
         );
         files.insert(
             "room.json",
-            r#"{"version":1,"id":"room","script":"room.rhai","required":["ui-room"]}"#,
+            r#"{"version":1,"id":"room","gameplay":"host-test","data":{"probe":"scale"},"required":["ui-room"]}"#,
         );
         files.insert(
             "room.html",
@@ -1333,7 +1468,7 @@ path = "room.html"
     #[test]
     fn a_scene_with_a_free_mouse_gets_the_click() -> Result<()> {
         let data = tempfile::tempdir()?;
-        let scene = r#"{"version":1,"id":"room","script":"room.rhai","free_mouse":true}"#;
+        let scene = r#"{"version":1,"id":"room","gameplay":"host-test","data":{"probe":"pads"},"free_mouse":true}"#;
         let mut host = pads_in(data.path(), "<div>Shop</div>", scene)?;
         start(&mut host)?;
         host.queue_pointer(Pointer {
@@ -1356,14 +1491,7 @@ path = "room.html"
     #[test]
     fn a_fast_display_shows_the_moment_between_two_ticks() -> Result<()> {
         let data = tempfile::tempdir()?;
-        let mut host = host_with(
-            data.path(),
-            r#"fn update(state, event) {
-    if event.phase == "enter" || event.input.lifecycle != () { return #{state:#{}}; }
-    #{state:state, camera:[event.tick.to_float(), 0.0, 0.0, 0.0, 0.0]}
-}"#,
-            BuildMode::Development,
-        )?;
+        let mut host = host_with(data.path(), "camera", BuildMode::Development)?;
         let start = Instant::now();
         // Loading and the save slot take the first ticks.
         let mut now = start;
@@ -1398,10 +1526,9 @@ path = "room.html"
     }
 
     #[test]
-    fn scripts_learn_whether_the_latest_press_was_a_touch() -> Result<()> {
-        let script = "fn update(state, event) { #{state:#{touch:event.input.touch}} }";
+    fn games_learn_whether_the_latest_press_was_a_touch() -> Result<()> {
         let data = tempfile::tempdir()?;
-        let mut host = host_with(data.path(), script, BuildMode::Development)?;
+        let mut host = host_with(data.path(), "touch", BuildMode::Development)?;
         let mut touched = |press: &dyn Fn(&mut NativeHost)| -> Result<serde_json::Value> {
             press(&mut host);
             let now = host.next_tick();
@@ -1554,7 +1681,7 @@ path = "room.html"
     fn dropped_sounds_stop_development_and_are_counted_in_release() -> Result<()> {
         for mode in [BuildMode::Development, BuildMode::Release] {
             let data = tempfile::tempdir()?;
-            let mut host = host_with(data.path(), SCRIPT, mode)?;
+            let mut host = host_with(data.path(), BASE, mode)?;
             let now = host.next_tick();
             let result = host.advance(now, DISPLAY, Some(&mut FullMixer));
             match mode {
@@ -1582,12 +1709,8 @@ path = "room.html"
         first.suspend(None::<&mut AudioMixer>)?;
         drop(first);
 
-        let picky = SCRIPT.replace(
-            "state.restored = event.input.saved.ticks;",
-            "throw \"unknown save version\";",
-        );
         for mode in [BuildMode::Development, BuildMode::Release] {
-            let mut host = host_with(data.path(), &picky, mode)?;
+            let mut host = host_with(data.path(), "reject-save", mode)?;
             let start = host.next_tick();
             assert!(!advance(&mut host, start)?);
             let restored = advance(&mut host, start + TICK);

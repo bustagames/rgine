@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import struct
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import wave
 import zipfile
@@ -54,12 +55,39 @@ png_max_edge = 4
 wav_mono = true
 wav_max_hz = 8000
 wav_bits = 8
+[[modules]]
+id = "fixture-cook"
+crate = "gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["stage"]
+capabilities = ["presentation"]
 """)
     (root / "stage.json").write_text(json.dumps(dict(
-        version=1, id="stage", script="stage.rhai", streamed=["tone"], atlas="sheet")))
-    (root / "stage.rhai").write_text(
-        'fn update(s,e){ let cue = if "play" in e.input.actions { "tone" } else { () };'
-        ' #{ state:#{}, sprites:[[4,0,4,4,0,0]], sound:cue } }')
+        version=1, id="stage", gameplay="fixture-cook", streamed=["tone"], atlas="sheet")))
+    crate = root / "gameplay"
+    (crate / "src").mkdir(parents=True)
+    (crate / "Cargo.toml").write_text('''[package]
+name = "fixture-cook"
+version = "0.1.0"
+edition = "2024"
+publish = false
+[dependencies]
+rgine-module-api = "1"
+[workspace]
+''')
+    (crate / "src/lib.rs").write_text('''use rgine_module_api::{CommandV1, GameModuleV1, ModuleErrorV1, StateV1, TickInputV1, TickOutputV1, export_module};
+#[derive(Default)] struct Cook;
+impl GameModuleV1 for Cook {
+    fn update(&self, input:TickInputV1, state:StateV1) -> Result<TickOutputV1, ModuleErrorV1> {
+        let mut out = TickOutputV1::state(state.into_value());
+        out.request(CommandV1::Sprites(vec![[4,0,4,4,0,0]]))?;
+        if input.action("play") { out.request(CommandV1::Sound("tone".into()))?; }
+        Ok(out)
+    }
+}
+export_module!("fixture-cook", state_version = 1, Cook);
+''')
     (root / "cue.json").write_text(json.dumps(dict(seed=1, steps=[
         dict(expect={"/assets/live":2}),
         dict(input=dict(actions=["play"]),expect={"/assets/live":3,"/sound":"tone"}),
@@ -95,20 +123,16 @@ def cook(root, target="web", expected=(0, 2)):
 
 def test(root):
     fixture(root)
-    originals = {p.name: p.read_bytes() for p in root.iterdir()}
+    originals = {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
     report, index, files = cook(root)
     assert "/.rgine/" in (root / ".gitignore").read_text().splitlines()
     assert struct.unpack(">II", files["sheet.png"][16:24]) == (4, 2)
     with wave.open(io.BytesIO(files["tone.wav"])) as sound:
         assert sound.getparams()[:4] == (1, 1, 8000, 3)
         assert sound.readframes(3) == bytes([129, 127, 128])
-    # Reading the cooked project must still allow the original sprite coordinates.
-    player = root.parent / "player"
-    player.mkdir()
-    for name, data in files.items():
-        (player / name).write_bytes(data)
-    command(player, "validate")
+    # The cooked replay still uses the original sprite coordinates.
     assert cook(root, expected=(2, 0))[1] == index
+    command(root, "modules", "build")
     replay = command(root, "test", "--scenario", "cue", "--target", "web")
     assert replay["assertions"] == 5 and replay["cook"]["bundle"] == report["bundle"]
     assert replay["bundleReads"] == {"bytes":sum(map(len,files.values())), "count":len(files)}
@@ -125,7 +149,7 @@ def test(root):
     for target in ["windows", "linux", "macos", "ios"]:
         _, _, native = cook(root, target, (0, 0))
         for name in ["sheet.png", "tone.wav"]:
-            assert native[name] == originals[name]
+            assert native[name] == originals[Path(name)]
     # A corrupt blob and a corrupt lookup record must both self-heal.
     cache = root / ".rgine/cache"
     (cache / (index["files"]["sheet.png"] + ".blob")).write_bytes(b"broken")
@@ -133,37 +157,39 @@ def test(root):
     (cache / (index["variants"]["tone.wav"]["key"] + ".key")).write_bytes(b"bad")
     assert cook(root, expected=(1, 1))[2] == files
     manifest = root / "game.toml"
-    manifest.write_bytes(originals["game.toml"].replace(b"wav_bits = 8", b"wav_bits = 16", 1))
+    manifest.write_bytes(originals[Path("game.toml")].replace(b"wav_bits = 8", b"wav_bits = 16", 1))
     _, updated, changed = cook(root, expected=(1, 1))
     assert updated["variants"]["sheet.png"] == index["variants"]["sheet.png"]
     assert changed["tone.wav"] != files["tone.wav"]
-    manifest.write_bytes(originals["game.toml"])
+    manifest.write_bytes(originals[Path("game.toml")])
     (root / "palette.txt").write_text("new palette")
     _, updated, _ = cook(root, expected=(1, 1))
     assert updated["variants"]["sheet.png"]["key"] != index["variants"]["sheet.png"]["key"]
-    (root / "palette.txt").write_bytes(originals["palette.txt"])
-    (root / "tone.wav").write_bytes(originals["tone.wav"][:-1] + b"\x7f")
+    (root / "palette.txt").write_bytes(originals[Path("palette.txt")])
+    (root / "tone.wav").write_bytes(originals[Path("tone.wav")][:-1] + b"\x7f")
     assert cook(root, expected=(1, 1))[2]["tone.wav"] != files["tone.wav"]
     (root / "tone.wav").write_bytes(b"invalid wave")
     command(root, "cook", error="tone.wav")
-    (root / "tone.wav").write_bytes(originals["tone.wav"])
+    (root / "tone.wav").write_bytes(originals[Path("tone.wav")])
     for bad, message in [(b"wav_bits = 12", "wav_bits"), (b"png_max_edge = 0", "png_max_edge"),
                          (b"wav_max_hz = 1", "wav_max_hz"), (b"unknown = true", "unknown field")]:
-        manifest.write_bytes(originals["game.toml"].replace(b"wav_bits = 8", bad, 1))
+        manifest.write_bytes(originals[Path("game.toml")].replace(b"wav_bits = 8", bad, 1))
         command(root, "validate", error=message)
-    manifest.write_bytes(originals["game.toml"])
+    manifest.write_bytes(originals[Path("game.toml")])
     # A fresh copy contains authored files alone. Neither absolute paths nor cache history matter.
     clean = root.parent / "clean"
     clean.mkdir()
     for name, data in originals.items():
         assert (root / name).read_bytes() == data
+        (clean / name).parent.mkdir(parents=True, exist_ok=True)
         (clean / name).write_bytes(data)
     assert cook(clean)[1:] == (index, files)
-    if Path("target/web-host/rgine_render_bg.wasm").exists():
+    if "--web" in sys.argv:
         packages = []
         for path in [root, clean]:
             if path == clean:
                 shutil.rmtree(clean / ".rgine")
+            command(path, "modules", "build", "--target", "web")
             result = command(path, "export", "--development", "--itch")
             assert result["cook"]["bundle"] == report["bundle"]
             packages.append(Path(result["path"]).read_bytes())

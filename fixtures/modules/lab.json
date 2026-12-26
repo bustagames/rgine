@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "lab",
-  "script": "lab.rhai",
+  "gameplay": "probe",
   "fixed_camera": true,
   "required": ["box", "ui-room"],
   "entities": [

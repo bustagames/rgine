@@ -1,14 +1,17 @@
 # M2.40 · Migrate gameplay to Rust
 
-**Status — planned.** [Owner decision](interview.md#rust-only-gameplay-decision) ·
+**Status — Rust ports are in place. Release verification is in progress.** [Owner decision](interview.md#rust-only-gameplay-decision) ·
 [Checklist](checklist.md) · [Current module API](native-game-modules.md) ·
 [Test workflow](test-plan.md)
 
-Use the same Rust game crates, fixed tick, state and validation in headless
-tests, MCP preview, native players and browser Wasm. Remove Rhai from the
-engine, tools, samples, tests and build graph. A developer can rebuild and
-restart after any Rust edit. Hot code replacement and session resume are
-optional and outside the completion gates.
+The runtime no longer compiles or dispatches Rhai. New projects declare a
+Rust scene owner, and `rgine modules build` compiles the game for the test
+runner and players. The interpreter, vendored package, Cargo dependency and
+script compaction path are removed. Gallery scenes and gameplay fixtures now
+have Rust owners. Asset and scene generators emit Rust bindings, and the
+acceptance harness builds Rust modules for its gameplay probes. The full
+test and target gates below remain open. A developer rebuilds and
+restarts after a Rust edit; compatible data and HUD edits remain live.
 
 ## Start here
 
@@ -112,7 +115,7 @@ Evidence for R01 is recorded in [verification](verification.md#rust-gameplay-tic
 - [ ] Wire the contract into [session dispatch](../crates/runtime/src/session.rs)
   and [module execution](../crates/runtime/src/modules.rs). Reuse existing
   validation and commit logic. Separate engine command types from Rhai
-  decoding in [script.rs](../crates/runtime/src/script.rs). Prove a rejected
+  decoding in [scene_state.rs](../crates/runtime/src/scene_state.rs). Prove a rejected
   command rolls back the whole tick, including changes by another participant.
   Check repeated input, suspend, enter on transition and scene re-entry.
 - Extend [runtime module tests](../crates/runtime/tests/modules.rs). Run
@@ -121,7 +124,7 @@ Evidence for R01 is recorded in [verification](verification.md#rust-gameplay-tic
 
 ### R04 · Build and play the first complete project after R03
 
-- [ ] Port both scenes in `fixtures/modules` to Rust. Preserve the counter
+- [x] Port both scenes in `fixtures/modules` to Rust. Preserve the counter
   versions, migration behavior, probe failures and R01 observations. Replace
   the two script files and their registrations together. Verify the HUD,
   saves and travel without a script callback.
@@ -142,7 +145,7 @@ Evidence for R01 is recorded in [verification](verification.md#rust-gameplay-tic
 
 Each row is a separate task. For multi-project rows take one directory per
 handoff. Read the fixture's scene files, gameplay, tests and the corresponding
-fields in `session::dispatch` and `script::Changes`. Add only the typed inputs
+fields in `session::dispatch` and `scene_state::Changes`. Add only the typed inputs
 and commands that the next case needs. Test a valid tick and invalid output
 before porting the fixture. Preserve IDs, input order, seeds, timing, HUD keys
 and save payloads. Remove converted source files when the project switches.
@@ -154,9 +157,23 @@ and save payloads. Remove converted source files when the project switches.
 | [ ] | `physics` | 2D and 3D commands, event order, suspension, checkpoint restore and rejection |
 | [ ] | `memory` | Stream, retain, release, cancellation, failure recovery and resource retirement |
 | [ ] | `signal-vault` | Transitions, interaction, activation, collision and targeting on the correct tick |
-| [ ] | `animation`, `lod`, `materials`, `outline` | Clips, poses, selection, material appearance and highlights |
-| [ ] | `instance-grid`, `views` | Instance changes, cameras, view layout and rendering costs |
+| [x] | `animation`, `outline` | Typed clip selection and highlights with unchanged replays |
+| [x] | `lod`, `materials` | Camera distance selection, pose and scene transitions with custom materials |
+| [ ] | `instance-grid` | Instance changes and rendering costs |
+| [x] | `views` | Cameras, view layout and the unchanged `two_views` replay |
 | [ ] | `failures` | Returned errors, panic or trap, last good state, logs and source location |
+
+The module fixture port passes its frozen baseline and browser checks. Every
+gallery scene now binds to a Rust crate in its sample folder. Shared gameplay
+helpers and assets live under `game/shared/`. Run
+`python3 tools/test-gallery-samples.py` to build the modules and replay every
+registered route. The isolated menu and meadow probes remain useful for their
+packaged WebGPU/WebGL2 checks.
+
+Isolated menu and meadow Rust packages also installed and ran on an
+[Android handset](verification.md#android-rust-sample-device-smoke) and an
+[iPhone](verification.md#iphone-rust-sample-device-smoke).
+The complete gallery port still needs its device acceptance routes.
 
 Update the fixture's callers in `tools/check`, `tools/test-suite.py` and browser
 probes when it switches. Build game-specific runners and players in isolated
@@ -166,21 +183,33 @@ small. Check generated content against its generator.
 
 ### R06 · Port the gallery after R04 and the relevant R05 capabilities
 
-The gallery is one project. Stage Rust implementations in the gallery crate
-and test each with isolated scene inputs and recorded outputs. Switch the
-manifest and remove the old scripts together once all routes are covered.
-Keep navigation and save compatibility across games. Do not publish or edit
-`play/`. Each row is a handoff. Split the arcade into one game per handoff.
+The gallery is one project. Each sample owns its Rust gameplay crate, scene,
+assets and authored routes. The manifest binds all 29 scenes to Rust and the
+old scripts are removed. Keep navigation and save compatibility across games.
+Do not publish or edit `play/`.
 
 | Done | Under `samples/gallery/game/` | Start with these scenarios |
 | --- | --- | --- |
-| [ ] | `menu` | `tour`, `filters` |
-| [ ] | `verdant-walk`, `lantern-isles` | `walk`, `finish` |
-| [ ] | `sunwake` | `crossing`, `resume`, `first_save` |
-| [ ] | `target-run` | `round`, `blocked`, `pause_retry`, `save_restore` |
-| [ ] | `crosswalk-city`, `ember-depths` | `traffic`, `evening`, `gridlock`, `escape`, `fallen` |
-| [ ] | `pocket-orchard` | `growth`, `fair`, `offline`, `provider`, `clock_rollback`, `save_migration` |
-| [ ] | `pocket-arcade` | `jump`, `push`, `aim`, `command`, `drive`, `quest`, `leap`, `kart`, `grove`, `arcade_migration` |
+| [x] | `menu` | `tour`, `filters` |
+| [x] | `verdant-walk`, `lantern-isles` | `walk`, `finish` |
+| [x] | `sunwake` | `crossing`, `resume`, `first_save` |
+| [x] | `target-run` | `round`, `blocked`, `pause_retry`, `save_restore` |
+| [x] | `crosswalk-city` | `traffic`, `evening`, `gridlock` |
+| [x] | `ember-depths` | `escape`, `fallen` |
+| [x] | `pocket-orchard` | `growth`, `fair`, `offline`, `provider`, `clock_rollback`, `save_migration` |
+| [x] | Cloudstep | `jump` passes in the full gallery |
+| [x] | Cargo Cove | `push` passes in the full gallery |
+| [x] | Sky Steps | `leap` passes in the full gallery |
+| [x] | Prism Rush | `aim` passes in the full gallery |
+| [x] | Twin Posts | `command` |
+| [x] | Pine Circuit | `drive` passes in the full gallery |
+| [x] | Foxglove | `quest` |
+| [x] | Mesa Karts | `kart` |
+| [x] | Grove Quest | `grove` |
+| [x] | Gallery save compatibility | `arcade_migration` |
+
+The former grouped source directory has been replaced by nine individual
+sample directories. The visible menu has one grid and an optional Pocket tag.
 
 Enumerate all tests from [game.toml](../samples/gallery/game.toml) at handoff.
 The [replay baseline](../tools/replay-baseline.json) covers a subset. Run full
@@ -247,6 +276,11 @@ changed interface so that the existing lanes remain usable throughout.
   failure and platform cases through `tools/test-next.py`.
 
 ### R11 · Convert generated tests and CI after the relevant replacement exists
+
+Synthetic tests that exercise only rendering, layout or packaging can
+declare `"static_scene": true` in scene JSON. That option is exclusive with a gameplay owner. Tests that
+exercise gameplay link a Rust module. The old script field is recognized
+only to report the migration error.
 
 - [ ] Search beyond tracked script files. Port one test family per handoff.
   Include inline Rust test strings, Python fixture builders, browser probes,

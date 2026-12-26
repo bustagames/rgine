@@ -555,7 +555,7 @@ impl Batch {
     }
 }
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(all(test, not(target_arch = "wasm32"), feature = "game-modules"))]
 mod tests {
     use crate::capture;
     use anyhow::Result;
@@ -588,7 +588,7 @@ mod tests {
                 .write_image_data(&[255; 16 * 16 * 4])?;
         }
         let scene = json!({
-            "id":"room", "version":1, "script":"room.rhai", "atlas":"atlas", "fixed_camera":true,
+            "id":"room", "version":1, "gameplay":"render-test", "data":{"probe":"sprite-light"}, "atlas":"atlas", "fixed_camera":true,
             "lighting_2d":{"ambient":[0.06,0.06,0.06], "sprites":true,"lights":[
                 {"position":[12,12],"color":[1,0,0],"radius":22,"space":"tilemap"}]},
             "tilemap":{"tile_size":[16,16],"cell_size":[24,24],"chunk_size":2,"layers":[
@@ -608,14 +608,15 @@ actions=["scroll"]
 room="room.json"
 [assets.atlas]
 path="atlas.png"
+[[modules]]
+id="render-test"
+interface="v1"
+state_version=1
+scenes=["room"]
+capabilities=["presentation"]
 "#
                     .to_vec(),
                     "room.json" => serde_json::to_vec(&scene)?,
-                    "room.rhai" => br#"fn update(s,e) {
-                let offset = if "scroll" in e.input.actions { [40,0] } else { [0,0] };
-                #{state:s, sprites:[[0,0,16,16,110,0]], tilemap_offset:offset}
-            }"#
-                    .to_vec(),
                     "atlas.png" => atlas.clone(),
                     _ => anyhow::bail!("unexpected fixture file"),
                 })
@@ -662,7 +663,7 @@ path="atlas.png"
             encoder.write_header()?.write_image_data(&pixels)?;
         }
         let scene = json!({
-            "id":"room", "version":1, "script":"room.rhai", "atlas":"atlas", "fixed_camera":true,
+            "id":"room", "version":1, "gameplay":"render-test", "data":{"probe":"particles"}, "atlas":"atlas", "fixed_camera":true,
             "lighting_2d":{"ambient":[0.25,0.25,0.25]},
             "tilemap":{"tile_size":[8,8],"cell_size":[8,8],"chunk_size":1,"layers":[
                 {"id":"front","phase":"foreground","chunks":[{"at":[2,1],"tiles":[3]}]}
@@ -684,17 +685,15 @@ actions=["burst"]
 room="room.json"
 [assets.atlas]
 path="atlas.png"
+[[modules]]
+id="render-test"
+interface="v1"
+state_version=1
+scenes=["room"]
+capabilities=["presentation"]
 "#
                     .to_vec(),
                     "room.json" => serde_json::to_vec(&scene)?,
-                    "room.rhai" => br#"fn update(s,e) {
-                let bursts = if "burst" in e.input.actions {
-                    [#{emitter:"lit", position:[8,8], count:1},
-                     #{emitter:"unlit", position:[14.5,8], count:1}]
-                } else { [] };
-                #{state:s, sprites:[[0,0,8,8,8,8]], emit_particles:bursts}
-            }"#
-                    .to_vec(),
                     "atlas.png" => atlas.clone(),
                     _ => anyhow::bail!("unexpected fixture file"),
                 })

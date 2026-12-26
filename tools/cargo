@@ -6,4 +6,11 @@ if [ -x "$root/.toolchain/cargo/bin/cargo" ]; then
     export RUSTUP_HOME="$root/.toolchain/rustup"
     export PATH="$CARGO_HOME/bin:$PATH"
 fi
+# Repeated engine and game-module builds otherwise retain many gigabytes of
+# incremental objects. Line tables keep development backtraces useful.
+: "${CARGO_INCREMENTAL:=0}"
+: "${CARGO_PROFILE_DEV_DEBUG:=1}"
+: "${CARGO_PROFILE_TEST_DEBUG:=1}"
+export CARGO_INCREMENTAL CARGO_PROFILE_DEV_DEBUG CARGO_PROFILE_TEST_DEBUG
+python3 "$root/tools/check-build-space.py" "$root/target" >&2 || true
 exec cargo "$@"

@@ -1,6 +1,6 @@
 // The error window depends on no game script, asset or HUD. It keeps the first
 // report in view, so a failure on every tick shows one window with a count.
-export function errorWindow({isRelease, describe, onOpen, onResume, onQuit, onError}) {
+export function errorWindow({isRelease, describe, reportEmail, gameName, onOpen, onResume, onQuit, onError}) {
     const seen = new Map();
     let total = 0, current, panel, inside, badge, returnFocus;
     const style = "font:inherit;margin:4px 8px 4px 0;padding:10px 16px;border:0;border-radius:6px;cursor:pointer;";
@@ -107,9 +107,22 @@ export function errorWindow({isRelease, describe, onOpen, onResume, onQuit, onEr
         }, true);
         const restart = button("restart", "Restart", () => location.reload(), !resumable);
         const copied = button("copy", "Copy", () => copy(entry.details, area, copied));
+        const address = reportEmail?.();
+        const email = typeof address === "string" && /^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+$/.test(address)
+            ? document.createElement("a") : null;
+        if (email) {
+            email.dataset.error = "email";
+            email.textContent = "Email report";
+            email.title = "Open a draft in your email application. Review it before sending.";
+            email.href = `mailto:${address}?subject=${encodeURIComponent((gameName?.() ?? "Game") + " crash report")}` +
+                `&body=${encodeURIComponent(entry.details)}`;
+            email.style.cssText = style + "display:inline-block;text-decoration:none;background:#343a5e;color:white";
+        }
         const quit = button("quit", "Quit", stop);
         if (resumable) card.append(resume);
-        card.append(restart, copied, quit);
+        card.append(restart, copied);
+        if (email) card.append(email);
+        card.append(quit);
         inside.append(card);
         // The window owns the input. The game and its HUD must not see it.
         for (const type of ["keydown", "keyup", "pointerdown", "pointermove", "pointerup", "click", "wheel"]) {

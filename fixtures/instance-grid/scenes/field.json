@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "field",
-  "script": "scripts/field.rhai",
+  "gameplay": "fixture-instance-grid",
   "presentation_capacity": 8,
   "required": [
     "marker",

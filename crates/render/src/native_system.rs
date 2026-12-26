@@ -4,6 +4,74 @@ use anyhow::Result;
 #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
 use std::io::Write;
 
+/// Hand a report draft to the user's mail application. It never sends itself.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub fn open_email(uri: &str) -> Result<()> {
+    let command = if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    anyhow::ensure!(
+        std::process::Command::new(command)
+            .arg(uri)
+            .status()?
+            .success(),
+        "no email application accepted the report"
+    );
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+pub fn open_email(uri: &str) -> Result<()> {
+    #[link(name = "shell32")]
+    unsafe extern "system" {
+        fn ShellExecuteW(
+            window: *mut core::ffi::c_void,
+            operation: *const u16,
+            file: *const u16,
+            parameters: *const u16,
+            directory: *const u16,
+            show: i32,
+        ) -> *mut core::ffi::c_void;
+    }
+    let uri: Vec<u16> = uri.encode_utf16().chain([0]).collect();
+    // SAFETY: the null-terminated URI lives through the ShellExecuteW call.
+    let result = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            uri.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            1,
+        )
+    };
+    anyhow::ensure!(
+        result as usize > 32,
+        "no email application accepted the report"
+    );
+    Ok(())
+}
+
+#[cfg(target_os = "ios")]
+#[allow(deprecated)] // This UIKit call returns whether the email URL could be opened.
+pub fn open_email(uri: &str) -> Result<()> {
+    let marker = objc2_foundation::MainThreadMarker::new()
+        .ok_or_else(|| anyhow::anyhow!("email can only open on the main thread"))?;
+    let url = unsafe {
+        objc2_foundation::NSURL::URLWithString(&objc2_foundation::NSString::from_str(uri))
+    }
+    .ok_or_else(|| anyhow::anyhow!("invalid email draft URL"))?;
+    let app = objc2_ui_kit::UIApplication::sharedApplication(marker);
+    // SAFETY: UIKit receives a valid NSURL on its main thread.
+    anyhow::ensure!(
+        unsafe { app.openURL(&url) },
+        "no email application accepted the report"
+    );
+    Ok(())
+}
+
 /// Show text without the engine renderer. The log already has the error, so
 /// a system without a dialog tool only loses the window.
 pub fn system_dialog(title: &str, text: &str) {

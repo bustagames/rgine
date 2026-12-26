@@ -1,4 +1,4 @@
-use crate::{Project, Scene, dependencies, project::valid_id, script::Changes};
+use crate::{Project, Scene, dependencies, project::valid_id, scene_state::Changes};
 use anyhow::{Context, Result, ensure};
 use serde::Serialize;
 use serde_json::{Value, json};

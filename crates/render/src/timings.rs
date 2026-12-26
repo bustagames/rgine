@@ -239,12 +239,35 @@ impl Offscreen {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rgine_runtime::{Input, Project};
+    #[cfg(feature = "game-modules")]
+    use rgine_runtime::Input;
+    use rgine_runtime::Project;
+    #[cfg(feature = "game-modules")]
     use std::collections::BTreeMap;
 
     fn sample(path: &str) -> Result<Project> {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../");
-        Project::read(|name| Ok(std::fs::read(root.join(path).join(name))?))
+        let root = root.join(path);
+        let manifest = std::fs::read_to_string(root.join("game.toml"))?;
+        let (data_manifest, _) = manifest
+            .split_once("[[modules]]")
+            .unwrap_or((&manifest, ""));
+        let authored = Project::read(|name| Ok(std::fs::read(root.join(name))?))?;
+        Project::read(|name| {
+            if name == "game.toml" {
+                return Ok(data_manifest.as_bytes().to_vec());
+            }
+            if authored.manifest.scenes.values().any(|scene| scene == name) {
+                let mut scene: serde_json::Value = serde_json::from_slice(&authored.sources[name])?;
+                scene
+                    .as_object_mut()
+                    .expect("scene object")
+                    .remove("gameplay");
+                scene["static_scene"] = serde_json::Value::Bool(true);
+                return Ok(serde_json::to_vec(&scene)?);
+            }
+            Ok(authored.sources[name].to_vec())
+        })
     }
 
     #[test]
@@ -253,19 +276,17 @@ mod tests {
         let mut checked = 0;
         let mut target = Offscreen::with_size(1, [64, 64])?;
         for path in ["samples/gallery", "fixtures/lod", "fixtures/materials"] {
-            let scenes: Vec<_> = sample(path)?.scenes.into_keys().collect();
-            for id in scenes {
-                let mut project = sample(path)?;
-                project.manifest.entry.clone_from(&id);
-                // The sample is checked with the physics its scenes need.
-                let Ok(game) = Session::start(project, 1) else {
-                    continue;
-                };
+            let sample = sample(path)?;
+            for id in sample.scenes.keys() {
+                let mut project =
+                    Project::read_cached(Some(&sample), |name| Ok(sample.sources[name].clone()))?;
+                project.manifest.entry.clone_from(id);
+                let game = Session::start(project, 1)?;
                 target.draw(&game, None)?;
                 let used = target.gpu_assets();
                 let used = used.bytes() - used.sprite_bytes;
                 let planned =
-                    rgine_runtime::scene_gpu_bytes(&game.project.scenes[&id], &game.assets);
+                    rgine_runtime::scene_gpu_bytes(&game.project.scenes[id], &game.assets);
                 assert!(
                     used <= planned && planned <= used + used / 4 + 4096,
                     "{path} {id}: uses {used}, planned {planned}"
@@ -307,6 +328,7 @@ mod tests {
 
     #[test]
     #[ignore = "requires an offscreen graphics adapter"]
+    #[cfg(feature = "game-modules")]
     fn visibility_changes_keep_the_scene_material_texture() -> Result<()> {
         let mut atlas = Vec::new();
         let mut encoder = png::Encoder::new(&mut atlas, 1024, 1024);
@@ -327,24 +349,21 @@ actions = ["toggle"]
 room = "room.json"
 [assets.atlas]
 path = "atlas.png"
+[[modules]]
+id = "render-test"
+interface = "v1"
+state_version = 1
+scenes = ["room"]
+capabilities = ["presentation"]
 "#
                 .to_vec(),
             ),
             (
                 "room.json",
-                br#"{"version":1,"id":"room","script":"room.rhai","material_atlas":"atlas",
+                br#"{"version":1,"id":"room","gameplay":"render-test","data":{"probe":"visibility"},"material_atlas":"atlas",
                     "material_mips":4,"entities":[{"id":"crate","position":[0,0.5,-3],
                     "components":{"bounds":[1,1,1],"color":[255,0,0]}}]}"#
                     .to_vec(),
-            ),
-            (
-                "room.rhai",
-                br#"fn update(state, event) {
-                    if event.phase == "enter" { state.shown = true; }
-                    if "toggle" in event.input.actions { state.shown = !state.shown; }
-                    #{state:state, active:#{"crate":state.shown}}
-                }"#
-                .to_vec(),
             ),
             ("atlas.png", atlas),
         ]);

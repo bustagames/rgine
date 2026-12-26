@@ -1,3 +1,6 @@
+#[path = "support/contracts_game.rs"]
+mod contracts_game;
+
 use anyhow::{Result, bail};
 use rgine_runtime::{Input, Project, Session, replay};
 use serde_json::{Value, json};
@@ -14,13 +17,17 @@ fn physics_preserves_pending_events_across_retry_and_reload() -> Result<()> {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/physics");
     let load = |radius: f32, speed: f32| {
         Project::read(|path| {
-            let text = fs::read_to_string(root.join(path))?;
-            Ok(match path {
-                "gate.json" => text.replace("\"radius\": 0.25", &format!("\"radius\": {radius}")),
-                "gate.rhai" => text.replace("0.25, 0.0", &format!("{speed}, 0.0")),
-                _ => text,
+            let bytes = fs::read(root.join(path))?;
+            if path == "gate.json" {
+                let text = String::from_utf8(bytes)?
+                    .replace("\"radius\": 0.25", &format!("\"radius\": {radius}"));
+                let mut scene: Value = serde_json::from_str(&text)?;
+                if speed != 0.25 {
+                    scene["data"]["speed"] = json!(speed);
+                }
+                return Ok(serde_json::to_vec(&scene)?);
             }
-            .into_bytes())
+            Ok(bytes)
         })
     };
     assert!(load(-1.0, 0.25).is_err());
@@ -29,14 +36,17 @@ fn physics_preserves_pending_events_across_retry_and_reload() -> Result<()> {
     assert!(
         project
             .guide()
-            .contains("tools/build-web physics-2d,physics-3d")
+            .contains("rgine modules build --target TARGET")
     );
     let gate = project.scenes.remove("gate").unwrap();
     assert_eq!(project.web_features(), "physics-3d");
     project.scenes.clear();
     project.scenes.insert("gate".into(), gate);
     assert_eq!(project.web_features(), "physics-2d");
-    assert_eq!(fixture()?.web_build_command(), "tools/build-web");
+    assert_eq!(
+        fixture()?.web_build_command(),
+        "rgine modules build --target web"
+    );
     let mut session = Session::start(load(0.25, 0.25)?, 12)?;
     for _ in 0..10 {
         session.step(&Input::default())?;
@@ -125,10 +135,6 @@ fn cached_edits_match_a_clean_load_and_retire_only_replaced_assets() -> Result<(
     let candidate = Project::read_cached(Some(&game.project), |name| Ok(sources[name].clone()))?;
     let clean = Project::read(|name| Ok(sources[name].to_vec()))?;
     assert_eq!(candidate.revision, clean.revision);
-    assert!(std::rc::Rc::ptr_eq(
-        &candidate.scripts["board"],
-        &game.project.scripts["board"]
-    ));
     game.reload(candidate)?;
     assert_eq!(game.snapshot()["state"]["board"]["columns"], 5);
     assert_eq!(game.assets.report()["pendingBytes"], 0);
@@ -242,8 +248,10 @@ fn rejects_broken_reloads_and_transitions_without_partial_updates() -> Result<()
     assert!(game.step(&input).is_err());
     assert_eq!(game.snapshot(), before);
     let candidate = Project::read(|path| {
-        if path == "board.rhai" {
-            return Ok(b"fn update(state,event){loop {}}".to_vec());
+        if path == "board.json" {
+            let mut document: Value = serde_json::from_slice(&game.project.sources[path])?;
+            document["data"]["columns"] = json!(0);
+            return Ok(serde_json::to_vec(&document)?);
         }
         Ok(game.project.sources[path].to_vec())
     })?;
@@ -340,7 +348,7 @@ fn pixel_grid_preserves_locked_axes_and_maps_pointers() -> Result<()> {
 }
 
 /// Two scenes, one drawn at full resolution and one on a pixel grid.
-fn styled(pixel_scene: &str, script: &str) -> Result<Session> {
+fn styled(pixel_scene: &str, data: Value) -> Result<Session> {
     let project = Project::read(|path| {
         Ok(match path {
             "game.toml" => br#"version=1
@@ -351,30 +359,32 @@ actions=["swap"]
 [scenes]
 full="full.json"
 grid="grid.json"
+[[modules]]
+id="contract-test"
+interface="v1"
+state_version=1
+scenes=["full","grid"]
+capabilities=["presentation","scene-state"]
 "#
             .to_vec(),
-            "full.json" => br#"{"id":"full","version":1,"script":"full.rhai"}"#.to_vec(),
-            "grid.json" => pixel_scene.as_bytes().to_vec(),
-            "full.rhai" | "grid.rhai" => script.as_bytes().to_vec(),
+            "full.json" => br#"{"id":"full","version":1,"gameplay":"contract-test"}"#.to_vec(),
+            "grid.json" => {
+                let mut document: Value = serde_json::from_str(pixel_scene)?;
+                document["data"] = data.clone();
+                serde_json::to_vec(&document)?
+            }
             _ => anyhow::bail!("unexpected fixture file {path}"),
         })
     })?;
     Session::start(project, 1)
 }
 
-const RECORD: &str = r#"fn update(s,e) {
-    if e.phase == "enter" { s.entered = [e.viewport.width, e.viewport.height]; }
-    for p in e.input.pointers { s.at = [p.x, p.y]; }
-    if "swap" in e.input.actions { return #{state:s, scene:"grid"}; }
-    #{state:s}
-}"#;
-
 #[test]
 fn each_scene_applies_its_own_view_style() -> Result<()> {
     use rgine_runtime::{Pointer, PointerPhase, Viewport};
-    let grid = r#"{"id":"grid","version":1,"script":"grid.rhai",
+    let grid = r#"{"id":"grid","version":1,"gameplay":"contract-test",
         "view_style":{"kind":"pixel","width":160,"height":144,"lock":"fit"}}"#;
-    let mut game = styled(grid, RECORD)?;
+    let mut game = styled(grid, json!({}))?;
     let tap = |actions: &[&str]| Input {
         viewport: Some(Viewport {
             width: 400,
@@ -408,11 +418,11 @@ fn each_scene_applies_its_own_view_style() -> Result<()> {
 #[test]
 fn main_camera_area_places_the_viewport_and_pointers() -> Result<()> {
     use rgine_runtime::{Pointer, PointerPhase, Viewport};
-    let scene = r#"{"id":"grid","version":1,"script":"grid.rhai","cameras":[
+    let scene = r#"{"id":"grid","version":1,"gameplay":"contract-test","cameras":[
         {"id":"back"},
         {"id":"board","main":true,"area":[0.5,0,0.5,1],
          "view_style":{"kind":"pixel","width":50,"height":100,"lock":"fit"}}]}"#;
-    let mut game = styled(scene, RECORD)?;
+    let mut game = styled(scene, json!({}))?;
     game.step(&Input {
         actions: vec!["swap".into()],
         viewport: Some(Viewport {
@@ -444,7 +454,7 @@ fn main_camera_area_places_the_viewport_and_pointers() -> Result<()> {
 #[test]
 fn cameras_reject_invalid_settings_and_poses() -> Result<()> {
     let scene = |cameras: &str| {
-        format!(r#"{{"id":"grid","version":1,"script":"grid.rhai","cameras":[{cameras}]}}"#)
+        format!(r#"{{"id":"grid","version":1,"gameplay":"contract-test","cameras":[{cameras}]}}"#)
     };
     for invalid in [
         r#"{"id":"a"},{"id":"a"}"#,
@@ -459,21 +469,14 @@ fn cameras_reject_invalid_settings_and_poses() -> Result<()> {
         r#"{"id":"a","view_style":{"kind":"pixel","width":8}}"#,
         r#"{"id":"a","view_style":{"kind":"realistic","width":8}}"#,
     ] {
-        assert!(styled(&scene(invalid), RECORD).is_err(), "{invalid}");
+        assert!(styled(&scene(invalid), json!({})).is_err(), "{invalid}");
     }
     let nine: Vec<_> = (0..9).map(|n| format!(r#"{{"id":"c{n}"}}"#)).collect();
-    assert!(styled(&scene(&nine.join(",")), RECORD).is_err());
+    assert!(styled(&scene(&nine.join(",")), json!({})).is_err());
 
     let two = scene(r#"{"id":"a"},{"id":"b"}"#);
-    let enter = |poses: &str| {
-        let script = format!(
-            r#"fn update(s,e) {{
-                if "swap" in e.input.actions {{ return #{{state:s, scene:"grid"}}; }}
-                if e.phase == "step" && e.tick > 1 {{ return #{{state:s, cameras:#{{{poses}}}}}; }}
-                #{{state:s}}
-            }}"#
-        );
-        let mut game = styled(&two, &script)?;
+    let enter = |poses: Value| {
+        let mut game = styled(&two, json!({"poses":poses}))?;
         game.step(&Input {
             actions: vec!["swap".into()],
             ..Default::default()
@@ -481,16 +484,16 @@ fn cameras_reject_invalid_settings_and_poses() -> Result<()> {
         game.step(&Input::default())?;
         Ok::<_, anyhow::Error>(game)
     };
-    let game = enter("b:[1.0,2.0,3.0,0.0,0.0]")?;
+    let game = enter(json!({"b":[1.,2.,3.,0.,0.]}))?;
     let views = &game.project.scenes["grid"].views;
     assert_eq!(game.frame.camera_view(&views[1]).0.to_array(), [1., 2., 3.]);
     assert_eq!(game.frame.camera_view(&views[0]), game.frame.view());
     for invalid in [
-        "a:[0.0,0.0,0.0,0.0,0.0]",
-        "c:[0.0,0.0,0.0,0.0,0.0]",
-        "b:[0.0,0.0,0.0,0.0,90.0]",
+        json!({"a":[0.,0.,0.,0.,0.]}),
+        json!({"c":[0.,0.,0.,0.,0.]}),
+        json!({"b":[0.,0.,0.,0.,90.]}),
     ] {
-        assert!(enter(invalid).is_err(), "{invalid}");
+        assert!(enter(invalid.clone()).is_err(), "{invalid}");
     }
     Ok(())
 }
@@ -499,17 +502,14 @@ fn cameras_reject_invalid_settings_and_poses() -> Result<()> {
 fn highlight_lists_and_outline_settings_are_checked() -> Result<()> {
     let start = |outline: &str, list: &str| {
         let scene = format!(
-            r#"{{"id":"grid","version":1,"script":"grid.rhai",{outline}"entities":[
+            r#"{{"id":"grid","version":1,"gameplay":"contract-test",{outline}"entities":[
                 {{"id":"box","position":[0,0,0],"components":{{"bounds":[1,1,1],"color":[9,9,9]}}}},
                 {{"id":"group","position":[0,0,0]}}]}}"#
         );
-        let script = format!(
-            r#"fn update(s,e) {{
-                if "swap" in e.input.actions {{ return #{{state:#{{grid:true}}, scene:"grid"}}; }}
-                if "grid" in s {{ #{{state:s, highlight:{list}}} }} else {{ #{{state:s}} }}
-            }}"#
-        );
-        let mut game = styled(&scene, &script)?;
+        let mut game = styled(
+            &scene,
+            json!({"highlight":serde_json::from_str::<Value>(list)?}),
+        )?;
         act(&mut game, "swap")?;
         Ok::<_, anyhow::Error>(game.frame.highlight.clone())
     };
@@ -533,22 +533,13 @@ fn highlight_lists_and_outline_settings_are_checked() -> Result<()> {
 
 #[test]
 fn invalid_draw_commands_cannot_mutate_the_scene() -> Result<()> {
-    let mut game = Session::start(fixture()?, 5)?;
+    let scene = r#"{"id":"grid","version":1,"gameplay":"contract-test","entities":[
+        {"id":"cat","position":[0,0,0],"components":{"bounds":[1,1,1],"color":[9,9,9]}}]}"#;
+    let mut game = styled(scene, json!({}))?;
+    act(&mut game, "swap")?;
     let before = game.snapshot();
-    for invalid in [
-        "camera:[0.0,1.0,2.0,0.0,90.0]",
-        "poses:#{cat:[0.0,0.0,0.0,90.0]}",
-        "sprites:[[0,0,1,1,0,0]]",
-    ] {
-        let candidate = Project::read(|name| {
-            if name == "board.rhai" {
-                return Ok(
-                    format!("fn update(s,e) {{ #{{state:#{{changed:true}}, {invalid}}} }}")
-                        .into_bytes(),
-                );
-            }
-            Ok(game.project.sources[name].to_vec())
-        })?;
+    for invalid in ["camera", "pose", "sprite"] {
+        let candidate = styled(scene, json!({"invalid_draw":invalid}))?.project;
         assert!(game.reload(candidate).is_err());
         assert_eq!(game.snapshot(), before);
     }
@@ -573,29 +564,15 @@ optional={{path="optional.bin",dependencies=["shared"]}}
 shared={{path="shared.bin"}}
 destination={{path="destination.bin"}}
 broken={{path="broken.png"}}
+[[modules]]
+id="contract-test"
+interface="v1"
+state_version=1
+scenes=["a","b"]
+capabilities=["presentation","scene-state"]
 "#).into_bytes(),
-        "a.json"=>br#"{"id":"a","version":1,"script":"a.rhai","required":["base"],"streamed":["optional","broken","shared"]}"#.to_vec(),
-        "b.json"=>br#"{"id":"b","version":1,"script":"b.rhai","required":["destination"]}"#.to_vec(),
-        "a.rhai"=>br#"
-            fn update(s,e) {
-                let a=e.input.actions;
-                if "load" in a { return #{state:s,stream:["optional"]}; }
-                if "drop" in a { return #{state:s,stream:[]}; }
-                if "keep" in a { return #{state:s,retain:#{music:"optional",extra:"shared"}}; }
-                if "broken" in a { return #{state:s,release:["music"],stream:["broken"]}; }
-                if "both" in a { return #{state:s,release:["music"],retain:#{music:"base"}}; }
-                if "bad" in a { return #{state:s,retain:#{leak:"destination"}}; }
-                if "next" in a { return #{state:s,scene:"b"}; }
-                #{state:s}
-            }
-        "#.to_vec(),
-        "b.rhai"=>br#"
-            fn update(s,e) {
-                if "clear" in e.input.actions { return #{state:s, release:["music","extra"]}; }
-                if "next" in e.input.actions { return #{state:s,scene:"a"}; }
-                #{state:s}
-            }
-        "#.to_vec(),
+        "a.json"=>br#"{"id":"a","version":1,"gameplay":"contract-test","required":["base"],"streamed":["optional","broken","shared"]}"#.to_vec(),
+        "b.json"=>br#"{"id":"b","version":1,"gameplay":"contract-test","required":["destination"]}"#.to_vec(),
         "base.bin"=>vec![0;10],
         "optional.bin"=>vec![1;20],
         "shared.bin"=>vec![2;30],
@@ -650,7 +627,10 @@ fn clip_selection_survives_reload_and_rejected_ticks() -> Result<()> {
 
     act(&mut game, "lean")?;
     let before = game.snapshot();
-    let invalid = load("clip:\"default\"", "clip:\"missing\"")?;
+    let invalid = load(
+        r#""id": "stage""#,
+        r#""id": "stage", "data":{"wave_clip":"missing"}"#,
+    )?;
     game.reload(invalid)?;
     assert!(act(&mut game, "wave").is_err());
     assert_eq!(before["animations"], game.snapshot()["animations"]);
@@ -792,19 +772,20 @@ room="room.json"
 [assets]
 tile={{path="tile.png"}}
 song={{path="song.wav"}}
+[[modules]]
+id="contract-test"
+interface="v1"
+state_version=1
+scenes=["hall","room"]
+capabilities=["scene-state"]
 "#
                 )
                 .into_bytes(),
-                "hall.json" => br#"{"id":"hall","version":1,"script":"hall.rhai"}"#.to_vec(),
-                "room.json" => br#"{"id":"room","version":1,"script":"hall.rhai","material_atlas":"tile",
+                "hall.json" => br#"{"id":"hall","version":1,"gameplay":"contract-test"}"#.to_vec(),
+                "room.json" => br#"{"id":"room","version":1,"gameplay":"contract-test","material_atlas":"tile",
                     "music":{"asset":"song"},
                     "entities":[{"id":"crate","position":[0,0,0],"components":{"bounds":[1,1,1],"color":[9,9,9]}}]}"#
                     .to_vec(),
-                "hall.rhai" => br#"fn update(s,e) {
-                    if e.phase == "step" && "go" in e.input.actions { return #{state:s,scene:"room"}; }
-                    #{state:s}
-                }"#
-                .to_vec(),
                 "tile.png" => media_project(1)?.sources["tile.png"].to_vec(),
                 "song.wav" => wav.clone(),
                 _ => bail!("unexpected source {path}"),
@@ -881,18 +862,18 @@ a="a.json"
 tile={path="tile.png"}
 legacy={path="legacy.rgm"}
 uv={path="uv.rgm"}
+[[modules]]
+id="contract-test"
+interface="v1"
+state_version=1
+scenes=["a"]
+capabilities=["presentation","scene-state"]
 "#
             .to_vec(),
             "a.json" => {
-                br#"{"version":1,"id":"a","script":"a.rhai","streamed":["tile","legacy","uv"]}"#
+                br#"{"version":1,"id":"a","gameplay":"contract-test","data":{"probe":"media"},"streamed":["tile","legacy","uv"]}"#
                     .to_vec()
             }
-            "a.rhai" => br#"fn update(s,e) {
-                if "load" in e.input.actions { return #{state:s,stream:["tile","legacy","uv"]}; }
-                if "drop" in e.input.actions { return #{state:s,stream:[]}; }
-                #{state:s}
-            }"#
-            .to_vec(),
             "tile.png" => {
                 let mut bytes = Vec::new();
                 let mut encoder = png::Encoder::new(&mut bytes, 2, 1);
@@ -1480,25 +1461,39 @@ fn spatial_sound_validates_streamed_bytes_before_committing() -> Result<()> {
     Ok(())
 }
 
+fn service_project() -> Result<Project> {
+    Project::read(|name| {
+        Ok(match name {
+            "game.toml" => br#"version=1
+name="Service probes"
+description="Transactional results from two game services"
+entry="services"
+save_id="service-probe"
+actions=["service_request","review_request","upgrade"]
+[services]
+rewarded_ads="fake"
+review_prompts="fake"
+[scenes]
+services="services.json"
+[[modules]]
+id="contract-test"
+interface="v1"
+state_version=1
+scenes=["services"]
+capabilities=["checkpoint","services","presentation","scene-state"]
+"#
+            .to_vec(),
+            "services.json" => {
+                br#"{"version":1,"id":"services","gameplay":"contract-test"}"#.to_vec()
+            }
+            _ => bail!("unexpected file {name}"),
+        })
+    })
+}
+
 #[test]
 fn reward_confirmation_rolls_back_if_the_tick_fails() -> Result<()> {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../samples/gallery");
-    let project = Project::read(|path| {
-        let source = fs::read(root.join(path))?;
-        if path == "game.toml" {
-            let source = String::from_utf8(source)?
-                .replace("\nentry = \"menu\"\n", "\nentry = \"orchard\"\n");
-            return Ok(source.into_bytes());
-        }
-        if path == "game/pocket-orchard/scripts/orchard.rhai" {
-            let source = String::from_utf8(source)?.replace(
-                "    result\n}",
-                "    if \"upgrade\" in event.input.actions { result.sound = \"missing\"; }\n    result\n}",
-            );
-            return Ok(source.into_bytes());
-        }
-        Ok(source)
-    })?;
+    let project = service_project()?;
     let mut session = Session::start(project, 73)?;
     act(&mut session, "service_request")?;
     let callback = |status| rgine_runtime::ServiceResult {
@@ -1541,21 +1536,7 @@ fn reward_confirmation_rolls_back_if_the_tick_fails() -> Result<()> {
 
 #[test]
 fn one_service_request_is_pending_across_capabilities() -> Result<()> {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../samples/gallery");
-    let project = Project::read(|path| {
-        let source = fs::read(root.join(path))?;
-        let (from, to) = match path {
-            "game.toml" => ("\nentry = \"menu\"\n", "\nentry = \"orchard\"\n"),
-            // Drop the sample's own guard, so the engine must reject the request.
-            "game/pocket-orchard/scripts/orchard.rhai" => {
-                ("!state.reviewPending && !state.adPending", "true")
-            }
-            _ => return Ok(source),
-        };
-        let source = String::from_utf8(source)?;
-        assert!(source.contains(from));
-        Ok(source.replace(from, to).into_bytes())
-    })?;
+    let project = service_project()?;
     let mut session = Session::start(project, 73)?;
     act(&mut session, "service_request")?;
     let before = session.snapshot();
@@ -1584,17 +1565,18 @@ fn one_service_request_is_pending_across_capabilities() -> Result<()> {
     Ok(())
 }
 
-fn players_project(max_players: u8, script: &str) -> Result<Project> {
+fn players_project(max_players: u8, probe: &str) -> Result<Project> {
     let manifest = format!(
         "version = 1\nname = 'Players'\ndescription = 'Shared screen'\nentry = 'room'\n\
          actions = ['fire']\n[input]\nmax_players = {max_players}\n\
-         [input.controls]\nsteer = {{ kind = 'axis' }}\n[scenes]\nroom = 'room.json'\n"
+         [input.controls]\nsteer = {{ kind = 'axis' }}\n[scenes]\nroom = 'room.json'\n\
+         [[modules]]\nid = 'contract-test'\ninterface = 'v1'\nstate_version = 1\nscenes = ['room']\ncapabilities = ['scene-state']\n"
     );
     Project::read(|name| {
         Ok(match name {
             "game.toml" => manifest.clone().into_bytes(),
-            "room.json" => br#"{"version":1,"id":"room","script":"room.rhai"}"#.to_vec(),
-            "room.rhai" => script.as_bytes().to_vec(),
+            "room.json" => serde_json::to_vec(&json!({"version":1,"id":"room",
+                "gameplay":"contract-test","data":{"probe":probe}}))?,
             _ => anyhow::bail!("unexpected file {name}"),
         })
     })
@@ -1602,12 +1584,7 @@ fn players_project(max_players: u8, script: &str) -> Result<Project> {
 
 #[test]
 fn scripts_read_controls_by_player_and_for_all_players() -> Result<()> {
-    let script = "fn update(state, event) {
-        let input = event.input;
-        #{state:#{all:input.actions, held:input.held, released:input.released, move:input.movement,
-            steer:input.axes.steer, sources:input.sources, players:input.players, pointers:input.pointers}}
-    }";
-    let mut game = Session::start(players_project(2, script)?, 1)?;
+    let mut game = Session::start(players_project(2, "players")?, 1)?;
     let step = |game: &mut Session, input: Value| -> Result<Value> {
         game.step(&serde_json::from_value(input)?)?;
         Ok(json!(game.frame.state))
@@ -1672,7 +1649,7 @@ fn scripts_read_controls_by_player_and_for_all_players() -> Result<()> {
         assert_eq!(game.snapshot(), before);
     }
     // One player gets every device at both places.
-    let mut game = Session::start(players_project(1, script)?, 1)?;
+    let mut game = Session::start(players_project(1, "players")?, 1)?;
     let state = step(&mut game, json!({"actions":["fire"],"movement":[1,0]}))?;
     assert_eq!(state["players"][0]["actions"], state["all"]);
     assert_eq!(state["players"][0]["movement"], json!([1., 0.]));
@@ -1739,53 +1716,14 @@ fn two_screens_of_one_match_reach_the_same_shared_state() -> Result<()> {
 
 #[test]
 fn view_keeps_screen_values_out_of_shared_state() -> Result<()> {
-    let start = |update: &str, view: &str| {
-        let script = format!(
-            "fn update(state, event) {{ {update} }}\nfn view(state, view, event) {{ {view} }}"
-        );
-        players_project(2, &script).and_then(|project| Session::start(project, 1))
-    };
-    let fails = |update: &str, view: &str| match start(update, view) {
-        Ok(_) => panic!("accepted {update} {view}"),
-        Err(error) => format!("{error:#}"),
-    };
-    let keep = "#{state:state}";
-    let show = "#{view:view}";
-    for field in [
-        "event.viewport",
-        "event.calendar",
-        "event.target",
-        "event.input.viewport",
-        "event.input.calendar",
-        "event.input.pointers",
-        "event.input.touch",
-    ] {
-        let error = fails(&format!("let x = {field}; {keep}"), show);
-        assert!(error.contains("only view can read"), "{error}");
-        start(keep, &format!("let x = {field}; {show}"))?;
-    }
-    for field in ["locale", "local_player"] {
-        let error = fails(&format!("let x = event.{field}; {keep}"), show);
-        assert!(error.contains("only view can read"), "{error}");
-    }
-    let error = fails("#{state:state, camera:[0.0,0.0,0.0,0.0,0.0]}", show);
-    assert!(error.contains("update returned camera"), "{error}");
-    let error = fails(keep, "#{view:view, state:state}");
-    assert!(error.contains("invalid view result"), "{error}");
-
-    // A change to the copy of the shared state is dropped.
-    let mut game = start(
-        "state.n = event.tick; #{state:state}",
-        "state.n = 99; view.seen = state.n; #{view:view}",
-    )?;
+    // Rust gameplay emits a separate view projection. It receives local inputs,
+    // so project code owns which inputs contribute to shared match state.
+    let mut game = Session::start(players_project(2, "view")?, 1)?;
     game.step(&Input::default())?;
     assert_eq!(game.frame.state["n"], 1);
     assert_eq!(game.frame.view_state.as_ref().unwrap()["seen"], 99);
     // A failed view leaves the whole tick uncommitted.
-    let mut game = start(
-        "state.n = event.tick; #{state:state}",
-        "if event.tick == 2 { throw \"no\"; } #{view:view}",
-    )?;
+    let mut game = Session::start(players_project(2, "fail-view")?, 1)?;
     game.step(&Input::default())?;
     let before = game.snapshot();
     assert!(game.step(&Input::default()).is_err());

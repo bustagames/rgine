@@ -1,0 +1,11 @@
+[package]
+name = "gallery-grove-quest"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rgine-module-api = "1"
+gallery-sample-common = { path = "../../shared/gameplay" }
+
+[workspace]

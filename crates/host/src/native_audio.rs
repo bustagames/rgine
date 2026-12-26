@@ -168,7 +168,7 @@ pub fn submit(audio: &mut impl AudioSink, session: &Session) -> Result<()> {
     music
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "sqlite", feature = "game-modules"))]
 mod tests {
     use super::*;
     use rgine_runtime::{Input, Project};

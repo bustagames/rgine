@@ -21,7 +21,7 @@ https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks
 
 Cut, filtered and levelled by shared/source/sounds.py
 
-[menu-tick.wav](game/menu/assets/audio/menu-tick.wav), [count-in.wav](game/pocket-arcade/assets/audio/count-in.wav)
+[menu-tick.wav](game/menu/assets/audio/menu-tick.wav), [count-in.wav](game/shared/assets/audio/count-in.wav)
 
 ## Kenney, CC0-1.0
 
@@ -29,7 +29,7 @@ https://opengameart.org/content/85-short-music-jingles
 
 Cut, filtered and levelled by shared/source/sounds.py
 
-[clear.wav](game/pocket-arcade/assets/audio/clear.wav), [awaken.wav](game/sunwake/assets/audio/awaken.wav), [chime.wav](game/sunwake/assets/audio/chime.wav)
+[clear.wav](game/shared/assets/audio/clear.wav), [awaken.wav](game/sunwake/assets/audio/awaken.wav), [chime.wav](game/sunwake/assets/audio/chime.wav)
 
 ## Kenney, CC0-1.0
 
@@ -61,7 +61,7 @@ https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1200098
 
 Minstrel Guild. Cut to a loop, with the level adjusted
 
-[music-grove.wav](game/pocket-arcade/assets/audio/music-grove.wav)
+[music-grove.wav](game/grove-quest/assets/audio/music-grove.wav)
 
 ## Kevin MacLeod, CC-BY-4.0
 
@@ -69,7 +69,7 @@ https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1300015
 
 Happy Bee - Surf. Cut to a loop, with the level adjusted
 
-[music-kart.wav](game/pocket-arcade/assets/audio/music-kart.wav)
+[music-kart.wav](game/mesa-karts/assets/audio/music-kart.wav)
 
 ## Kevin MacLeod, CC-BY-4.0
 
@@ -77,7 +77,7 @@ https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400037
 
 Carefree. Cut to a loop, with the level adjusted
 
-[music-leap.wav](game/pocket-arcade/assets/audio/music-leap.wav)
+[music-leap.wav](game/sky-steps/assets/audio/music-leap.wav)
 
 ## Kevin MacLeod, CC-BY-4.0
 
@@ -133,7 +133,7 @@ https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1800000
 
 Captain Scurvy. Cut to a loop, with the level adjusted
 
-[music-push.wav](game/pocket-arcade/assets/audio/music-push.wav)
+[music-push.wav](game/cargo-cove/assets/audio/music-push.wav)
 
 ## Kevin MacLeod, CC-BY-4.0
 
@@ -141,7 +141,7 @@ https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1800004
 
 Getting it Done. Cut to a loop, with the level adjusted
 
-[music-drive.wav](game/pocket-arcade/assets/audio/music-drive.wav)
+[music-drive.wav](game/pine-circuit/assets/audio/music-drive.wav)
 
 ## Kevin MacLeod, CC-BY-4.0
 
@@ -149,7 +149,7 @@ https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1900052
 
 Strength of the Titans. Cut to a loop, with the level adjusted
 
-[music-command.wav](game/pocket-arcade/assets/audio/music-command.wav)
+[music-command.wav](game/twin-posts/assets/audio/music-command.wav)
 
 ## Kevin MacLeod, CC-BY-4.0
 
@@ -157,7 +157,7 @@ https://incompetech.com/music/royalty-free/index.html?isrc=USUAN2100002
 
 Ethernight Club. Cut to a loop, with the level adjusted
 
-[music-aim.wav](game/pocket-arcade/assets/audio/music-aim.wav)
+[music-aim.wav](game/prism-rush/assets/audio/music-aim.wav)
 
 ## Kevin MacLeod, CC-BY-4.0
 
@@ -165,7 +165,7 @@ https://incompetech.com/music/royalty-free/index.html?isrc=USUAN2100029
 
 Adventures in Adventureland. Cut to a loop, with the level adjusted
 
-[music-quest.wav](game/pocket-arcade/assets/audio/music-quest.wav)
+[music-quest.wav](game/foxglove/assets/audio/music-quest.wav)
 
 ## Kevin MacLeod, CC-BY-4.0
 
@@ -173,7 +173,7 @@ https://incompetech.com/music/royalty-free/index.html?isrc=USUAN2300007
 
 Cloud Dancer. Cut to a loop, with the level adjusted
 
-[music-jump.wav](game/pocket-arcade/assets/audio/music-jump.wav)
+[music-jump.wav](game/cloudstep/assets/audio/music-jump.wav)
 
 ## Roars Games, CC0-1.0
 
@@ -189,7 +189,7 @@ https://opengameart.org/content/supertuxkart-sound-effects
 
 Cut, filtered and levelled by shared/source/sounds.py
 
-[skid.wav](game/pocket-arcade/assets/audio/skid.wav)
+[skid.wav](game/shared/assets/audio/skid.wav)
 
 ## Spring Spring, CC0-1.0
 
@@ -213,7 +213,7 @@ https://opengameart.org/content/fantasy-accessory-sfx-library
 
 Cut, filtered and levelled by shared/source/sounds.py
 
-[menu-back.wav](game/menu/assets/audio/menu-back.wav), [pop.wav](game/pocket-arcade/assets/audio/pop.wav), [key-ring.wav](game/shared/assets/audio/key-ring.wav), [turn.wav](game/shared/assets/audio/turn.wav), [range-miss-a.wav](game/target-run/assets/audio/range-miss-a.wav), [range-miss-b.wav](game/target-run/assets/audio/range-miss-b.wav)
+[menu-back.wav](game/menu/assets/audio/menu-back.wav), [key-ring.wav](game/shared/assets/audio/key-ring.wav), [pop.wav](game/shared/assets/audio/pop.wav), [turn.wav](game/shared/assets/audio/turn.wav), [range-miss-a.wav](game/target-run/assets/audio/range-miss-a.wav), [range-miss-b.wav](game/target-run/assets/audio/range-miss-b.wav)
 
 ## Vehicle, CC0-1.0
 
@@ -221,7 +221,7 @@ https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx
 
 Cut, filtered and levelled by shared/source/sounds.py
 
-[crate-slide.wav](game/pocket-arcade/assets/audio/crate-slide.wav), [plant-seed.wav](game/pocket-orchard/assets/audio/plant-seed.wav)
+[plant-seed.wav](game/pocket-orchard/assets/audio/plant-seed.wav), [crate-slide.wav](game/shared/assets/audio/crate-slide.wav)
 
 ## Vehicle and Kenney, CC0-1.0
 
@@ -261,7 +261,7 @@ https://opengameart.org/content/some-sounds-0
 
 Cut, filtered and levelled by shared/source/sounds.py
 
-[rev.wav](game/pocket-arcade/assets/audio/rev.wav)
+[rev.wav](game/shared/assets/audio/rev.wav)
 
 ## artisticdude, CC0-1.0
 
@@ -277,7 +277,7 @@ https://opengameart.org/content/car-engine-start-up-02
 
 Cut, filtered and levelled by shared/source/sounds.py
 
-[race-start.wav](game/pocket-arcade/assets/audio/race-start.wav)
+[race-start.wav](game/shared/assets/audio/race-start.wav)
 
 ## pyranostudios, CC0-1.0
 
@@ -285,7 +285,7 @@ https://opengameart.org/content/air-whoosh
 
 Cut, filtered and levelled by shared/source/sounds.py
 
-[spin.wav](game/pocket-arcade/assets/audio/spin.wav), [swing.wav](game/pocket-arcade/assets/audio/swing.wav)
+[spin.wav](game/shared/assets/audio/spin.wav), [swing.wav](game/shared/assets/audio/swing.wav)
 
 ## qubodup, CC0-1.0
 
@@ -301,7 +301,7 @@ https://opengameart.org/content/fantozzis-footsteps-grasssand-stone
 
 Cut, filtered and levelled by shared/source/sounds.py
 
-[march.wav](game/pocket-arcade/assets/audio/march.wav), [grass-a.wav](game/shared/assets/audio/grass-a.wav), [grass-b.wav](game/shared/assets/audio/grass-b.wav), [grass-c.wav](game/shared/assets/audio/grass-c.wav)
+[grass-a.wav](game/shared/assets/audio/grass-a.wav), [grass-b.wav](game/shared/assets/audio/grass-b.wav), [grass-c.wav](game/shared/assets/audio/grass-c.wav), [march.wav](game/shared/assets/audio/march.wav)
 
 ## rubberduck, CC0-1.0
 
@@ -317,7 +317,7 @@ https://opengameart.org/content/100-cc0-metal-and-wood-sfx
 
 Cut, filtered and levelled by shared/source/sounds.py. Also uses https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx
 
-[suspension.wav](game/pocket-arcade/assets/audio/suspension.wav)
+[suspension.wav](game/shared/assets/audio/suspension.wav)
 
 ## rubberduck, CC0-1.0
 
@@ -325,7 +325,7 @@ https://opengameart.org/content/100-cc0-sfx
 
 Cut, filtered and levelled by shared/source/sounds.py
 
-[lap.wav](game/pocket-arcade/assets/audio/lap.wav), [boing.wav](game/shared/assets/audio/boing.wav)
+[boing.wav](game/shared/assets/audio/boing.wav), [lap.wav](game/shared/assets/audio/lap.wav)
 
 ## rubberduck, CC0-1.0
 
@@ -349,7 +349,7 @@ https://opengameart.org/content/40-cc0-water-splash-slime-sfx
 
 Cut, filtered and levelled by shared/source/sounds.py
 
-[splash.wav](game/pocket-arcade/assets/audio/splash.wav), [splat.wav](game/shared/assets/audio/splat.wav)
+[splash.wav](game/shared/assets/audio/splash.wav), [splat.wav](game/shared/assets/audio/splat.wav)
 
 ## rubberduck, CC0-1.0
 
@@ -357,7 +357,7 @@ https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx
 
 Cut, filtered and levelled by shared/source/sounds.py
 
-[bolt-hit.wav](game/ember-depths/assets/audio/bolt-hit.wav), [crumble.wav](game/pocket-arcade/assets/audio/crumble.wav), [shatter.wav](game/pocket-arcade/assets/audio/shatter.wav)
+[bolt-hit.wav](game/ember-depths/assets/audio/bolt-hit.wav), [crumble.wav](game/shared/assets/audio/crumble.wav), [shatter.wav](game/shared/assets/audio/shatter.wav)
 
 ## rubberduck and StarNinjas, CC0-1.0
 

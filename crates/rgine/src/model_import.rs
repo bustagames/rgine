@@ -262,7 +262,7 @@ pub(crate) fn read(
         inputs.get(name).cloned().map_or_else(|| read(name), Ok)
     })?;
     rgine_render::materials::validate(&project)?;
-    crate::modules::attach(workspace, &mut project)?;
+    crate::modules::attach_with(workspace, &mut project, read)?;
     Ok(project)
 }
 

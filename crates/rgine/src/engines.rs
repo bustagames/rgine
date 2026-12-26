@@ -17,8 +17,9 @@ pub use installed::remember;
 
 /// Folders below a search root that can hold a game or an engine.
 const SEARCH_DEPTH: usize = 4;
-/// Folders below `target` that can hold another Cargo output folder.
-const CARGO_DEPTH: usize = 3;
+/// Folders below `target` that can hold another Cargo output folder, including
+/// isolated game-module builds in copied test projects.
+const CARGO_DEPTH: usize = 8;
 /// Intermediate files of a Cargo profile. The finished programs are beside them.
 const INTERMEDIATE: [&str; 5] = ["build", "deps", "examples", "incremental", ".fingerprint"];
 const CARGO_LOCKS: [&str; 3] = [".cargo-lock", ".cargo-build-lock", ".cargo-artifact-lock"];
@@ -1020,6 +1021,29 @@ mod tests {
     }
 
     #[test]
+    fn first_use_of_a_new_engine_reports_unused_older_checkouts_once() {
+        let fixture = fixture();
+        fixture.run(Request::List).unwrap();
+        git(
+            &fixture.main,
+            &["worktree", "add", "-q", "-b", "new", "../new"],
+        );
+        let new = fixture.root.join("new");
+        let game = fixture.root.join("game");
+        pin(&game, &new);
+        let old = fixture.root.join("old");
+        assert_eq!(
+            installed::record(&fixture.file(), &game, &new).unwrap(),
+            [old]
+        );
+        assert!(
+            installed::record(&fixture.file(), &game, &new)
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
     fn prune_removes_only_what_the_list_calls_removable() {
         let fixture = fixture();
         git(
@@ -1095,6 +1119,26 @@ mod tests {
         }
         assert!(target.join("web-host/player.wasm").exists());
         assert!(target.join("captures/build/picture.png").exists());
+    }
+
+    #[test]
+    fn clean_finds_module_builds_in_copied_projects() {
+        let fixture = fixture();
+        let module = fixture
+            .main
+            .join("target/test-modules/game/.rgine/modules/target/debug");
+        write(module.join(".cargo-lock"), "");
+        write(module.join("deps/module-1"), &"x".repeat(100_000));
+        write(module.join("program"), "keep");
+        let command = |apply| Request::Clean {
+            engines: vec![fixture.main.clone()],
+            apply,
+        };
+        let plan = fixture.run(command(false)).unwrap();
+        assert!(plan["frees"]["bytes"].as_u64().unwrap() >= 100_000);
+        fixture.run(command(true)).unwrap();
+        assert!(!module.join("deps").exists());
+        assert!(module.join("program").exists());
     }
 
     #[test]

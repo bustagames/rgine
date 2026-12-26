@@ -278,7 +278,7 @@ the full route with real input, portrait focus feedback and a sampled view of
 the closed and open gate. Runtime invariants check activation across reload,
 reactivation, and rollback when a patch also contains an invalid ID.
 
-The [Pocket Arcade browser test](../tools/test-arcade.mjs) passed in Chrome on
+The [Pocket Arcade browser test](../tools/test-gallery-grid.mjs) passed in Chrome on
 macOS on both WebGPU and WebGL2. It upgraded a seeded v1 checkpoint before
 gameplay, preserved the record while clearing and retrying stages, and
 restored all nine clears after reload. That was before the arcade moved into
@@ -618,7 +618,7 @@ Milestones M2.20 and M2.25 are complete. The code for M2.21 to M2.24 is written,
 | Part | Files |
 | --- | --- |
 | Error codes, reports, panic hook and stack addresses | `crates/runtime/src/failure.rs` |
-| Script errors, `print` output and line maps | `crates/runtime/src/script.rs`, `crates/runtime/src/log.rs` |
+| Historical script errors, `print` output and line maps | Retired with the Rhai runtime; native logging remains in `crates/runtime/src/log.rs` |
 | Browser window | `web/errors.js`, `web/player.js` |
 | Native window, log file and crash notice | `crates/host/src/native_failure.rs`, `crates/host/src/native_host.rs` |
 | System dialog and clipboard | `crates/render/src/native_system.rs` |
@@ -792,7 +792,7 @@ The browser audio contract spies on decoded buffers and playback starts. Repeate
 
 Run `tools/check` for the 100-cycle lease test, budget rejection, six target cook profiles, selective invalidation, corrupt cache recovery and MCP discovery. With a web host built, `python3 tools/test-cook.py` also compares ZIPs from a warmed cache and a fresh copy of the same fixture after removing its generated workspace. Both ZIPs matched byte for byte locally.
 
-For an interactive check, use **F3** or `?stats=1` on the live preview. Every 30 frame intervals the panel shows FPS, p95 frame time, CPU time for simulation plus UI, CPU time for render submission, triangles, CPU residency and GPU asset bytes. WebGPU also reports render pass p95 when timestamp queries are supported. Each result counts positive, zero and missed intervals separately. Only positive intervals enter the percentile. Four asynchronous readback slots bound pending work. The renderer skips samples if all slots are busy. Results may arrive in the next window. Switching scenes, resizing, reloading or hiding the panel discards the old window. WebGL2 and devices without timestamp queries display an explicit unavailable status. Only the preview host serves the panel. Run `node tools/test-arcade.mjs http://127.0.0.1:8731` against the gallery preview to exercise the panel on WebGPU and WebGL2.
+For an interactive check, use **F3** or `?stats=1` on the live preview. Every 30 frame intervals the panel shows FPS, p95 frame time, CPU time for simulation plus UI, CPU time for render submission, triangles, CPU residency and GPU asset bytes. WebGPU also reports render pass p95 when timestamp queries are supported. Each result counts positive, zero and missed intervals separately. Only positive intervals enter the percentile. Four asynchronous readback slots bound pending work. The renderer skips samples if all slots are busy. Results may arrive in the next window. Switching scenes, resizing, reloading or hiding the panel discards the old window. WebGL2 and devices without timestamp queries display an explicit unavailable status. Only the preview host serves the panel. Run `node tools/test-gallery-grid.mjs http://127.0.0.1:8731` against the gallery preview to exercise the panel on WebGPU and WebGL2.
 
 Run `node tools/profile-web.mjs EXTRACTED_DIRECTORY REPLAY.json [OUTPUT.json]` to measure an exported player in Chrome. Pass an unused output path in the project's ignored profiles directory. The [standalone report](../samples/gallery/game/sunwake/report.md) records the results for an extracted ZIP. The tool prefetches content, warms the starting view for 30 frames, advances one fixed tick per animation frame, checks replay assertions and drains outstanding queries. CPU times include the Wasm step and render submission respectively. The harness excludes network transfer, DOM UI, audio playback and save writes. Browser timer quantization and device load can affect short intervals.
 
@@ -1282,3 +1282,217 @@ before updating its expectations.
 
 This is native headless evidence. Browser and packaged player comparisons
 remain work for the later migration gates.
+
+## Rust-only engine path after R01
+
+At the uncommitted 2026-12-26 working revision, `rgine new` creates a Rust
+gameplay crate and a scene bound to its module. The `m2_40_rust_scene_binding`
+case creates that project in an isolated directory, rejects missing,
+conflicting, unknown and legacy scene owners, builds the runner, replays the
+authored route, cooks web content, adds a scene, rejects stale Rust source and
+passes again after rebuild. A scene data edit changes the Rust module's HUD
+projection without rebuilding the game crate. The case and its harness pass.
+
+`tools/cargo test --locked -p rgine-runtime --lib` passes 41 tests. The four
+motion assertions now run with `--features game-modules --lib motion::tests` and
+pass. Workspace Clippy, `tools/build-web`, the game-specific `modules build
+--target web`, a development web export, license review and `check-tree.py`
+pass. The generated runner's dependency tree and workspace lockfile contain
+no Rhai. `node tools/test-rust-gameplay.mjs PACKAGE_DIRECTORY` passed against
+the development export on Chrome WebGL2 and WebGPU, checking entry, canvas HUD
+input, and the resulting Rust module state on both backends.
+
+The full workspace test lane still fails because legacy host, other fixture and
+gallery tests open scenes with `.rhai` paths. They require Rust ports before
+the full M2.40 acceptance gate can close. No behavior, save or performance
+parity claim is made for those projects. Windows, Linux, Android and iOS
+players were not run for this change.
+
+## Rust sample migration progress
+
+On 2026-12-28, the animation and outline fixtures moved to Rust modules using
+typed clip and highlight commands. Their unchanged native routes passed 24 and
+five assertions respectively. The packaged animation and outline browser
+probes passed on Chrome WebGPU and WebGL2. The typed command validation test
+passed in the runtime library target with `game-modules` enabled.
+`tools/check` reached host tests and still failed 21 cases whose inline scenes
+reference removed Rhai scripts; those test fixtures remain to migrate.
+
+On 2026-12-28, the distance detail and custom material fixtures switched to
+Rust gameplay modules. Their authored `distances` and `visit` routes retain
+their original scene and action IDs. The fixture Rhai scripts were removed.
+The native routes passed five and three assertions respectively. The packaged
+browser LOD and material probes passed on Chrome WebGPU and WebGL2, including
+the shader rejection path.
+
+On 2026-12-28, the Two Views fixture switched both scenes to one Rust gameplay
+module. `target/debug/rgine --project fixtures/views test --scenario two_views`
+passed the unchanged 12 assertions, including movement and both transitions.
+`node tools/test-views.mjs fixtures/views` passed on Chrome WebGPU and WebGL2,
+covering mixed view styles, pixel grid isolation and target memory across
+repeated scene switches. The fixture's Rhai script is removed.
+
+The two scenes in `fixtures/modules` now use Rust owners and no Rhai files.
+`python3 tools/test-modules.py --web --desktop` passed the original 120-tick
+baseline, save versions, failures, and packaged Chrome WebGPU, WebGL2 and macOS
+checks. A later web run exposed Chrome rejecting reuse of a bind group layout
+from an automatic pipeline. Solid and smooth geometry now share explicit
+layouts; the rerun passed the 202 native-to-Wasm snapshot comparisons and both
+browser backends.
+
+The gallery menu and meadow have staged game-owned Rust crates. The isolated
+menu test passes filters, settings and Arcade save upgrade. The meadow unit
+test passes walking sound, overlook interaction and return. An isolated copy
+of the real gallery scene and assets passes the original 396-tick meadow route;
+the packaged player opens with the authored HUD on Chrome WebGPU and WebGL2.
+The isolated Sunwake port passes all three original routes: `first_save` (4
+assertions), `resume` (7) and `crossing` (44), run by
+`python3 tools/test-gallery-sunwake.py`. The gallery still needs its other
+game ports before the manifest can switch and its full routes can run on this
+engine revision.
+
+The isolated Lantern Isles module passes the original `finish` route (4
+assertions) with `python3 tools/test-gallery-lantern-isles.py`, including the
+win and return to the menu.
+
+The isolated Target Run module passes its four original routes with
+`python3 tools/test-gallery-target-run.py`: `blocked` (20 assertions),
+`pause_retry` (13), `save_restore` (8) and `round` (80). The routes cover
+aiming through cover, an owl penalty, pause and restart, the five-wave round,
+and saved progress.
+
+The isolated Crosswalk City module passes its three original routes with
+`python3 tools/test-gallery-crosswalk-city.py`: `traffic` (21 assertions),
+`evening` (13) and `gridlock` (21). The routes cover the full shift, its
+saved score, the unlocked evening shift and three complaints.
+
+The isolated Ember Depths module passes `fallen` (13 assertions) and `escape`
+(10) with `python3 tools/test-gallery-ember-depths.py`. Those original routes
+cover death and restart, weapon switching, pickups, the three keys, doors, the
+lift and the saved result.
+
+The isolated Pocket Orchard module passes all six original routes with
+`python3 tools/test-gallery-pocket-orchard.py`: `growth` (50 assertions),
+`fair` (27), `offline` (13), `provider` (20), `clock_rollback` (9) and
+`save_migration` (13). These cover fruit growth, the fair, offline time caps,
+fake reward callbacks, backward clocks and legacy save upgrades.
+
+The isolated Cloudstep, Cargo Cove and Sky Steps Rust scenes passed their original
+`jump` (11 assertions over 6,281 ticks), `push` (5) and `leap` (11) routes with
+the former isolated harness. Cloudstep clears all three
+levels and preserves the original saved best times. A moving-platform carry
+clock was corrected after comparing the original and Rust snapshots at 354,
+816, 966, 1,164, 1,380 and 1,554 ticks. Sky Steps climbs all three
+towers, collects checkpoints, clears the last tower and returns to the menu.
+A temporary worktree at the original Rhai revision identified a moving-pad
+landing whose computed height differed by about 1e-14; the Rust port accepts
+a 1e-9 contact tolerance so that the route and carried movement agree.
+The isolated Pine Circuit Rust scene passes its original `drive` route (11
+assertions over 8,876 ticks), including all three race wins. Replay probes
+matched the original state through 1,230 ticks before identifying a
+one-representable-step speed-cap comparison in Rhai. The Rust port uses that
+same comparison boundary; the unchanged route then passes.
+The isolated Prism Rush Rust scene also passes its unchanged `aim` route
+(11 assertions over 4,920 ticks), including its first-person combat, gates,
+and saved results across three temples. At that point, four game ports and the
+full gallery manifest switch remained open.
+The isolated Rust menu replay also checks that the Pocket tag selects the
+nine individual samples, toggles back to All, and leaves the other seven
+samples visible in the full grid. The gallery HUD no longer shows a separate
+nine-game completion count; the saved count remains readable for old replays.
+
+On 2026-12-28, `python3 -u tools/test-gallery-samples.py` built all 17 gallery
+modules and passed all 32 registered routes against the unified manifest.
+All 29 scenes use Rust bindings, the nine formerly grouped games have individual
+folders and gameplay crates, and no gallery Rhai scripts remain. The `tour`,
+`filters`, all nine individual game routes, and `arcade_migration` passed with
+their original assertions. Mesa Karts was compared at identical replay ticks
+with a temporary local copy of the previous Rhai revision. The first difference
+was a one-step speed-cap rounding boundary; the Rust port now applies drag at
+that boundary, and the unchanged three-race route passes. The legacy `arcade`
+save key remains readable for existing progress. The development web export completed with 17 Rust modules and no package warnings.
+`node tools/test-gallery-grid.mjs samples/gallery/.rgine/exports/web-dev`
+passed on Chrome WebGPU and WebGL2: all nine individual games open, react
+to input, restart and return to the unified menu; the probe also covers tag
+filters, save migration, seeded saved levels after reload, portrait layout and
+simultaneous touch. It is an interaction smoke rather than a timed browser
+replay of every win. `node tools/test-stream.mjs` passed on both backends,
+including lazy decode, cancellation, damaged response retry, eviction and
+re-entry. The gallery audio catalog check passed. Device coverage of this
+combined gallery remains open. `tools/check` reached the native unit tests
+but failed because host tests still construct unported Rhai fixture scenes;
+fixture migration and the remaining 0.2 gates are tracked in M2.40.
+
+The gallery playtest follow-up added a grounded camera jump to Ember Depths.
+`python3 tools/test-gallery-ember-depths.py` passes `fallen` (13 assertions),
+`escape` (10), and two new jump routes. The camera rises once even with repeated
+jump actions in the air, returns to its spawn height, and fires no ammunition.
+The web build completed after the renderer change. The isolated Rust meadow
+passed its original route and presented three native Metal frames; its package
+opened on Chrome WebGPU and WebGL2 with the authored HUD. Screenshots of both
+backends were inspected at the entry and near-bank views: the sky shows
+layered cloud depth, and the pool has a softer close-range sheen. A
+physical-device inspection remains separate from these checks.
+
+### Android Rust sample device smoke
+
+At engine revision `2fdca13`, an isolated development package containing the
+Rust gallery menu and Verdant Reach meadow was built for Android arm64. The
+APK signature verified, and its signing key remained in ignored build output.
+An incremental ADB install reported success without registering the package;
+a regular `adb install --no-incremental -r` registered it. `am start -W`
+launched the native activity, and its process remained in the foreground.
+The owner then played the meadow on the handset and reported that it ran well.
+
+This establishes Android installation, launch and a user-observed play session
+for the isolated meadow build. The full gallery, save and restart behavior,
+audio output, detailed touch and safe-area behavior, failure handling,
+controller input, sustained memory and performance remain untested on that
+device. The ported module fixture also built as a signed Android APK, but its
+interactions were not run on the phone. Its iOS Simulator app presented four
+frames.
+
+### iPhone Rust sample device smoke
+
+At engine revision `2fdca13`, an isolated development package containing the
+Rust gallery menu and Verdant Reach meadow was built for physical iPhone.
+The IPA contained an iOS device binary and app-specific signed entitlements
+under a development provisioning profile. The signature and IPA payload
+verified before installation. Xcode paired with a wired iPhone,
+`devicectl device install app` installed the signed app, and
+`devicectl device process launch` started it. The app process remained
+running, and the owner then confirmed that it worked as expected on the phone.
+The signing identity stayed in Keychain; provisioning and build files stayed
+in ignored local output.
+
+This establishes iPhone installation, launch and a user-observed play session
+for the isolated meadow build. The full gallery, save and restart behavior,
+audio output, detailed touch and safe-area behavior, failure handling,
+controller input, sustained memory and performance remain untested on that
+device. The ported module fixture was packaged as a signed IPA but was not
+run on the phone.
+
+## Rust migration verification on macOS
+
+The full gallery replay ran 32 routes and passed 592 assertions. This
+includes all 31 original routes and the legacy save migration route.
+The 12 migrated or recently ported fixture projects passed 19 routes and
+206 assertions in both authored and web cooked replays. The contracts
+fixture's reflow route also matched native MCP to seven Wasm snapshots on
+each of WebGPU and WebGL2.
+
+The ad hoc signed development gallery app reached the menu in a six-tick
+packaged probe. The standalone web development package passed menu navigation,
+game restarts, levels, portrait layout and simultaneous touch on Chrome
+WebGPU and WebGL2. The same probe checked Arabic RTL, Japanese CJK and
+per-key fallback. All 29 renderer acceptance probes passed on Metal with
+`tools/cargo test --offline --locked -p rgine-render --features game-modules --lib -- --ignored`.
+
+The runtime suite passed with both physics features, the inspector and
+game modules enabled. Native host unit and mock console tests passed.
+The MCP source edit, batch recovery and background jobs probes passed.
+The migration lane passed the standalone prefab parser and import
+acceptance cases. The browser failure fixture passed its development and
+release error windows on both WebGPU and WebGL2, including email drafts,
+pool overflow, restart and graphics recovery. The full release matrix
+remains open.

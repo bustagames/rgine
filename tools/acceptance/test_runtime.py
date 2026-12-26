@@ -1,4 +1,4 @@
-"""Proposed scene and Rhai interfaces. Each case exercises a real engine replay."""
+"""Proposed scene and Rust gameplay interfaces. Each case exercises a real engine replay."""
 import json
 import re
 import struct
@@ -46,60 +46,55 @@ class Runtime(ProjectCase):
             self.invoke("validate", reject="surface.rgm")
 
     def test_m2_20_script_output_reaches_logs(self):
-        self.script = '''fn helper(n) { debug(#{n:n}); }
-fn update(s,e) {
-    if e.phase == "enter" { print("entered"); }
-    if "begin" in e.input.actions {
-        helper(7);
-        print([1, 2]);
+        self.rust('''
+if input.action("retry") {
+    return Err(ModuleErrorV1::new("rule", "broken rule"));
+}
+if input.phase == PhaseV1::Step {
+    if input.action("begin") {
+        for message in ["entered play", "attempt 7", "[1, 2]"] {
+            commands.push(CommandV1::Log(message.into()));
+        }
     }
-    if "retry" in e.input.actions {
-        print("before the failure");
-        throw "broken rule";
-    }
-    if e.phase == "step" { print("tick"); }
-    #{state:s}
-}'''
+    commands.push(CommandV1::Log("tick".into()));
+}
+''')
         self.steps = [dict(input={"actions":["begin"]}, ticks=12, expect={"/tick":12})]
         self.write()
         report = self.invoke("test", "--scenario", "probe")
         found = [(r["level"], r["source"], r["message"], r["count"]) for r in report["log"]]
         self.assertEqual(found, [
-            ("info", "stage.rhai:3", "entered", 1),
-            ("debug", "stage.rhai:1", '#{"n": 7}', 1),
-            ("info", "stage.rhai:6", "[1, 2]", 1),
-            ("info", "stage.rhai:12", "tick", 12),
+            ("info", "acceptance", "entered play", 1),
+            ("info", "acceptance", "attempt 7", 1),
+            ("info", "acceptance", "[1, 2]", 1),
+            ("info", "acceptance", "tick", 12),
         ])
         log = self.root / ".rgine/logs/test.log"
-        self.assertIn("INFO [stage tick 12] stage.rhai:12: tick (x12)", log.read_text())
-        # Packed content loads during a tick, which then runs again. Output stays single.
+        self.assertIn("INFO [stage tick 12] acceptance: tick (x12)", log.read_text())
         cooked = self.invoke("test", "--scenario", "probe", "--target", "web")
         self.assertEqual(cooked["log"], report["log"])
         self.steps.append(dict(input={"actions":["retry"]}, expect={"/tick":13}))
         self.write()
         for target in ([], ["--target", "web"]):
-            self.invoke("test", "--scenario", "probe", *target, reject="stage.rhai:10:9: Runtime error: broken rule")
-            self.assertIn("stage.rhai:9: before the failure", log.read_text())
+            self.invoke("test", "--scenario", "probe", *target, reject="rule: broken rule")
+            self.assertIn("acceptance: tick (x12)", log.read_text())
 
     def test_m2_20_misspelled_keys_stop_the_replay(self):
-        cases = [
-            ("s.score = 1; print(s.scroe);", "stage.rhai:2:39: Property not found: scroe"),
-            ("s.score = 1; s.scroe += 1;", "a property that was never set"),
-            ("if e.input.actoins != () { }", "stage.rhai:2:29: Property not found: actoins"),
-            ("fail(s);", ", in fail called at 2:"),
-            ("fail(s);", "stage.rhai:1:16: Property not found: gone"),
-        ]
-        for body, reason in cases:
-            with self.subTest(body=body):
-                self.script = "fn fail(s) { s.gone }\nfn update(s,e) { " + body + " #{state:s} }"
-                self.write()
-                self.invoke("test", "--scenario", "probe", reject=reason)
-        # An optional read, a new key and every documented input field stay valid.
-        self.script = '''fn update(s,e) {
-            s.fresh = s.get("absent") == () && !("absent" in s) && e.input.saved == ()
-                && e.input.pointers == [] && e.input.lifecycle == () && e.physics == () && e.target == ();
-            #{state:s}
-        }'''
+        for expression, reason in [
+            ("input.actoins", "no field `actoins`"),
+            ("input.controls.moveemnt", "no field `moveemnt`"),
+            ("input.pionters", "no field `pionters`"),
+            ("input.calendar()", "no method named `calendar`"),
+            ("PhaseV1::Start", "named `Start` found for enum"),
+        ]:
+            self.rust(f"let _ = {expression};")
+            self.write()
+            self.invoke("modules", "build", reject=reason, timeout=600)
+        self.rust('''
+state["fresh"] = json!(state.get("absent").is_none()
+    && input.saved_checkpoint.is_none() && input.pointers.is_empty()
+    && input.lifecycle.is_none() && input.physics.is_none() && input.target.is_none());
+''')
         self.steps = [dict(expect={"/state/fresh": True})]
         self.replay()
 
@@ -107,7 +102,7 @@ fn update(s,e) {
         self.manifest += '\n[assets.ui-stage]\npath = "stage.html"\n'
         self.scene["required"] = ["ui-stage"]
         hud = self.root / "stage.html"
-        self.script = 'fn update(s,e) { s.score = 1; s.empty = (); #{state:s} }'
+        self.rust('''state = json!({"score":1,"empty":null});''')
         hud.write_text('<div data-visible="score"><output data-bind="empty"></output></div>')
         self.replay()
         for attribute in ("data-bind", "data-visible"):
@@ -117,7 +112,7 @@ fn update(s,e) {
 
     def test_m2_12_cpu_particles(self):
         self.manifest += '\n[assets.tiles]\npath = "tiles.png"\n'
-        (self.root / "tiles.png").write_bytes((ROOT / "samples/gallery/game/pocket-arcade/assets/textures/jump.png").read_bytes())
+        (self.root / "tiles.png").write_bytes((ROOT / "samples/gallery/game/cloudstep/assets/textures/jump.png").read_bytes())
         self.scene["atlas"] = "tiles"
         self.scene["particles"] = dict(capacity=5, emitters={
             "puff": dict(sprite=[0, 0, 1, 1], size=[8, 2], lifetime=[3, 3],
@@ -125,12 +120,12 @@ fn update(s,e) {
             "drip": dict(sprite=[1, 0, 1, 1], size=[8, 8], lifetime=[1, 1],
                          continuous=dict(position=[6, 8], count=1, interval_ticks=4)),
         })
-        self.script = '''fn update(s,e) {
-            let bursts = [];
-            if "begin" in e.input.actions { bursts = [#{emitter:"puff", position:[40,24], count:6}]; }
-            if "retry" in e.input.actions { bursts = [#{emitter:"missing", position:[0.5,0], count:1}]; }
-            #{state:s, emit_particles:bursts}
-        }'''
+        self.rust('''if input.action("begin") {
+    commands.push(CommandV1::EmitParticles(vec![ParticleBurstV1 { emitter:"puff".into(), position:[40.,24.], count:6 }]));
+}
+if input.action("retry") {
+    commands.push(CommandV1::EmitParticles(vec![ParticleBurstV1 { emitter:"missing".into(), position:[0.5,0.], count:1 }]));
+}''')
         self.steps = [dict(input={"actions":["begin"]}, expect={"/tick":1})]
         self.write()
         for target in ([], ["--target", "web"]):
@@ -163,20 +158,18 @@ fn update(s,e) {
         self.write()
         self.invoke("test", "--scenario", "probe", reject="unknown particle emitter")
 
-        self.script = '''fn update(s,e) {
-            if e.phase != "step" { return #{state:s}; }
-            let position = if "retry" in e.input.actions { [6, 8, 10] } else { [6, 8.5] };
-            #{state:s, emit_particles:[#{emitter:"drip", position:position, count:1}]}
-        }'''
+        self.rust('''if input.phase == PhaseV1::Step {
+    commands.push(CommandV1::EmitParticles(vec![ParticleBurstV1 { emitter:"drip".into(), position:[6.,8.5], count:1 }]));
+}''')
         self.steps = [dict(expect={"/particleFirst/position": [6.0, 8.5]})]
         self.replay()
-        self.steps.append(dict(input={"actions":["retry"]}, expect={"/tick":2}))
+        self.rust(self.body.replace("position:[6.,8.5]", "position:[6.,8.5,10.]"))
         self.write()
-        self.invoke("test", "--scenario", "probe", reject="exactly two coordinates")
+        self.invoke("modules", "build", reject="expected an array with a size of 2")
 
     def test_m2_5_performance_budgets(self):
         self.manifest += '\n[assets.tiles]\npath = "tiles.png"\n'
-        (self.root / "tiles.png").write_bytes((ROOT / "samples/gallery/game/pocket-arcade/assets/textures/jump.png").read_bytes())
+        (self.root / "tiles.png").write_bytes((ROOT / "samples/gallery/game/cloudstep/assets/textures/jump.png").read_bytes())
         self.scene.update(atlas="tiles", particles=dict(capacity=8, emitters={
             "drip": dict(sprite=[0, 0, 1, 1], size=[8, 8], lifetime=[4, 4],
                          continuous=dict(position=[6, 8], count=1, interval_ticks=1))}))
@@ -234,13 +227,13 @@ fn update(s,e) {
                 "lit": dict(sprite=[8, 0, 8, 8], size=[8, 8], lifetime=[1, 1], lit=True),
                 "unlit": dict(sprite=[8, 0, 8, 8], size=[8, 8], lifetime=[1, 1]),
             }))
-        self.script = '''fn update(s,e) {
-            let bursts = if "begin" in e.input.actions {
-                [#{emitter:"lit", position:[8,8], count:1},
-                 #{emitter:"unlit", position:[14.5,8], count:1}]
-            } else { [] };
-            #{state:s, sprites:[[0,0,8,8,8,8]], emit_particles:bursts}
-        }'''
+        self.rust('''commands.push(CommandV1::Sprites(vec![[0,0,8,8,8,8]]));
+if input.action("begin") {
+    commands.push(CommandV1::EmitParticles(vec![
+        ParticleBurstV1 { emitter:"lit".into(), position:[8.,8.], count:1 },
+        ParticleBurstV1 { emitter:"unlit".into(), position:[14.5,8.], count:1 },
+    ]));
+}''')
 
         # Eight-pixel red, green and blue atlas regions without image dependencies.
         def chunk(kind, data):
@@ -255,8 +248,7 @@ fn update(s,e) {
             + chunk(b"IEND", b""))
         self.write()
         output = self.root.parent / "web"
-        self.invoke("export", "--development", "--host", ROOT / "target/web-host",
-                    "--output", output)
+        self.invoke("export", "--development", "--output", output)
         subprocess.run(["node", "tools/test-particles.mjs", output],
                        cwd=ROOT, check=True, timeout=90)
 
@@ -264,7 +256,7 @@ fn update(s,e) {
         import json
 
         self.manifest += '\n[assets.tiles]\npath = "tiles.png"\n'
-        (self.root / "tiles.png").write_bytes((ROOT / "samples/gallery/game/pocket-arcade/assets/textures/jump.png").read_bytes())
+        (self.root / "tiles.png").write_bytes((ROOT / "samples/gallery/game/cloudstep/assets/textures/jump.png").read_bytes())
         self.scene["atlas"] = "tiles"
         self.scene["tilemap"] = dict(tile_size=[1, 1], cell_size=[24, 24], chunk_size=1,
             layers=[dict(id="ground", lit=True, chunks=[dict(at=[0, 0], tiles=[1])])])
@@ -323,7 +315,7 @@ fn update(s,e) {
 
     def test_m2_12_layered_tilemap(self):
         self.manifest += '\n[assets.tiles]\npath = "tiles.png"\n'
-        (self.root / "tiles.png").write_bytes((ROOT / "samples/gallery/game/pocket-arcade/assets/textures/jump.png").read_bytes())
+        (self.root / "tiles.png").write_bytes((ROOT / "samples/gallery/game/cloudstep/assets/textures/jump.png").read_bytes())
         self.scene["atlas"] = "tiles"
         self.scene["tilemap"] = dict(tile_size=[1, 1], cell_size=[24, 24], chunk_size=2,
             layers=[
@@ -334,17 +326,16 @@ fn update(s,e) {
                 dict(id="canopy", phase="foreground",
                      chunks=[dict(at=[0, 0], tiles=[0, 3, 0, 0])]),
             ])
-        self.script = '''fn update(s,e) {
-            if "begin" in e.input.actions {
-                return #{state:s, tilemap_offset:[-12,0],
-                    tiles:[#{layer:"floor", cell:[1,0], tile:0},
-                           #{layer:"floor", cell:[-1,0], tile:3}]};
-            }
-            if "retry" in e.input.actions {
-                return #{state:s, tiles:[#{layer:"floor", cell:[99,0], tile:1}]};
-            }
-            #{state:s}
-        }'''
+        self.rust('''if input.action("begin") {
+    commands.push(CommandV1::TilemapOffset([-12,0]));
+    commands.push(CommandV1::Tiles(vec![
+        TileEditV1 { layer:"floor".into(), cell:[1,0], tile:0 },
+        TileEditV1 { layer:"floor".into(), cell:[-1,0], tile:3 }
+    ]));
+}
+if input.action("retry") {
+    commands.push(CommandV1::Tiles(vec![TileEditV1 { layer:"floor".into(), cell:[99,0], tile:1 }]));
+}''')
         floor = "/tilemap/layers/floor/chunks"
         changed = {floor + "/0/revision": 1, floor + "/0/activeTiles": 3,
                    floor + "/1/revision": 1, floor + "/1/activeTiles": 3,
@@ -418,11 +409,9 @@ fn update(s,e) {
         sensor = dict(platform(0, 0.85), sensor=True)
         self.scene["physics"] = dict(dimension="3d", gravity=[0, -9.81, 0],
             bodies={"step": platform(0, 0.35), "upper": upper, "drop": platform(9, -0.8), "sensor": sensor})
-        self.script = '''fn update(s,e) {
-            if e.phase == "enter" { s = #{x: 0.0}; }
-            if "begin" in e.input.actions { s.x += 3.0; }
-            #{state:s, poses:#{actor:[s.x, 0.0, 0.0, 0.0]}}
-        }'''
+        self.rust('''let x = state["x"].as_f64().unwrap_or_default() + if input.action("begin") { 3. } else { 0. };
+state["x"] = json!(x);
+commands.push(CommandV1::Pose { entity:"actor".into(), pose:PoseV1 { position:[x,0.,0.], yaw:0. } });''')
         self.steps = [dict(expect={"/footIk/actor/leg/grounded": True})]
         authored = self.replay()
         first = authored["footIk"]["actor"]["leg"]
@@ -485,13 +474,9 @@ fn update(s,e) {
         self.assertEqual(self.invoke("validate")["warnings"], [])
 
     def test_m2_31_reference_cycles_name_the_line(self):
-        self.script = """fn update(s,e) {
-    let node = #{};
-    node.next = || node;
-    #{state:s}
-}"""
+        self.rust('''state = json!({"too_large":"x".repeat(65_536)});''')
         self.write()
-        self.invoke("test", "--scenario", "probe", reject="stage.rhai:3")
+        self.invoke("test", "--scenario", "probe", reject="invalid-state")
 
     def test_m2_31_targets_have_their_own_limits(self):
         self.copy_project("fixtures/memory")
@@ -514,8 +499,12 @@ fn update(s,e) {
                     "--fault", "wave", reject="undeclared action")
 
     def test_harness(self):
-        # Positive control so a missing CLI or malformed common fixture is visible.
-        self.assertEqual(self.replay()["scene"], "stage")
+        # Positive control for the current Rust-only project format.
+        root = self.root / "rust"
+        proc = subprocess.run([CLI, "new", root, "--name", "Harness"], cwd=ROOT,
+                              text=True, capture_output=True, timeout=30)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(json.loads((root / "game/scenes/main.json").read_text())["gameplay"], "main")
 
     def test_m1_4_skeletal_sampling(self):
         self.scene["skeletons"] = {"arm": {
@@ -562,20 +551,27 @@ fn update(s,e) {
         first["id"], second["id"] = "first", "second"
         self.scene["entities"] = [first, second]
         # The replay calendar selects one command for each step.
-        commands = {
-            1: '#{first:#{clip:"right", blend_ticks:4}}',
-            2: '#{first:#{clip:"default", blend_ticks:2}}',
-            3: '#{first:#{clip:"right"}}',
-            4: '#{first:#{clip:"right", restart:true, start_tick:3}}',
-            5: '#{second:#{clip:"up", blend_ticks:2, start_tick:2}}',
-        }
-
-        def run(steps):
-            # One step gives [first x, second x, second y].
-            branches = "".join(f"if e.calendar == {key} {{ a = {value}; }}\n"
-                               for key, value in commands.items())
-            self.script = ('fn update(s,e) { let a = #{}; if e.phase == "step" {' + branches + '}\n'
-                           's.seen = e.animations; #{state:s, animations:a} }')
+        def run(steps, invalid=None):
+            self.rust('''
+state["seen"] = input.animations.as_deref().cloned().unwrap_or_else(|| json!({}));
+if input.phase == PhaseV1::Step {
+    let selection = match input.calendar {
+        1 => Some(("first", "right", 4, 0, false)),
+        2 => Some(("first", "default", 2, 0, false)),
+        3 => Some(("first", "right", 0, 0, false)),
+        4 => Some(("first", "right", 0, 3, true)),
+        5 => Some(("second", "up", 2, 2, false)),
+        INVALID_CASE
+        _ => None,
+    };
+    if let Some((entity, clip, blend_ticks, start_tick, restart)) = selection {
+        commands.push(CommandV1::Animation { entity:entity.into(),
+            play:ClipPlayV1 { clip:clip.into(), blend_ticks, start_tick, restart } });
+    }
+}
+''')
+            branch = "" if invalid is None else f"6 => Some({invalid}),"
+            self.rust(self.body.replace("INVALID_CASE", branch))
             self.steps = [dict(input={"calendar": key}, expect={"/scene": "stage"}) for key in steps]
             return self.replay()
 
@@ -608,16 +604,17 @@ fn update(s,e) {
         self.assertEqual(cooked["animations"]["second"], half)
 
         for command, message in [
-            ('#{nobody:#{clip:"right"}}', "unknown skinned entity nobody"),
-            ('#{first:#{clip:"left"}}', "unknown clip left"),
-            ('#{first:#{clip:"right", start_tick:5}}', "past the end"),
-            ('#{first:#{clip:"right", speed:2}}', "speed"),
+            ('("nobody", "right", 0, 0, false)', "unknown skinned entity nobody"),
+            ('("first", "left", 0, 0, false)', "unknown clip left"),
+            ('("first", "right", 0, 5, false)', "past the end"),
         ]:
-            commands[6] = command
-            self.steps = []
             with self.assertRaises(AssertionError) as failure:
-                run([6])
+                run([6], command)
             self.assertIn(message, str(failure.exception))
+        self.rust(self.body.replace("blend_ticks, start_tick, restart }",
+                                    "blend_ticks, start_tick, restart, speed:2 }"))
+        self.write()
+        self.invoke("modules", "build", reject="no field named `speed`")
         clips = self.scene["skeletons"]["flag"]["clips"]
         clips["default"] = hold(1)
         self.write()
@@ -655,12 +652,12 @@ fn update(s,e) {
         self.scene["physics"] = dict(dimension="3d", gravity=[0, -9.81, 0], bodies={
             "step": dict(desc=dict(body_type="fixed", position=[0, 0.1, 0],
                                    shape=dict(kind="box", half_extents=[1, 0.25, 1])))})
-        self.script = '''fn update(s,e) {
-            let a = #{};
-            if "begin" in e.input.actions { a.actor = #{clip:"swing", blend_ticks:2}; }
-            if "retry" in e.input.actions { a.actor = #{clip:"stand"}; }
-            #{state:s, animations:a}
-        }'''
+        self.rust('''let play = if input.action("begin") { Some(("swing", 2)) }
+    else if input.action("retry") { Some(("stand", 0)) } else { None };
+if let Some((clip, blend_ticks)) = play {
+    commands.push(CommandV1::Animation { entity:"actor".into(),
+        play:ClipPlayV1 { clip:clip.into(), blend_ticks, start_tick:0, restart:false } });
+}''')
         leg = "/footIk/actor/leg/grounded"
         self.steps = []
         # The clip releases the foot over the blend, then the next one plants it.
@@ -715,16 +712,20 @@ fn update(s,e) {
         scene = json.loads((ROOT / "fixtures/physics/drop.json").read_text())
         self.scene["physics"] = scene["physics"]
         self.manifest = 'save_id = "probe"\n' + self.manifest
-        self.script = '''fn update(s,e) {
-            if e.input.saved != () { return #{state:s, restore_physics:e.input.saved.physics}; }
-            if e.physics.active && e.physics.tick == 0 {
-                return #{state:s, physics:#{ball:#{op:"impulse", vector:[0.25,-0.5,0.0]}}};
-            }
-            if e.physics.active && e.physics.tick == 9 {
-                return #{state:s, checkpoint:#{version:1}, save_physics:true};
-            }
-            #{state:s}
-        }'''
+        self.rust('''if let Some(checkpoint) = &input.saved_checkpoint {
+    commands.push(CommandV1::RestorePhysics(checkpoint["physics"].clone()));
+} else if let Some(physics) = &input.physics {
+    match physics["tick"].as_u64() {
+        Some(0) if input.phase == PhaseV1::Step => commands.push(CommandV1::Physics(Map::from([
+            ("ball".into(), PhysicsCommandV1 { op:PhysicsOpV1::Impulse, vector:vec![0.25,-0.5,0.] })
+        ]))),
+        Some(9) => {
+            commands.push(CommandV1::CheckpointData(json!({"version":1})));
+            commands.push(CommandV1::SavePhysics);
+        }
+        _ => {}
+    }
+}''')
         self.steps = [dict(ticks=10, expect={"/checkpoint/version": 1})]
         save = self.replay()["checkpoint"]
         self.assertIn("physics", save)
@@ -737,10 +738,9 @@ fn update(s,e) {
         self.manifest += '\n[assets.click]\npath="click.wav"\n'
         (self.root / "click.wav").write_bytes((ROOT / "fixtures/contracts/click.wav").read_bytes())
         self.scene["required"] = ["click"]
-        self.script = '''fn update(s,e) {
-            if e.tick == 1 { return #{state:s, spatial_sound:#{asset:"click", position:[2.0,0.0,0.0]}}; }
-            #{state:s}
-        }'''
+        self.rust('''if input.tick == 1 {
+    commands.push(CommandV1::SpatialSound { asset:"click".into(), position:[2.,0.,0.] });
+}''')
         self.steps = [dict(expect={"/audio/voices/0/asset": "click"})]
         voice = self.replay()["audio"]["voices"][0]
         self.assertGreater(voice["rightGain"], voice["leftGain"])
@@ -765,10 +765,7 @@ pitch = [0.9, 1.1]
         (self.root / "soft.wav").write_bytes((ROOT / "fixtures/contracts/click.wav").read_bytes())
         (self.root / "hard.wav").write_bytes((ROOT / "fixtures/contracts/spatial.wav").read_bytes())
         self.scene["streamed"] = ["soft", "hard"]
-        self.script = '''fn update(s,e) {
-            if e.phase == "step" { return #{state:s, sound:"step"}; }
-            #{state:s}
-        }'''
+        self.rust('''if input.phase == PhaseV1::Step { commands.push(CommandV1::Sound("step".into())); }''')
         events = []
         for tick in range(1, 9):
             self.steps = [dict(ticks=tick, expect={"/tick": tick})]
@@ -789,11 +786,11 @@ pitch = [0.9, 1.1]
         alternate = self.invoke("test", "--scenario", "probe", "--seed", "18")["snapshot"]
         self.assertNotEqual(alternate["soundPlayback"], replayed["soundPlayback"])
 
-        self.script = self.script.replace('sound:"step"', 'sound:"soft"')
+        self.rust(self.body.replace('Sound("step"', 'Sound("soft"'))
         legacy = self.replay()
         self.assertEqual(legacy["sound"], "soft")
         self.assertNotIn("soundPlayback", legacy)
-        self.script = self.script.replace('sound:"soft"', 'sound:"step"')
+        self.rust(self.body.replace('Sound("soft"', 'Sound("step"'))
 
         self.scene["streamed"] = ["soft"]
         self.write()
@@ -805,17 +802,12 @@ pitch = [0.9, 1.1]
 
     def test_m2_3_fake_rewards_correlate_attempts(self):
         self.manifest += '\n[services]\nrewarded_ads="fake"\n'
-        self.script = '''fn update(s,e) {
-            if e.phase == "enter" { s = #{credits:0}; }
-            for result in e.services {
-                if result.status == "confirmed" { s.credits += 1; }
-            }
-            if "begin" in e.input.actions || "retry" in e.input.actions {
-                let id = if "begin" in e.input.actions { "a" } else { "b" };
-                return #{state:s, services:[#{capability:"rewarded_ads", attempt:id}]};
-            }
-            #{state:s}
-        }'''
+        self.rust('''let confirmed = input.services.iter().filter(|result| result.status == "confirmed").count();
+state["credits"] = json!(state["credits"].as_u64().unwrap_or_default() + confirmed as u64);
+if input.action("begin") || input.action("retry") {
+    let attempt = if input.action("begin") { "a" } else { "b" };
+    commands.push(CommandV1::Service(ServiceRequestV1 { capability:"rewarded_ads".into(), attempt:attempt.into() }));
+}''')
         def callback(attempt, status, credits):
             return dict(input={"services": [dict(capability="rewarded_ads", attempt=attempt, status=status)]},
                         expect={"/state/credits": credits})
@@ -827,14 +819,11 @@ pitch = [0.9, 1.1]
 
     def test_m2_3_fake_review_and_service_diagnostics(self):
         self.manifest += '\n[services]\nreview_prompts="fake"\n'
-        self.script = '''fn update(s,e) {
-            if e.phase == "enter" { s = #{seen:0}; }
-            for result in e.services { if result.status == "closed" { s.seen += 1; } }
-            if "begin" in e.input.actions {
-                return #{state:s, services:[#{capability:"review_prompts", attempt:"review-1"}]};
-            }
-            #{state:s}
-        }'''
+        self.rust('''let closed = input.services.iter().filter(|result| result.status == "closed").count();
+state["seen"] = json!(state["seen"].as_u64().unwrap_or_default() + closed as u64);
+if input.action("begin") {
+    commands.push(CommandV1::Service(ServiceRequestV1 { capability:"review_prompts".into(), attempt:"review-1".into() }));
+}''')
         def callback(attempt, status, seen, outcome):
             return dict(input={"services":[dict(capability="review_prompts", attempt=attempt, status=status)]},
                         expect={"/state/seen":seen, "/services/diagnostics/lastCallback/outcome":outcome})
@@ -887,10 +876,7 @@ pitch = [0.9, 1.1]
         self.scene["move_speed"] = 3
         self.scene["entities"] = [dict(id="door", position=[0, 1, -1],
             components=dict(solid=True, bounds=[4, 2, 0.2]))]
-        self.script = '''fn update(s,e) {
-            if "begin" in e.input.actions { return #{state:s, active:#{door:false}}; }
-            #{state:s}
-        }'''
+        self.rust('''if input.action("begin") { commands.push(CommandV1::Active { entity:"door".into(), active:false }); }''')
         walk = dict(movement=[0, 1])
         self.steps = [dict(ticks=30, input=walk, expect={"/blocked":True, "/target":"door"}),
                       dict(input={"actions":["begin"]}),

@@ -56,7 +56,7 @@ def main():
         worth = sum(FRUITS[kind][2] * count for kind, count in wants)
         orders.append({"who": GUESTS.index(who), "text": text, "wants": [list(want) for want in wants], "coins": worth + max(4, worth // 4)})
     scene = {
-        "version": 1, "id": "orchard", "script": "game/pocket-orchard/scripts/orchard.rhai", "fixed_camera": True, "free_mouse": True,
+        "version": 1, "id": "orchard", "gameplay": "gallery-pocket-orchard", "fixed_camera": True, "free_mouse": True,
         "vertical_fov": 34, "min_horizontal_fov": 32,
         "music": {"asset": "music-orchard", "gain": 0.2},
         "required": ["ui-orchard", "light-sound", "oops", "turn", "water-sound", "caw", "awaken",

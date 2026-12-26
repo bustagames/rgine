@@ -1,5 +1,5 @@
 //! Turn a failure into a stable code and text that a player can copy.
-use crate::{BuildMode, LoggedError, ScriptError, Session};
+use crate::{BuildMode, LoggedError, Session};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -81,9 +81,6 @@ pub fn error_code(error: &anyhow::Error) -> &'static str {
         return error_code(&logged.error);
     }
     for cause in error.chain() {
-        if cause.is::<ScriptError>() {
-            return "RG-SCRIPT";
-        }
         if let Some(defect) = cause.downcast_ref::<Defect>() {
             return defect.code;
         }
@@ -98,7 +95,71 @@ pub struct BuildIdentity {
     pub build_id: Option<String>,
     pub build_profile: Option<BuildMode>,
     pub revision: Option<String>,
+    pub report_email: Option<String>,
     pub engine: EngineIdentity,
+}
+
+/// A deliberately narrow mailbox syntax for a game-owned report destination.
+/// Keeping the address ASCII and free of URI controls makes exported links safe.
+pub fn valid_report_email(address: &str) -> bool {
+    let Some((local, domain)) = address.split_once('@') else {
+        return false;
+    };
+    if address.len() > 254
+        || local.is_empty()
+        || local.len() > 64
+        || domain.is_empty()
+        || local.starts_with('.')
+        || local.ends_with('.')
+        || local.contains("..")
+        || !local
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"._+-".contains(&c))
+    {
+        return false;
+    }
+    let labels: Vec<_> = domain.split('.').collect();
+    labels.len() >= 2
+        && labels.iter().all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && label
+                    .as_bytes()
+                    .first()
+                    .is_some_and(u8::is_ascii_alphanumeric)
+                && label
+                    .as_bytes()
+                    .last()
+                    .is_some_and(u8::is_ascii_alphanumeric)
+                && label
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || c == b'-')
+        })
+}
+
+fn uri_component(text: &str) -> String {
+    let mut encoded = String::new();
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+            encoded.push(char::from(byte));
+        } else {
+            let _ = write!(encoded, "%{byte:02X}");
+        }
+    }
+    encoded
+}
+
+/// Open a draft in the user's mail application; the player sends it manually.
+pub fn report_email_uri(address: &str, game: &str, details: &str) -> anyhow::Result<String> {
+    anyhow::ensure!(
+        valid_report_email(address),
+        "invalid report_email destination"
+    );
+    Ok(format!(
+        "mailto:{address}?subject={}&body={}",
+        uri_component(&format!("{game} crash report")),
+        uri_component(details)
+    ))
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -319,6 +380,30 @@ pub fn take_panic() -> Option<PanicRecord> {
 mod tests {
     use super::*;
     use anyhow::Context;
+
+    #[test]
+    fn report_destination_and_draft_encode_untrusted_text() {
+        for invalid in [
+            "a@",
+            "a b@example.test",
+            "a@example.test?cc=other",
+            "a@-example.test",
+            "a..b@example.test",
+        ] {
+            assert!(!valid_report_email(invalid), "{invalid}");
+        }
+        assert!(valid_report_email("reports@example.test"));
+        let uri = report_email_uri(
+            "reports@example.test",
+            "Game & Friends",
+            "RG-ENGINE: bad\nBuild: a?b&c",
+        )
+        .unwrap();
+        assert_eq!(
+            uri,
+            "mailto:reports@example.test?subject=Game%20%26%20Friends%20crash%20report&body=RG-ENGINE%3A%20bad%0ABuild%3A%20a%3Fb%26c"
+        );
+    }
 
     #[test]
     fn codes_survive_context_and_attached_logs() {

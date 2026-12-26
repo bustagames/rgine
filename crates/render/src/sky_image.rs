@@ -148,14 +148,14 @@ room="room.json"
 path="sky.png"
 "#
                     .to_vec(),
-                    "room.json" => br#"{"id":"room","version":1,"script":"room.rhai","sky":[[0,0,0],[0,0,0]],"sky_image":"sky","entities":[]}"#.to_vec(),
-                    "room.rhai" => format!("fn update(s,e) {{ #{{state:s, camera:[0.0,0.0,0.0,{yaw:.1},0.0]}} }}").into_bytes(),
+                    "room.json" => br#"{"id":"room","version":1,"static_scene":true,"sky":[[0,0,0],[0,0,0]],"sky_image":"sky","entities":[]}"#.to_vec(),
                     "sky.png" => sky.clone(),
                     _ => bail!("unexpected fixture file"),
                 })
             })?;
             let mut game = Session::start(project, 1)?;
             game.step(&Input {
+                look: [yaw, 0.0],
                 viewport: Some(Viewport {
                     width: 160,
                     height: 120,

@@ -1,4 +1,6 @@
 # Change pending to quick, native, migration or web once the implementation passes.
+quick m2_40_rust_scene_binding
+quick m2_22_crash_report_email
 quick m2_1_project_icons
 quick m1_3_parallel_required_assets_join_before_commit
 quick m3_9_mesh_sections
@@ -39,7 +41,7 @@ quick m2_18_build_manager
 native m2_18_build_manager_http
 quick m2_19_inspector_is_opt_in
 web m2_11_encrypted_media_detects_tampering
-quick m2_11_compact_zip_replay
+web m2_11_compact_zip_replay
 quick m2_13_input_bindings
 native-macos m2_13_native_keyboard_bindings
 quick m2_14_terrain_foot_ik

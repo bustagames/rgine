@@ -1,7 +1,7 @@
 {
  "version": 1,
  "id": "orchard",
- "script": "game/pocket-orchard/scripts/orchard.rhai",
+ "gameplay": "gallery-pocket-orchard",
  "fixed_camera": true,
  "free_mouse": true,
  "vertical_fov": 34,

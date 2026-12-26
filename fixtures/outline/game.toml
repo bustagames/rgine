@@ -12,3 +12,11 @@ path = "panel.rgm"
 
 [tests]
 turns = "turns.json"
+
+[[modules]]
+id = "fixture-outline"
+crate = "gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["stage"]
+capabilities = ["presentation", "scene-state"]

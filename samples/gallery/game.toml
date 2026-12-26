@@ -3,7 +3,7 @@ name = "Rgine Gallery"
 description = "Sixteen games in one project. Choose a cover or filter the gallery by tag. Escape returns to the menu."
 entry = "menu"
 save_id = "rgine.gallery"
-actions = ["1", "2", "3", "4", "5", "6", "7", "retro_1", "retro_2", "retro_3", "retro_4", "retro_5", "retro_6", "retro_7", "retro_8", "retro_9", "filter_all", "filter_2d", "filter_3d", "filter_fps", "filter_platformer", "filter_puzzle", "filter_racing", "filter_first_person", "filter_third_person", "filter_rpg", "filter_strategy", "level_prev", "level_next", "touch_jump", "settings", "Escape", "start", "restart", "interact", "jump", "p", "claim", "upgrade", "service_request", "review_request", "next", "shift_1", "shift_2", "shift_3", "sell_1", "sell_2", "sell_3", "dig", "bees", "gift", "close"]
+actions = ["1", "2", "3", "4", "5", "6", "7", "retro_1", "retro_2", "retro_3", "retro_4", "retro_5", "retro_6", "retro_7", "retro_8", "retro_9", "filter_all", "filter_2d", "filter_3d", "filter_fps", "filter_platformer", "filter_puzzle", "filter_racing", "filter_first_person", "filter_third_person", "filter_rpg", "filter_strategy", "filter_pocket", "level_prev", "level_next", "touch_jump", "settings", "Escape", "start", "restart", "interact", "jump", "p", "claim", "upgrade", "service_request", "review_request", "next", "shift_1", "shift_2", "shift_3", "sell_1", "sell_2", "sell_3", "dig", "bees", "gift", "close"]
 
 [loading]
 indicator = "bar"
@@ -90,21 +90,21 @@ meadow = "game/verdant-walk/scenes/meadow.json"
 city = "game/crosswalk-city/scenes/city.json"
 city-noon = "game/crosswalk-city/scenes/city-noon.json"
 city-evening = "game/crosswalk-city/scenes/city-evening.json"
-jump = "game/pocket-arcade/scenes/jump.json"
-push = "game/pocket-arcade/scenes/push.json"
-aim = "game/pocket-arcade/scenes/aim.json"
-aim-2 = "game/pocket-arcade/scenes/aim-2.json"
-aim-3 = "game/pocket-arcade/scenes/aim-3.json"
-command = "game/pocket-arcade/scenes/command.json"
-drive = "game/pocket-arcade/scenes/drive.json"
-quest = "game/pocket-arcade/scenes/quest.json"
-leap = "game/pocket-arcade/scenes/leap.json"
-leap-2 = "game/pocket-arcade/scenes/leap-2.json"
-leap-3 = "game/pocket-arcade/scenes/leap-3.json"
-kart = "game/pocket-arcade/scenes/kart.json"
-grove = "game/pocket-arcade/scenes/grove.json"
-grove-2 = "game/pocket-arcade/scenes/grove-2.json"
-grove-3 = "game/pocket-arcade/scenes/grove-3.json"
+jump = "game/cloudstep/scenes/jump.json"
+push = "game/cargo-cove/scenes/push.json"
+aim = "game/prism-rush/scenes/aim.json"
+aim-2 = "game/prism-rush/scenes/aim-2.json"
+aim-3 = "game/prism-rush/scenes/aim-3.json"
+command = "game/twin-posts/scenes/command.json"
+drive = "game/pine-circuit/scenes/drive.json"
+quest = "game/foxglove/scenes/quest.json"
+leap = "game/sky-steps/scenes/leap.json"
+leap-2 = "game/sky-steps/scenes/leap-2.json"
+leap-3 = "game/sky-steps/scenes/leap-3.json"
+kart = "game/mesa-karts/scenes/kart.json"
+grove = "game/grove-quest/scenes/grove.json"
+grove-2 = "game/grove-quest/scenes/grove-2.json"
+grove-3 = "game/grove-quest/scenes/grove-3.json"
 isles = "game/lantern-isles/scenes/isles.json"
 depths = "game/ember-depths/scenes/depths.json"
 
@@ -134,16 +134,16 @@ provider = "game/pocket-orchard/tests/provider.json"
 clock_rollback = "game/pocket-orchard/tests/clock-rollback.json"
 save_migration = "game/pocket-orchard/tests/save-migration.json"
 walk = "game/verdant-walk/tests/walk.json"
-jump = "game/pocket-arcade/tests/jump.json"
-push = "game/pocket-arcade/tests/push.json"
-aim = "game/pocket-arcade/tests/aim.json"
-command = "game/pocket-arcade/tests/command.json"
-drive = "game/pocket-arcade/tests/drive.json"
-quest = "game/pocket-arcade/tests/quest.json"
-leap = "game/pocket-arcade/tests/leap.json"
-kart = "game/pocket-arcade/tests/kart.json"
-grove = "game/pocket-arcade/tests/grove.json"
-arcade_migration = "game/pocket-arcade/tests/migration.json"
+jump = "game/cloudstep/tests/jump.json"
+push = "game/cargo-cove/tests/push.json"
+aim = "game/prism-rush/tests/aim.json"
+command = "game/twin-posts/tests/command.json"
+drive = "game/pine-circuit/tests/drive.json"
+quest = "game/foxglove/tests/quest.json"
+leap = "game/sky-steps/tests/leap.json"
+kart = "game/mesa-karts/tests/kart.json"
+grove = "game/grove-quest/tests/grove.json"
+arcade_migration = "game/shared/tests/migration.json"
 
 [assets]
 ui-menu = { path = "game/menu/ui/menu.html" }
@@ -556,128 +556,128 @@ lantern-on = { path = "game/lantern-isles/assets/models/lantern-on.rgm" }
 lighthouse = { path = "game/lantern-isles/assets/models/lighthouse.rgm" }
 lighthouse-lit = { path = "game/lantern-isles/assets/models/lighthouse-lit.rgm" }
 spring = { path = "game/lantern-isles/assets/models/spring.rgm" }
-# pocket-arcade
-key = { path = "game/pocket-arcade/assets/models/key.rgm" }
-shade = { path = "game/pocket-arcade/assets/models/shade.rgm" }
-ridge-0 = { path = "game/pocket-arcade/assets/models/ridge-0.rgm" }
-ridge-1 = { path = "game/pocket-arcade/assets/models/ridge-1.rgm" }
-ridge-2 = { path = "game/pocket-arcade/assets/models/ridge-2.rgm" }
-racer-0-0 = { path = "game/pocket-arcade/assets/models/racer-0-0.rgm" }
-racer-0-1 = { path = "game/pocket-arcade/assets/models/racer-0-1.rgm" }
-racer-0-2 = { path = "game/pocket-arcade/assets/models/racer-0-2.rgm" }
-racer-0-3 = { path = "game/pocket-arcade/assets/models/racer-0-3.rgm" }
-racer-0-4 = { path = "game/pocket-arcade/assets/models/racer-0-4.rgm" }
-racer-1-0 = { path = "game/pocket-arcade/assets/models/racer-1-0.rgm" }
-racer-1-1 = { path = "game/pocket-arcade/assets/models/racer-1-1.rgm" }
-racer-1-2 = { path = "game/pocket-arcade/assets/models/racer-1-2.rgm" }
-racer-1-3 = { path = "game/pocket-arcade/assets/models/racer-1-3.rgm" }
-racer-1-4 = { path = "game/pocket-arcade/assets/models/racer-1-4.rgm" }
-racer-2-0 = { path = "game/pocket-arcade/assets/models/racer-2-0.rgm" }
-racer-2-1 = { path = "game/pocket-arcade/assets/models/racer-2-1.rgm" }
-racer-2-2 = { path = "game/pocket-arcade/assets/models/racer-2-2.rgm" }
-racer-2-3 = { path = "game/pocket-arcade/assets/models/racer-2-3.rgm" }
-racer-2-4 = { path = "game/pocket-arcade/assets/models/racer-2-4.rgm" }
-racer-3-0 = { path = "game/pocket-arcade/assets/models/racer-3-0.rgm" }
-racer-3-1 = { path = "game/pocket-arcade/assets/models/racer-3-1.rgm" }
-racer-3-2 = { path = "game/pocket-arcade/assets/models/racer-3-2.rgm" }
-racer-3-3 = { path = "game/pocket-arcade/assets/models/racer-3-3.rgm" }
-racer-3-4 = { path = "game/pocket-arcade/assets/models/racer-3-4.rgm" }
-race-coin = { path = "game/pocket-arcade/assets/models/race-coin.rgm" }
-dust-0 = { path = "game/pocket-arcade/assets/models/dust-0.rgm" }
-dust-1 = { path = "game/pocket-arcade/assets/models/dust-1.rgm" }
-dust-2 = { path = "game/pocket-arcade/assets/models/dust-2.rgm" }
-temple-0 = { path = "game/pocket-arcade/assets/models/temple-0.rgm" }
-temple-1 = { path = "game/pocket-arcade/assets/models/temple-1.rgm" }
-temple-2 = { path = "game/pocket-arcade/assets/models/temple-2.rgm" }
-temple-gate-0 = { path = "game/pocket-arcade/assets/models/temple-gate-0.rgm" }
-temple-gate-1 = { path = "game/pocket-arcade/assets/models/temple-gate-1.rgm" }
-temple-gate-2 = { path = "game/pocket-arcade/assets/models/temple-gate-2.rgm" }
-temple-gate-3 = { path = "game/pocket-arcade/assets/models/temple-gate-3.rgm" }
-prism-0 = { path = "game/pocket-arcade/assets/models/prism-0.rgm" }
-prism-1 = { path = "game/pocket-arcade/assets/models/prism-1.rgm" }
-prism-2 = { path = "game/pocket-arcade/assets/models/prism-2.rgm" }
-prism-3 = { path = "game/pocket-arcade/assets/models/prism-3.rgm" }
-great-0 = { path = "game/pocket-arcade/assets/models/great-0.rgm" }
-great-1 = { path = "game/pocket-arcade/assets/models/great-1.rgm" }
-great-2 = { path = "game/pocket-arcade/assets/models/great-2.rgm" }
-burst-0 = { path = "game/pocket-arcade/assets/models/burst-0.rgm" }
-burst-1 = { path = "game/pocket-arcade/assets/models/burst-1.rgm" }
-burst-2 = { path = "game/pocket-arcade/assets/models/burst-2.rgm" }
-sentry-0 = { path = "game/pocket-arcade/assets/models/sentry-0.rgm" }
-sentry-1 = { path = "game/pocket-arcade/assets/models/sentry-1.rgm" }
-temple-orb = { path = "game/pocket-arcade/assets/models/temple-orb.rgm" }
-temple-heart = { path = "game/pocket-arcade/assets/models/temple-heart.rgm" }
-wand = { path = "game/pocket-arcade/assets/models/wand.rgm" }
-wand-spark = { path = "game/pocket-arcade/assets/models/wand-spark.rgm" }
-kit-stand = { path = "game/pocket-arcade/assets/models/kit-stand.rgm" }
-kit-run-0 = { path = "game/pocket-arcade/assets/models/kit-run-0.rgm" }
-kit-run-1 = { path = "game/pocket-arcade/assets/models/kit-run-1.rgm" }
-kit-run-2 = { path = "game/pocket-arcade/assets/models/kit-run-2.rgm" }
-kit-run-3 = { path = "game/pocket-arcade/assets/models/kit-run-3.rgm" }
-kit-jump = { path = "game/pocket-arcade/assets/models/kit-jump.rgm" }
-kit-fall = { path = "game/pocket-arcade/assets/models/kit-fall.rgm" }
-kit-blade = { path = "game/pocket-arcade/assets/models/kit-blade.rgm" }
-kit-blade-0 = { path = "game/pocket-arcade/assets/models/kit-blade-0.rgm" }
-kit-blade-1 = { path = "game/pocket-arcade/assets/models/kit-blade-1.rgm" }
-kit-slash-0 = { path = "game/pocket-arcade/assets/models/kit-slash-0.rgm" }
-kit-slash-1 = { path = "game/pocket-arcade/assets/models/kit-slash-1.rgm" }
-spire-0 = { path = "game/pocket-arcade/assets/models/spire-0.rgm" }
-spire-1 = { path = "game/pocket-arcade/assets/models/spire-1.rgm" }
-spire-2 = { path = "game/pocket-arcade/assets/models/spire-2.rgm" }
-step-move = { path = "game/pocket-arcade/assets/models/step-move.rgm" }
-step-crumble = { path = "game/pocket-arcade/assets/models/step-crumble.rgm" }
-step-blink = { path = "game/pocket-arcade/assets/models/step-blink.rgm" }
-step-flag-0 = { path = "game/pocket-arcade/assets/models/step-flag-0.rgm" }
-step-flag-1 = { path = "game/pocket-arcade/assets/models/step-flag-1.rgm" }
-step-gem = { path = "game/pocket-arcade/assets/models/step-gem.rgm" }
-step-bird-0 = { path = "game/pocket-arcade/assets/models/step-bird-0.rgm" }
-step-bird-1 = { path = "game/pocket-arcade/assets/models/step-bird-1.rgm" }
-grove-0 = { path = "game/pocket-arcade/assets/models/grove-0.rgm" }
-grove-1 = { path = "game/pocket-arcade/assets/models/grove-1.rgm" }
-grove-2 = { path = "game/pocket-arcade/assets/models/grove-2.rgm" }
-grove-slime-0 = { path = "game/pocket-arcade/assets/models/grove-slime-0.rgm" }
-grove-slime-1 = { path = "game/pocket-arcade/assets/models/grove-slime-1.rgm" }
-grove-red-0 = { path = "game/pocket-arcade/assets/models/grove-red-0.rgm" }
-grove-red-1 = { path = "game/pocket-arcade/assets/models/grove-red-1.rgm" }
-grove-guard-0 = { path = "game/pocket-arcade/assets/models/grove-guard-0.rgm" }
-grove-guard-1 = { path = "game/pocket-arcade/assets/models/grove-guard-1.rgm" }
-grove-king-0 = { path = "game/pocket-arcade/assets/models/grove-king-0.rgm" }
-grove-king-1 = { path = "game/pocket-arcade/assets/models/grove-king-1.rgm" }
-grove-thrower-0 = { path = "game/pocket-arcade/assets/models/grove-thrower-0.rgm" }
-grove-thrower-1 = { path = "game/pocket-arcade/assets/models/grove-thrower-1.rgm" }
-grove-chest-0 = { path = "game/pocket-arcade/assets/models/grove-chest-0.rgm" }
-grove-chest-1 = { path = "game/pocket-arcade/assets/models/grove-chest-1.rgm" }
-grove-shrine-0 = { path = "game/pocket-arcade/assets/models/grove-shrine-0.rgm" }
-grove-shrine-1 = { path = "game/pocket-arcade/assets/models/grove-shrine-1.rgm" }
-grove-gate = { path = "game/pocket-arcade/assets/models/grove-gate.rgm" }
-grove-star = { path = "game/pocket-arcade/assets/models/grove-star.rgm" }
-grove-glow = { path = "game/pocket-arcade/assets/models/grove-glow.rgm" }
-grove-arc-0 = { path = "game/pocket-arcade/assets/models/grove-arc-0.rgm" }
-grove-arc-1 = { path = "game/pocket-arcade/assets/models/grove-arc-1.rgm" }
-grove-arc-2 = { path = "game/pocket-arcade/assets/models/grove-arc-2.rgm" }
-jump-art = { path = "game/pocket-arcade/assets/textures/jump.png" }
-push-art = { path = "game/pocket-arcade/assets/textures/push.png" }
-drive-art = { path = "game/pocket-arcade/assets/textures/drive.png" }
-command-art = { path = "game/pocket-arcade/assets/textures/command.png" }
-kart-art = { path = "game/pocket-arcade/assets/textures/kart.png" }
-quest-art = { path = "game/pocket-arcade/assets/textures/quest.png" }
-pop = { path = "game/pocket-arcade/assets/audio/pop.wav" }
-clear = { path = "game/pocket-arcade/assets/audio/clear.wav" }
-ui-jump = { path = "game/pocket-arcade/ui/play.html" }
-ui-push = { path = "game/pocket-arcade/ui/play.html" }
-ui-aim = { path = "game/pocket-arcade/ui/play.html" }
-ui-aim-2 = { path = "game/pocket-arcade/ui/play.html" }
-ui-aim-3 = { path = "game/pocket-arcade/ui/play.html" }
-ui-command = { path = "game/pocket-arcade/ui/play.html" }
-ui-drive = { path = "game/pocket-arcade/ui/play.html" }
-ui-quest = { path = "game/pocket-arcade/ui/play.html" }
-ui-leap = { path = "game/pocket-arcade/ui/play.html" }
-ui-leap-2 = { path = "game/pocket-arcade/ui/play.html" }
-ui-leap-3 = { path = "game/pocket-arcade/ui/play.html" }
-ui-kart = { path = "game/pocket-arcade/ui/play.html" }
-ui-grove = { path = "game/pocket-arcade/ui/play.html" }
-ui-grove-2 = { path = "game/pocket-arcade/ui/play.html" }
-ui-grove-3 = { path = "game/pocket-arcade/ui/play.html" }
+# Shared character and world meshes
+key = { path = "game/shared/assets/models/key.rgm" }
+shade = { path = "game/shared/assets/models/shade.rgm" }
+ridge-0 = { path = "game/mesa-karts/assets/models/ridge-0.rgm" }
+ridge-1 = { path = "game/mesa-karts/assets/models/ridge-1.rgm" }
+ridge-2 = { path = "game/mesa-karts/assets/models/ridge-2.rgm" }
+racer-0-0 = { path = "game/mesa-karts/assets/models/racer-0-0.rgm" }
+racer-0-1 = { path = "game/mesa-karts/assets/models/racer-0-1.rgm" }
+racer-0-2 = { path = "game/mesa-karts/assets/models/racer-0-2.rgm" }
+racer-0-3 = { path = "game/mesa-karts/assets/models/racer-0-3.rgm" }
+racer-0-4 = { path = "game/mesa-karts/assets/models/racer-0-4.rgm" }
+racer-1-0 = { path = "game/mesa-karts/assets/models/racer-1-0.rgm" }
+racer-1-1 = { path = "game/mesa-karts/assets/models/racer-1-1.rgm" }
+racer-1-2 = { path = "game/mesa-karts/assets/models/racer-1-2.rgm" }
+racer-1-3 = { path = "game/mesa-karts/assets/models/racer-1-3.rgm" }
+racer-1-4 = { path = "game/mesa-karts/assets/models/racer-1-4.rgm" }
+racer-2-0 = { path = "game/mesa-karts/assets/models/racer-2-0.rgm" }
+racer-2-1 = { path = "game/mesa-karts/assets/models/racer-2-1.rgm" }
+racer-2-2 = { path = "game/mesa-karts/assets/models/racer-2-2.rgm" }
+racer-2-3 = { path = "game/mesa-karts/assets/models/racer-2-3.rgm" }
+racer-2-4 = { path = "game/mesa-karts/assets/models/racer-2-4.rgm" }
+racer-3-0 = { path = "game/mesa-karts/assets/models/racer-3-0.rgm" }
+racer-3-1 = { path = "game/mesa-karts/assets/models/racer-3-1.rgm" }
+racer-3-2 = { path = "game/mesa-karts/assets/models/racer-3-2.rgm" }
+racer-3-3 = { path = "game/mesa-karts/assets/models/racer-3-3.rgm" }
+racer-3-4 = { path = "game/mesa-karts/assets/models/racer-3-4.rgm" }
+race-coin = { path = "game/mesa-karts/assets/models/race-coin.rgm" }
+dust-0 = { path = "game/mesa-karts/assets/models/dust-0.rgm" }
+dust-1 = { path = "game/mesa-karts/assets/models/dust-1.rgm" }
+dust-2 = { path = "game/mesa-karts/assets/models/dust-2.rgm" }
+temple-0 = { path = "game/prism-rush/assets/models/temple-0.rgm" }
+temple-1 = { path = "game/prism-rush/assets/models/temple-1.rgm" }
+temple-2 = { path = "game/prism-rush/assets/models/temple-2.rgm" }
+temple-gate-0 = { path = "game/prism-rush/assets/models/temple-gate-0.rgm" }
+temple-gate-1 = { path = "game/prism-rush/assets/models/temple-gate-1.rgm" }
+temple-gate-2 = { path = "game/prism-rush/assets/models/temple-gate-2.rgm" }
+temple-gate-3 = { path = "game/prism-rush/assets/models/temple-gate-3.rgm" }
+prism-0 = { path = "game/prism-rush/assets/models/prism-0.rgm" }
+prism-1 = { path = "game/prism-rush/assets/models/prism-1.rgm" }
+prism-2 = { path = "game/prism-rush/assets/models/prism-2.rgm" }
+prism-3 = { path = "game/prism-rush/assets/models/prism-3.rgm" }
+great-0 = { path = "game/prism-rush/assets/models/great-0.rgm" }
+great-1 = { path = "game/prism-rush/assets/models/great-1.rgm" }
+great-2 = { path = "game/prism-rush/assets/models/great-2.rgm" }
+burst-0 = { path = "game/prism-rush/assets/models/burst-0.rgm" }
+burst-1 = { path = "game/prism-rush/assets/models/burst-1.rgm" }
+burst-2 = { path = "game/prism-rush/assets/models/burst-2.rgm" }
+sentry-0 = { path = "game/prism-rush/assets/models/sentry-0.rgm" }
+sentry-1 = { path = "game/prism-rush/assets/models/sentry-1.rgm" }
+temple-orb = { path = "game/prism-rush/assets/models/temple-orb.rgm" }
+temple-heart = { path = "game/prism-rush/assets/models/temple-heart.rgm" }
+wand = { path = "game/prism-rush/assets/models/wand.rgm" }
+wand-spark = { path = "game/prism-rush/assets/models/wand-spark.rgm" }
+kit-stand = { path = "game/shared/assets/models/kit-stand.rgm" }
+kit-run-0 = { path = "game/shared/assets/models/kit-run-0.rgm" }
+kit-run-1 = { path = "game/shared/assets/models/kit-run-1.rgm" }
+kit-run-2 = { path = "game/shared/assets/models/kit-run-2.rgm" }
+kit-run-3 = { path = "game/shared/assets/models/kit-run-3.rgm" }
+kit-jump = { path = "game/shared/assets/models/kit-jump.rgm" }
+kit-fall = { path = "game/shared/assets/models/kit-fall.rgm" }
+kit-blade = { path = "game/shared/assets/models/kit-blade.rgm" }
+kit-blade-0 = { path = "game/shared/assets/models/kit-blade-0.rgm" }
+kit-blade-1 = { path = "game/shared/assets/models/kit-blade-1.rgm" }
+kit-slash-0 = { path = "game/shared/assets/models/kit-slash-0.rgm" }
+kit-slash-1 = { path = "game/shared/assets/models/kit-slash-1.rgm" }
+spire-0 = { path = "game/sky-steps/assets/models/spire-0.rgm" }
+spire-1 = { path = "game/sky-steps/assets/models/spire-1.rgm" }
+spire-2 = { path = "game/sky-steps/assets/models/spire-2.rgm" }
+step-move = { path = "game/sky-steps/assets/models/step-move.rgm" }
+step-crumble = { path = "game/sky-steps/assets/models/step-crumble.rgm" }
+step-blink = { path = "game/sky-steps/assets/models/step-blink.rgm" }
+step-flag-0 = { path = "game/sky-steps/assets/models/step-flag-0.rgm" }
+step-flag-1 = { path = "game/sky-steps/assets/models/step-flag-1.rgm" }
+step-gem = { path = "game/sky-steps/assets/models/step-gem.rgm" }
+step-bird-0 = { path = "game/sky-steps/assets/models/step-bird-0.rgm" }
+step-bird-1 = { path = "game/sky-steps/assets/models/step-bird-1.rgm" }
+grove-0 = { path = "game/grove-quest/assets/models/grove-0.rgm" }
+grove-1 = { path = "game/grove-quest/assets/models/grove-1.rgm" }
+grove-2 = { path = "game/grove-quest/assets/models/grove-2.rgm" }
+grove-slime-0 = { path = "game/grove-quest/assets/models/grove-slime-0.rgm" }
+grove-slime-1 = { path = "game/grove-quest/assets/models/grove-slime-1.rgm" }
+grove-red-0 = { path = "game/grove-quest/assets/models/grove-red-0.rgm" }
+grove-red-1 = { path = "game/grove-quest/assets/models/grove-red-1.rgm" }
+grove-guard-0 = { path = "game/grove-quest/assets/models/grove-guard-0.rgm" }
+grove-guard-1 = { path = "game/grove-quest/assets/models/grove-guard-1.rgm" }
+grove-king-0 = { path = "game/grove-quest/assets/models/grove-king-0.rgm" }
+grove-king-1 = { path = "game/grove-quest/assets/models/grove-king-1.rgm" }
+grove-thrower-0 = { path = "game/grove-quest/assets/models/grove-thrower-0.rgm" }
+grove-thrower-1 = { path = "game/grove-quest/assets/models/grove-thrower-1.rgm" }
+grove-chest-0 = { path = "game/grove-quest/assets/models/grove-chest-0.rgm" }
+grove-chest-1 = { path = "game/grove-quest/assets/models/grove-chest-1.rgm" }
+grove-shrine-0 = { path = "game/grove-quest/assets/models/grove-shrine-0.rgm" }
+grove-shrine-1 = { path = "game/grove-quest/assets/models/grove-shrine-1.rgm" }
+grove-gate = { path = "game/grove-quest/assets/models/grove-gate.rgm" }
+grove-star = { path = "game/grove-quest/assets/models/grove-star.rgm" }
+grove-glow = { path = "game/grove-quest/assets/models/grove-glow.rgm" }
+grove-arc-0 = { path = "game/grove-quest/assets/models/grove-arc-0.rgm" }
+grove-arc-1 = { path = "game/grove-quest/assets/models/grove-arc-1.rgm" }
+grove-arc-2 = { path = "game/grove-quest/assets/models/grove-arc-2.rgm" }
+jump-art = { path = "game/cloudstep/assets/textures/jump.png" }
+push-art = { path = "game/cargo-cove/assets/textures/push.png" }
+drive-art = { path = "game/pine-circuit/assets/textures/drive.png" }
+command-art = { path = "game/twin-posts/assets/textures/command.png" }
+kart-art = { path = "game/mesa-karts/assets/textures/kart.png" }
+quest-art = { path = "game/foxglove/assets/textures/quest.png" }
+pop = { path = "game/shared/assets/audio/pop.wav" }
+clear = { path = "game/shared/assets/audio/clear.wav" }
+ui-jump = { path = "game/shared/ui/play.html" }
+ui-push = { path = "game/shared/ui/play.html" }
+ui-aim = { path = "game/shared/ui/play.html" }
+ui-aim-2 = { path = "game/shared/ui/play.html" }
+ui-aim-3 = { path = "game/shared/ui/play.html" }
+ui-command = { path = "game/shared/ui/play.html" }
+ui-drive = { path = "game/shared/ui/play.html" }
+ui-quest = { path = "game/shared/ui/play.html" }
+ui-leap = { path = "game/shared/ui/play.html" }
+ui-leap-2 = { path = "game/shared/ui/play.html" }
+ui-leap-3 = { path = "game/shared/ui/play.html" }
+ui-kart = { path = "game/shared/ui/play.html" }
+ui-grove = { path = "game/shared/ui/play.html" }
+ui-grove-2 = { path = "game/shared/ui/play.html" }
+ui-grove-3 = { path = "game/shared/ui/play.html" }
 # crosswalk-city
 bus = { path = "game/crosswalk-city/assets/models/bus.rgm" }
 car-a = { path = "game/crosswalk-city/assets/models/car-a.rgm" }
@@ -842,19 +842,19 @@ range-hit-b = { path = "game/target-run/assets/audio/range-hit-b.wav" }
 range-board-b = { path = "game/target-run/assets/audio/range-board-b.wav" }
 range-bell = { path = "game/target-run/assets/audio/range-bell.wav" }
 range-owl = { path = "game/target-run/assets/audio/range-owl.wav" }
-splash = { path = "game/pocket-arcade/assets/audio/splash.wav" }
-crate-slide = { path = "game/pocket-arcade/assets/audio/crate-slide.wav" }
-shatter = { path = "game/pocket-arcade/assets/audio/shatter.wav" }
-crumble = { path = "game/pocket-arcade/assets/audio/crumble.wav" }
-march = { path = "game/pocket-arcade/assets/audio/march.wav" }
-swing = { path = "game/pocket-arcade/assets/audio/swing.wav" }
-spin = { path = "game/pocket-arcade/assets/audio/spin.wav" }
-count-in = { path = "game/pocket-arcade/assets/audio/count-in.wav" }
-race-start = { path = "game/pocket-arcade/assets/audio/race-start.wav" }
-rev = { path = "game/pocket-arcade/assets/audio/rev.wav" }
-skid = { path = "game/pocket-arcade/assets/audio/skid.wav" }
-suspension = { path = "game/pocket-arcade/assets/audio/suspension.wav" }
-lap = { path = "game/pocket-arcade/assets/audio/lap.wav" }
+splash = { path = "game/shared/assets/audio/splash.wav" }
+crate-slide = { path = "game/shared/assets/audio/crate-slide.wav" }
+shatter = { path = "game/shared/assets/audio/shatter.wav" }
+crumble = { path = "game/shared/assets/audio/crumble.wav" }
+march = { path = "game/shared/assets/audio/march.wav" }
+swing = { path = "game/shared/assets/audio/swing.wav" }
+spin = { path = "game/shared/assets/audio/spin.wav" }
+count-in = { path = "game/shared/assets/audio/count-in.wav" }
+race-start = { path = "game/shared/assets/audio/race-start.wav" }
+rev = { path = "game/shared/assets/audio/rev.wav" }
+skid = { path = "game/shared/assets/audio/skid.wav" }
+suspension = { path = "game/shared/assets/audio/suspension.wav" }
+lap = { path = "game/shared/assets/audio/lap.wav" }
 
 music-menu = { path = "game/menu/assets/audio/music-menu.wav" }
 music-sunwake = { path = "game/sunwake/assets/audio/music-sunwake.wav" }
@@ -862,15 +862,15 @@ music-range = { path = "game/target-run/assets/audio/music-range.wav" }
 music-orchard = { path = "game/pocket-orchard/assets/audio/music-orchard.wav" }
 music-meadow = { path = "game/verdant-walk/assets/audio/music-meadow.wav" }
 music-city = { path = "game/crosswalk-city/assets/audio/music-city.wav" }
-music-jump = { path = "game/pocket-arcade/assets/audio/music-jump.wav" }
-music-push = { path = "game/pocket-arcade/assets/audio/music-push.wav" }
-music-aim = { path = "game/pocket-arcade/assets/audio/music-aim.wav" }
-music-command = { path = "game/pocket-arcade/assets/audio/music-command.wav" }
-music-drive = { path = "game/pocket-arcade/assets/audio/music-drive.wav" }
-music-quest = { path = "game/pocket-arcade/assets/audio/music-quest.wav" }
-music-leap = { path = "game/pocket-arcade/assets/audio/music-leap.wav" }
-music-kart = { path = "game/pocket-arcade/assets/audio/music-kart.wav" }
-music-grove = { path = "game/pocket-arcade/assets/audio/music-grove.wav" }
+music-jump = { path = "game/cloudstep/assets/audio/music-jump.wav" }
+music-push = { path = "game/cargo-cove/assets/audio/music-push.wav" }
+music-aim = { path = "game/prism-rush/assets/audio/music-aim.wav" }
+music-command = { path = "game/twin-posts/assets/audio/music-command.wav" }
+music-drive = { path = "game/pine-circuit/assets/audio/music-drive.wav" }
+music-quest = { path = "game/foxglove/assets/audio/music-quest.wav" }
+music-leap = { path = "game/sky-steps/assets/audio/music-leap.wav" }
+music-kart = { path = "game/mesa-karts/assets/audio/music-kart.wav" }
+music-grove = { path = "game/grove-quest/assets/audio/music-grove.wav" }
 music-isles = { path = "game/lantern-isles/assets/audio/music-isles.wav" }
 music-depths = { path = "game/ember-depths/assets/audio/music-depths.wav" }
 
@@ -908,3 +908,139 @@ pitch = [0.98, 1.02]
 clips = ["range-hit-a", "range-hit-b"]
 volume = [0.78, 0.86]
 pitch = [0.98, 1.02]
+
+[[modules]]
+id = "gallery-menu"
+crate = "game/menu/gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["menu", "settings"]
+capabilities = ["checkpoint", "presentation", "scene-state"]
+
+[[modules]]
+id = "gallery-sunwake"
+crate = "game/sunwake/gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["sunwake-title", "hall", "court", "sunrise"]
+capabilities = ["checkpoint", "presentation", "scene-state"]
+
+[[modules]]
+id = "gallery-target-run"
+crate = "game/target-run/gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["range"]
+capabilities = ["checkpoint", "presentation", "scene-state"]
+
+[[modules]]
+id = "gallery-pocket-orchard"
+crate = "game/pocket-orchard/gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["orchard"]
+capabilities = ["checkpoint", "presentation", "scene-state", "services"]
+
+[[modules]]
+id = "gallery-meadow"
+crate = "game/verdant-walk/gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["meadow"]
+capabilities = ["presentation", "scene-state"]
+
+[[modules]]
+id = "gallery-crosswalk-city"
+crate = "game/crosswalk-city/gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["city", "city-noon", "city-evening"]
+capabilities = ["checkpoint", "presentation", "scene-state"]
+
+[[modules]]
+id = "gallery-lantern-isles"
+crate = "game/lantern-isles/gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["isles"]
+capabilities = ["checkpoint", "presentation", "scene-state"]
+
+[[modules]]
+id = "gallery-ember-depths"
+crate = "game/ember-depths/gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["depths"]
+capabilities = ["checkpoint", "presentation", "scene-state"]
+
+[[modules]]
+id = "gallery-cargo-cove"
+crate = "game/cargo-cove/gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["push"]
+capabilities = ["checkpoint", "presentation", "scene-state"]
+
+[[modules]]
+id = "gallery-cloudstep"
+crate = "game/cloudstep/gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["jump"]
+capabilities = ["checkpoint", "presentation", "scene-state"]
+
+[[modules]]
+id = "gallery-prism-rush"
+crate = "game/prism-rush/gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["aim", "aim-2", "aim-3"]
+capabilities = ["checkpoint", "presentation", "scene-state"]
+
+[[modules]]
+id = "gallery-twin-posts"
+crate = "game/twin-posts/gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["command"]
+capabilities = ["checkpoint", "presentation", "scene-state"]
+
+[[modules]]
+id = "gallery-pine-circuit"
+crate = "game/pine-circuit/gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["drive"]
+capabilities = ["checkpoint", "presentation", "scene-state"]
+
+[[modules]]
+id = "gallery-foxglove"
+crate = "game/foxglove/gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["quest"]
+capabilities = ["checkpoint", "presentation", "scene-state"]
+
+[[modules]]
+id = "gallery-sky-steps"
+crate = "game/sky-steps/gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["leap", "leap-2", "leap-3"]
+capabilities = ["checkpoint", "presentation", "scene-state"]
+
+[[modules]]
+id = "gallery-mesa-karts"
+crate = "game/mesa-karts/gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["kart"]
+capabilities = ["checkpoint", "presentation", "scene-state"]
+
+[[modules]]
+id = "gallery-grove-quest"
+crate = "game/grove-quest/gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["grove", "grove-2", "grove-3"]
+capabilities = ["checkpoint", "presentation", "scene-state"]

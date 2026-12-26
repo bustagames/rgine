@@ -188,13 +188,19 @@ mod tests {
     fn repeats_merge_and_old_records_leave_first() {
         let mut log = Log::default();
         for tick in 1..=100 {
-            log.write(Level::Info, "room", tick, "a.rhai:1", "left");
-            log.write(Level::Debug, "room", tick, "a.rhai:2", "right");
+            log.write(Level::Info, "room", tick, "gameplay/src/lib.rs:1", "left");
+            log.write(Level::Debug, "room", tick, "gameplay/src/lib.rs:2", "right");
         }
         let counts: Vec<_> = log.records().map(|r| (r.count, r.tick)).collect();
         assert_eq!(counts, [(100, 100), (100, 100)]);
         for n in 0..CAPACITY {
-            log.write(Level::Info, "room", 101, "a.rhai:3", &n.to_string());
+            log.write(
+                Level::Info,
+                "room",
+                101,
+                "gameplay/src/lib.rs:3",
+                &n.to_string(),
+            );
         }
         assert_eq!((log.records().len(), log.discarded()), (CAPACITY, 2));
         assert_eq!(log.records().next().unwrap().message, "0");
@@ -206,7 +212,7 @@ mod tests {
         let mut cursor = 0;
         let mut seen = Vec::new();
         for tick in 1..=150 {
-            log.write(Level::Info, "room", tick, "a.rhai:1", "again");
+            log.write(Level::Info, "room", tick, "gameplay/src/lib.rs:1", "again");
             seen.extend(log.follow(&mut cursor).map(|r| r.count));
         }
         assert_eq!(seen, [1, 10, 100]);

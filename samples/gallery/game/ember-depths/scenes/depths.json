@@ -1,7 +1,7 @@
 {
  "version": 1,
  "id": "depths",
- "script": "game/ember-depths/scripts/depths.rhai",
+ "gameplay": "gallery-ember-depths",
  "music": {
   "asset": "music-depths",
   "gain": 0.18
@@ -29,6 +29,7 @@
  ],
  "fixed_camera": false,
  "move_speed": 7.5,
+ "jump": {"speed": 5.3, "gravity": 16.0},
  "min_horizontal_fov": 92,
  "ambient": [
   0.05,

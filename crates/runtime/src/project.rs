@@ -1,10 +1,9 @@
-use crate::{Input, Script, ShaderMaterial};
+use crate::{Input, ShaderMaterial};
 use anyhow::{Context, Result, ensure};
 use schemars::{JsonSchema, schema_for};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
-use std::rc::Rc;
 use std::sync::Arc;
 
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
@@ -36,6 +35,9 @@ pub struct Manifest {
     /// What players see while the game or a scene loads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub loading: Option<crate::Loading>,
+    /// Optional destination for a player-approved crash report email draft.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report_email: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub save_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -273,6 +275,15 @@ impl PerformanceBudget {
     }
 }
 
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Jump {
+    /// Initial upward metres per second when the grounded player presses jump.
+    pub speed: f32,
+    /// Downward metres per second squared.
+    pub gravity: f32,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Scene {
@@ -283,7 +294,14 @@ pub struct Scene {
     #[serde(default, skip_serializing_if = "is_zero")]
     pub presentation_capacity: usize,
     pub id: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub script: String,
+    /// Rust module that owns this scene's gameplay.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gameplay: Option<String>,
+    /// A data-only scene that intentionally has no gameplay module.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub static_scene: bool,
     /// Order of the scene's native modules. Defaults to the order of `game.toml`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub module_order: Vec<String>,
@@ -325,6 +343,8 @@ pub struct Scene {
     pub atlas_size: [u32; 2],
     #[serde(default)]
     pub data: BTreeMap<String, Value>,
+    #[serde(skip)]
+    pub(crate) module_data: Arc<Value>,
     #[serde(default)]
     pub spawn: [f32; 3],
     #[serde(default)]
@@ -362,6 +382,9 @@ pub struct Scene {
     pub music: Option<Music>,
     #[serde(default = "default_speed")]
     pub move_speed: f32,
+    /// Optional first-person jump over the scene's spawn-height ground plane.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jump: Option<Jump>,
     #[serde(default)]
     pub ambient: [f32; 3],
     #[serde(default)]
@@ -926,7 +949,6 @@ pub struct Project {
     pub revision: String,
     pub scenes: BTreeMap<String, Scene>,
     pub tests: BTreeMap<String, Scenario>,
-    pub scripts: BTreeMap<String, Rc<Script>>,
     pub sources: Sources,
     source_hashes: BTreeMap<String, blake3::Hash>,
     deferred: BTreeSet<String>,
@@ -1232,7 +1254,12 @@ impl Project {
         start.extend(self.manifest.fonts.iter().map(|name| font_path(name)));
         let materials = self.manifest.materials.values();
         start.extend(materials.flat_map(|m| m.shaders(self.manifest.tier).map(|(_, s)| s.clone())));
-        start.extend(self.scenes.values().map(|s| s.script.clone()));
+        start.extend(
+            self.scenes
+                .values()
+                .filter(|s| !s.script.is_empty())
+                .map(|s| s.script.clone()),
+        );
         let documents = start.clone();
         for id in &self.scenes[&self.manifest.entry].required {
             for dep in dependencies(&self.manifest.assets, id)? {
@@ -1372,6 +1399,12 @@ impl Project {
         let manifest: Manifest =
             toml::from_str(std::str::from_utf8(&load("game.toml")?)?).context("game.toml")?;
         ensure!(manifest.version == 1, "unsupported game.toml version");
+        if let Some(address) = &manifest.report_email {
+            ensure!(
+                crate::valid_report_email(address),
+                "game.toml: report_email must be an ASCII mailbox such as reports@example.test"
+            );
+        }
         if let Some(path) = &manifest.icon {
             ensure!(path.ends_with(".png"), "game.toml: icon must be a PNG path");
             if index.is_none() {
@@ -1540,13 +1573,24 @@ impl Project {
             prefabs.insert(id.clone(), prefab);
         }
         let mut scenes = BTreeMap::new();
-        let mut scripts = BTreeMap::new();
         for (id, path) in &manifest.scenes {
             let mut scene: Scene =
                 serde_json::from_slice(&load(path)?).with_context(|| path.clone())?;
             ensure!(
                 scene.version == 1 && scene.id == *id,
                 "{path}: expected scene {id} version 1"
+            );
+            ensure!(
+                usize::from(!scene.script.is_empty())
+                    + usize::from(scene.gameplay.is_some())
+                    + usize::from(scene.static_scene)
+                    == 1,
+                "{path}: declare exactly one of gameplay, static_scene or a legacy script"
+            );
+            ensure!(
+                scene.script.is_empty(),
+                "{path}: scene {id} still uses {}; port it to a Rust gameplay module and run `rgine modules build`",
+                scene.script
             );
             ensure!(
                 scene.presentation_capacity <= crate::presentation_pool::MAX_SCENE_CUES,
@@ -1650,6 +1694,15 @@ impl Project {
             );
             resolve_entities(&mut scene, &prefabs).with_context(|| path.clone())?;
             scene.modules = manifest.scene_modules(id, &scene.module_order)?;
+            if let Some(owner) = &scene.gameplay {
+                ensure!(
+                    scene
+                        .modules
+                        .iter()
+                        .any(|&index| manifest.modules[index].id == *owner),
+                    "{path}: gameplay owner {owner} must be a module declared for scene {id}"
+                );
+            }
             if !scene.modules.is_empty() {
                 scene.entity_ids = scene.entities.iter().map(|e| e.id.clone()).collect();
             }
@@ -2034,6 +2087,14 @@ impl Project {
                 (0.0..=120.0).contains(&scene.move_speed),
                 "{path}: move_speed must be in [0,120]"
             );
+            if let Some(jump) = scene.jump {
+                ensure!(
+                    !scene.fixed_camera
+                        && (0.01..=30.0).contains(&jump.speed)
+                        && (0.01..=100.0).contains(&jump.gravity),
+                    "{path}: jump requires a movable camera, speed in (0,30] and gravity in (0,100]"
+                );
+            }
             let assets = scene.required.iter().chain(&scene.streamed);
             for asset in assets.chain(&scene.preload) {
                 ensure!(
@@ -2041,22 +2102,7 @@ impl Project {
                     "{path}: unknown asset {asset}"
                 );
             }
-            let source = load(&scene.script)?;
-            let cached = previous
-                .filter(|p| {
-                    unchanged(&scene.script, &source)
-                        && p.scenes.get(id).is_some_and(|s| s.script == scene.script)
-                })
-                .and_then(|p| p.scripts.get(id));
-            let script = match cached {
-                Some(script) => script.clone(),
-                None => {
-                    let text =
-                        std::str::from_utf8(&source).with_context(|| scene.script.clone())?;
-                    Rc::new(Script::compile(&scene.script, text)?)
-                }
-            };
-            scripts.insert(id.clone(), script);
+            scene.module_data = Arc::new(json!(&scene.data));
             scenes.insert(id.clone(), scene);
         }
         let mut tests = BTreeMap::new();
@@ -2130,7 +2176,6 @@ impl Project {
             revision: revision(&source_hashes, &module_sources),
             sources,
             source_hashes,
-            scripts,
             scenes,
             tests,
             module_sources,
@@ -2180,46 +2225,38 @@ impl Project {
     }
 
     pub fn guide(&self) -> String {
-        let build = self.web_build_command();
-        let folders: BTreeSet<_> = self
-            .sources
-            .keys()
-            .map(|path| match path.rsplit_once('/') {
-                Some((folder, _)) => format!("`{folder}/`"),
-                None => "the project root".to_owned(),
+        let owners = self
+            .scenes
+            .values()
+            .map(|scene| {
+                format!(
+                    "{}: {}",
+                    scene.id,
+                    scene.gameplay.as_deref().unwrap_or("data only")
+                )
             })
-            .collect();
-        let folders = folders.into_iter().collect::<Vec<_>>().join(", ");
-        let modules = if self.manifest.modules.is_empty() {
-            ""
-        } else {
-            "\nThis game has native Rust modules, listed under `modules` in `game.toml`. After you change one, run `rgine modules build`, or queue the `build_modules` task with `job_start`, and restart the MCP server. Rhai reads the committed state in `event.modules`.\n"
-        };
+            .collect::<Vec<_>>()
+            .join(", ");
         format!(
-            "# {}\n\n{}\n\nEntry scene: {}. Actions: {}.\nScenes: {}.\nPrefabs: {}.\nAssets: {}.\nScenarios: {}.\n\n## Agent workflow\n\n- Read `rgine://project/schemas` and inspect the project with `project_inspect`. Use its `assets`, `prefabs`, `tests`, `scenes/ID`, `prefabs/ID`, `assets/ID`, and `tests/ID` views to find content and fixtures.\n- Read a registered gameplay script or `ui-*` HTML file with `project_read_source` before changing it. Use `project_plan_source` and `project_apply_source` for source edits. For entity collections, parenting, lighting or coordinated changes, inspect `source-scenes/ID` for local positions and overrides, then use `project_plan_batch` and `project_apply_batch` with the same batch and both returned revisions. `scenes/ID` shows world positions and inherited components. Use `project_plan_edit` and `project_apply_edit` for scene JSON fields, or `project_plan_prefab_edit` and `project_apply_prefab_edit` for prefab component fields. Apply the exact planned revision and a unique operation ID.\n- Create and move files with the batch changes `create_scene`, `create_script`, `create_prefab`, `create_hud` and `move_file`, or with `rgine create` and `rgine move`. They create missing folders, register the file in `game.toml` and keep every ID. Keep authored files in `game/`, grouped as `scenes/`, `scripts/`, `prefabs/`, `ui/`, `tests/`, `source/` and `assets/` with `textures/`, `sprites/`, `models/`, `audio/` and `fonts/`. A project with several small games repeats these folders in `game/NAME/`. Existing projects may use another arrangement. Follow the one in use. Builds, exports and caches go to the ignored `.rgine/`. `rgine new` adds root-only ignore rules for common generated outputs and local settings; keep authored source files in version control. `rgine validate` warns about generated files that Git would add or already tracks. An export outside the ignored workspace reports a warning if Git would add it. The registered files are in {folders}.\n- Show a project PNG in a HUD with `data-image=\"ID\"` and list it in the scene's `required`. A HUD cannot load `url()` addresses or linked stylesheets.\n- Start a preview with `preview_start`, reload validated changes with `preview_reload`, and check the returned `appliedRevision`. Use `preview_snapshot` to inspect state and `preview_input` or `preview_step` to advance the simulation. Verify the changed behavior. Refresh cached scene parameters from `event.data` on both `enter` and `reload` in Rhai. Use `print` and `debug` in a script and read the lines in the `log` field of the result. Reading a missing map property is an error, so read an optional one with `state.get(\"key\")`.\n- For a separate playable browser session, run `rgine --project PATH preview` from the engine checkout after `{build}`. The tab automatically reloads compatible changes. For physics, read `physicsCommands` in the schemas resource and inspect `event.physics` in Rhai. Return commands only while `event.physics.active` is true. Restart the active scene after editing its physics declaration.\n- Run each relevant named scenario with `test_run`. Pass its optional `target` to replay cooked content in the native simulator and inspect `bundleReads` and `bundleStreaming` for read and decode timings, peak staging bytes and outstanding transfers. Use `profile_run` for a repeatable CPU or optional render profile.\n- Inspect the manifest's cook settings and use `asset_cook` with a target from `cookTargets` to prepare the bundle and compare asset bytes. `bootstrapBytes` covers the initial content set.\n- For long runs, submit `job_start` with the inspected revision, a fresh operation ID and a test, profile or cook task. Use `build_export` for a web-static or itch-html5-zip target and explicit development or release profile. Poll `job_status` by jobId until terminal. Request `job_cancel` to stop early. Read the successful build result’s `manifestUri` to verify the exported revision.\n\nFrom the project folder, run `rgine validate`, then `rgine test --scenario NAME`. Use `rgine://project/capabilities` to check the available runner, export and profiling features.\n{modules}",
+            "# {}\n\n{}\n\nEntry scene: {}. Actions: {}.\nScene owners: {}.\n\n\
+             Gameplay is Rust in the crates declared under `[[modules]]` in `game.toml`. \
+             Each scene names its owner in `gameplay`. Edit the game crate, run \
+             `rgine modules build`, then restart the runner or preview. Code changes \
+             require a rebuild; compatible scene data and HTML/CSS can reload live.\n\n\
+             Inspect scenes and assets with `rgine guide` or `project_inspect`. \
+             Use `project_plan_batch` and `project_apply_batch` for scene edits, or \
+             `project_plan_source` and `project_apply_source` for registered Rust, HTML and WGSL. \
+             Use `project_plan_prefab_edit` for prefab changes. In a batch, `move_file` \
+             updates registered paths while preserving IDs. New projects keep authored files under `game/`. \
+             Run `rgine validate`, then `rgine test --scenario NAME`. Build a target \
+             with `rgine modules build --target TARGET` before exporting. \
+             Keep generated files in `.rgine/` and commit authored Rust, content and \
+             `rgine.modules.lock` with the game. Validation warns about generated files that Git would add.\n",
             self.manifest.name,
             self.manifest.description,
             self.manifest.entry,
             self.manifest.actions.join(", "),
-            self.manifest
-                .scenes
-                .keys()
-                .cloned()
-                .collect::<Vec<_>>()
-                .join(", "),
-            self.manifest
-                .prefabs
-                .keys()
-                .cloned()
-                .collect::<Vec<_>>()
-                .join(", "),
-            self.manifest
-                .assets
-                .keys()
-                .cloned()
-                .collect::<Vec<_>>()
-                .join(", "),
-            self.tests.keys().cloned().collect::<Vec<_>>().join(", ")
+            owners,
         )
     }
 

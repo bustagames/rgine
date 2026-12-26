@@ -60,6 +60,8 @@ pub mod shaders;
 mod shadow;
 mod sky_image;
 mod sprites;
+#[cfg(all(test, feature = "game-modules"))]
+mod test_game;
 mod tiers;
 #[cfg(not(target_arch = "wasm32"))]
 mod ui_flow;

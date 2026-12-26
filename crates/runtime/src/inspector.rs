@@ -112,7 +112,7 @@ fn offsets(
     Ok(offsets)
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "game-modules"))]
 mod tests {
     use super::*;
     use crate::{Input, Project, Session};
@@ -132,28 +132,22 @@ actions = ["next", "back"]
 [scenes]
 room = "room.json"
 hall = "hall.json"
+[[modules]]
+id = "motion"
+interface = "v1"
+state_version = 1
+scenes = ["room", "hall"]
+capabilities = ["presentation"]
 "#
                 }
                 "room.json" => {
-                    r#"{"version":1,"id":"room","script":"room.rhai","entities":[
+                    r#"{"version":1,"id":"room","gameplay":"motion","entities":[
                     {"id":"anchor","position":[0,0,-1]},
                     {"id":"door","parent":"anchor","position":[0,0,0],
                      "components":{"bounds":[1,2,1],"color":[200,50,20],"solid":true}}
                 ]}"#
                 }
-                "hall.json" => r#"{"version":1,"id":"hall","script":"hall.rhai"}"#,
-                "room.rhai" => {
-                    r#"fn update(s,e) {
-                    if "next" in e.input.actions { return #{state:s, scene:"hall"}; }
-                    #{state:s}
-                }"#
-                }
-                "hall.rhai" => {
-                    r#"fn update(s,e) {
-                    if "back" in e.input.actions { return #{state:s, scene:"room"}; }
-                    #{state:s}
-                }"#
-                }
+                "hall.json" => r#"{"version":1,"id":"hall","gameplay":"motion"}"#,
                 _ => anyhow::bail!("unexpected project path {name}"),
             };
             Ok(text.as_bytes().to_vec())

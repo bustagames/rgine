@@ -46,7 +46,7 @@ mod presentation_pool;
 mod project;
 #[cfg(all(not(target_arch = "wasm32"), feature = "sqlite"))]
 pub mod saves;
-mod script;
+mod scene_state;
 mod services;
 mod session;
 mod spatial_audio;
@@ -67,7 +67,7 @@ pub use crowd::{
 pub use display::*;
 pub use failure::{
     BuildIdentity, Defect, FailureReport, PanicRecord, Pool, error_code, install_panic_hook,
-    take_panic,
+    report_email_uri, take_panic, valid_report_email,
 };
 pub use foot_ik::FootIk;
 pub use gamepad::{Gamepad, STANDARD_BUTTONS};
@@ -107,8 +107,7 @@ pub use physics2d::*;
 pub use physics3d::*;
 pub use presentation_pool::*;
 pub use project::*;
-use script::Script;
-pub use script::{ScriptError, ScriptPlace, ScriptState, compact_script, script_line_map};
+pub use scene_state::SceneState;
 pub use services::{
     Capability, RewardProvider, RewardStatus, ServiceConfig, ServiceRequest, ServiceResult,
 };
@@ -239,7 +238,7 @@ fn run_steps(
                 .pointer(pointer)
                 .with_context(|| format!("step {index}: missing {pointer}"))?;
             ensure!(
-                actual == expected,
+                replay_value_eq(actual, expected),
                 "{name} step {index} tick {}: {pointer} expected {expected}, got {actual}",
                 session.frame.tick
             );
@@ -247,4 +246,29 @@ fn run_steps(
         }
     }
     Ok(json!({"scenario":name,"assertions":assertions,"snapshot":driver.current().snapshot()}))
+}
+
+/// Browser JSON and Rust module state can encode the same exact number as
+/// either a float or an integer. Keep all other comparisons exact.
+fn replay_value_eq(actual: &Value, expected: &Value) -> bool {
+    match (actual, expected) {
+        (Value::Number(a), Value::Number(b)) if a.is_f64() != b.is_f64() => {
+            const MAX_EXACT_INTEGER: f64 = 9_007_199_254_740_991.;
+            match (a.as_f64(), b.as_f64()) {
+                (Some(a), Some(b)) => a.abs() <= MAX_EXACT_INTEGER && a == b,
+                _ => false,
+            }
+        }
+        (Value::Array(a), Value::Array(b)) => {
+            a.len() == b.len() && a.iter().zip(b).all(|(a, b)| replay_value_eq(a, b))
+        }
+        (Value::Object(a), Value::Object(b)) => {
+            a.len() == b.len()
+                && a.iter().all(|(key, value)| {
+                    b.get(key)
+                        .is_some_and(|expected| replay_value_eq(value, expected))
+                })
+        }
+        _ => actual == expected,
+    }
 }

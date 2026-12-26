@@ -13,23 +13,46 @@ use std::{
 const SCENE: &str = r#"{
   "version": 1,
   "id": "main",
-  "script": "game/scripts/main.rhai",
+  "gameplay": "main",
+  "data": {"prefix": "Pressed"},
   "ambient": [0.03, 0.05, 0.09],
   "entities": []
 }
 "#;
 
-const SCRIPT: &str = r#"// Runs 60 times per second. Return the state that the next tick receives.
-fn update(state, event) {
-    if event.phase == "enter" {
-        state = #{presses: 0};
+const GAME_CARGO: &str = r#"[package]
+name = "gameplay"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rgine-module-api = "1"
+"#;
+
+const GAME_RUST: &str = r#"use rgine_module_api::{CommandV1, GameModuleV1, ModuleErrorV1, StateV1,
+    TickInputV1, TickOutputV1, export_module, json};
+
+#[derive(Default)]
+struct Main;
+
+impl GameModuleV1 for Main {
+    fn update(&self, input: TickInputV1, state: StateV1) -> Result<TickOutputV1, ModuleErrorV1> {
+        let presses = state.whole("presses").unwrap_or(0)
+            + u64::from(input.action("start"));
+        let prefix = input.data.as_ref().and_then(|data| data.get("prefix"))
+            .and_then(|value| value.as_str())
+            .or_else(|| state.get("prefix").and_then(|value| value.as_str()))
+            .unwrap_or("Pressed");
+        let next = json!({"presses": presses, "prefix":prefix,
+            "label": format!("{prefix} {presses} times")});
+        let mut output = TickOutputV1::state(next.clone());
+        output.request(CommandV1::SceneState(next))?;
+        Ok(output)
     }
-    if "start" in event.input.actions {
-        state.presses += 1;
-    }
-    state.label = `Pressed ${state.presses} times`;
-    #{state: state}
 }
+
+export_module!("main", state_version = 1, Main);
 "#;
 
 const HUD: &str = r#"<style>
@@ -87,13 +110,21 @@ ui-main = {{ path = "game/ui/main.html" }}
 
 [tests]
 start = "game/tests/start.json"
+
+[[modules]]
+id = "main"
+crate = "game/gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["main"]
 "#,
         toml_edit::Value::from(name.as_str())
     );
     let files = [
         ("game.toml", manifest.as_str()),
         ("game/scenes/main.json", SCENE),
-        ("game/scripts/main.rhai", SCRIPT),
+        ("game/gameplay/Cargo.toml", GAME_CARGO),
+        ("game/gameplay/src/lib.rs", GAME_RUST),
         ("game/ui/main.html", HUD),
         ("game/tests/start.json", REPLAY),
     ];
@@ -121,7 +152,7 @@ start = "game/tests/start.json"
     Ok(json!({
         "project":folder, "name":name, "revision":project.revision,
         "files":files.map(|(path, _)| path),
-        "next":["rgine --project PROJECT link", "rgine --project PROJECT test --scenario start",
+        "next":["rgine --project PROJECT modules build", "rgine --project PROJECT test --scenario start",
             "rgine --project PROJECT preview"]
     }))
 }
@@ -137,21 +168,15 @@ pub struct Create {
 
 #[derive(Subcommand)]
 enum Kind {
-    /// Create a scene and its script.
+    /// Create a scene owned by a Rust gameplay module.
     Scene {
         id: String,
         /// Defaults to game/scenes/ID.json, or to the root in a project without game/.
         #[arg(long)]
         path: Option<String>,
-        /// A new path, or a registered script to share. Defaults to game/scripts/ID.rhai.
+        /// A registered module ID. Defaults to the entry scene's owner.
         #[arg(long)]
-        script: Option<String>,
-    },
-    /// Create a script and make a scene use it.
-    Script {
-        path: String,
-        #[arg(long)]
-        scene: String,
+        gameplay: Option<String>,
     },
     /// Create an empty prefab.
     Prefab {
@@ -171,15 +196,10 @@ enum Kind {
 
 pub fn create(workspace: &Workspace, options: Create) -> Result<Value> {
     let change = match options.kind {
-        Kind::Scene { id, path, script } => Change::CreateScene {
+        Kind::Scene { id, path, gameplay } => Change::CreateScene {
             scene: id,
             path,
-            script,
-        },
-        Kind::Script { path, scene } => Change::CreateScript {
-            scene,
-            path,
-            content: None,
+            gameplay,
         },
         Kind::Prefab { id, path } => Change::CreatePrefab {
             prefab: id,

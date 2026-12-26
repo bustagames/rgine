@@ -1,4 +1,4 @@
-//! A bounded worker per MCP session. Each Project and its Rhai VM live on
+//! A bounded worker per MCP session. Each Project and its Rust game runner live on
 //! the worker thread. Only progress and serialized results cross threads.
 use crate::{build::Selection, cook, modules, profile, toolchain, workspace::Workspace};
 use anyhow::{Context, Result, ensure};

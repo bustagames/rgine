@@ -246,6 +246,7 @@ pub fn record(file: &Path, project: &Path, engine: &Path) -> Result<Vec<PathBuf>
         return Ok(Vec::new());
     }
     let changed = old.is_some() && !same;
+    let new_engine = !listed;
     let installed = update(file, |installed| {
         installed.add_engine(&running);
         installed.add_engine(new.engine.as_deref().unwrap_or(&running));
@@ -253,10 +254,9 @@ pub fn record(file: &Path, project: &Path, engine: &Path) -> Result<Vec<PathBuf>
         installed.projects.push(new);
         Ok(())
     })?;
-    let unused = installed
-        .engines
-        .into_iter()
-        .filter(|engine| changed && engine.usage != "active" && engine.path != running);
+    let unused = installed.engines.into_iter().filter(|engine| {
+        (changed || new_engine) && engine.usage != "active" && engine.path != running
+    });
     Ok(unused.map(|engine| engine.path).collect())
 }
 

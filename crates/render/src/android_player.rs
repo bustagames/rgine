@@ -152,6 +152,46 @@ fn copy_text(app: &AndroidApp, text: &str) -> Result<()> {
     Ok(())
 }
 
+/// Launch an installed mail composer after the player chooses Email.
+fn open_email(app: &AndroidApp, uri: &str) -> Result<()> {
+    use jni::{JavaVM, jni_sig, jni_str, objects::JObject};
+    // SAFETY: the activity and its virtual machine outlive the native thread.
+    let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) };
+    vm.attach_current_thread(|env| -> jni::errors::Result<()> {
+        // SAFETY: the activity owns this global reference. It is only borrowed.
+        let activity = unsafe { JObject::from_raw(env, app.activity_as_ptr().cast()) };
+        let action = env.new_string("android.intent.action.SENDTO")?;
+        let intent = env.new_object(
+            jni_str!("android/content/Intent"),
+            jni_sig!("(Ljava/lang/String;)V"),
+            &[(&action).into()],
+        )?;
+        let text = env.new_string(uri)?;
+        let address = env
+            .call_static_method(
+                jni_str!("android/net/Uri"),
+                jni_str!("parse"),
+                jni_sig!("(Ljava/lang/String;)Landroid/net/Uri;"),
+                &[(&text).into()],
+            )?
+            .l()?;
+        env.call_method(
+            &intent,
+            jni_str!("setData"),
+            jni_sig!("(Landroid/net/Uri;)Landroid/content/Intent;"),
+            &[(&address).into()],
+        )?;
+        env.call_method(
+            &activity,
+            jni_str!("startActivity"),
+            jni_sig!("(Landroid/content/Intent;)V"),
+            &[(&intent).into()],
+        )?;
+        Ok(())
+    })?;
+    Ok(())
+}
+
 fn run(app: AndroidApp) -> Result<()> {
     let document = asset(&app, "project.json")?;
     let package: Package = serde_json::from_slice(&document)?;
@@ -344,6 +384,10 @@ impl Player {
             Some(Choice::Copy) => {
                 let activity = &self.activity;
                 self.game.failures.copy(|text| copy_text(activity, text));
+            }
+            Some(Choice::Email) => {
+                let activity = &self.activity;
+                self.game.failures.email(|uri| open_email(activity, uri));
             }
             Some(Choice::Quit) => loop_.exit(),
             Some(Choice::Restart) => {

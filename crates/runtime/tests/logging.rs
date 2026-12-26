@@ -1,11 +1,13 @@
-//! Logging must not allocate while a release game plays.
+//! Suppressing committed gameplay logs adds no allocations in release mode.
 use anyhow::Result;
+use rgine_module_api::{
+    CommandV1, GameModuleV1, ModuleErrorV1, ModuleV1, PhaseV1, StateV1, TickInputV1, TickOutputV1,
+};
+use rgine_runtime::LinkedModule;
 use rgine_runtime::{BuildMode, Input, Project, Session};
 use std::{
     alloc::{GlobalAlloc, Layout, System},
     cell::Cell,
-    fs,
-    path::PathBuf,
 };
 
 thread_local!(static ALLOCATIONS: Cell<u64> = const { Cell::new(0) });
@@ -34,21 +36,57 @@ static COUNTER: Counter = Counter;
 
 const TICKS: u32 = 120;
 
-/// Allocations of a game that runs `line` in every update.
-fn allocations(line: &str, prepare: impl Fn(&mut Session)) -> Result<(u64, usize)> {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/failures");
-    let mut starts = 0;
-    let project = Project::read(|path| {
-        let bytes = fs::read(root.join(path))?;
-        if path != "stage.rhai" {
-            return Ok(bytes);
+struct LoggingProbe;
+impl GameModuleV1 for LoggingProbe {
+    fn update(
+        &self,
+        input: TickInputV1,
+        state: StateV1,
+    ) -> std::result::Result<TickOutputV1, ModuleErrorV1> {
+        let mut output = TickOutputV1::state(state.into_value());
+        if input.phase == PhaseV1::Step {
+            output.request(CommandV1::Log("fixed message".into()))?;
         }
-        let start = "fn update(state, event) {\n";
-        let text = String::from_utf8(bytes)?;
-        starts += text.matches(start).count();
-        Ok(text.replace(start, &format!("{start}{line}\n")).into())
+        Ok(output)
+    }
+}
+
+static MODULE: ModuleV1 = ModuleV1 {
+    id: "logging",
+    state_version: 1,
+    create: || Box::new(LoggingProbe),
+};
+static LINKED: [LinkedModule; 1] = [LinkedModule {
+    module: &MODULE,
+    source: "test",
+}];
+
+#[unsafe(no_mangle)]
+fn rgine_game_modules() -> &'static [LinkedModule] {
+    &LINKED
+}
+
+fn allocations(prepare: impl Fn(&mut Session)) -> Result<(u64, usize)> {
+    let project = Project::read(|path| {
+        Ok(match path {
+            "game.toml" => br#"version=1
+name="Logging"
+description="Committed gameplay logging"
+entry="stage"
+actions=[]
+[scenes]
+stage="stage.json"
+[[modules]]
+id="logging"
+interface="v1"
+state_version=1
+scenes=["stage"]
+"#
+            .to_vec(),
+            "stage.json" => br#"{"version":1,"id":"stage","gameplay":"logging"}"#.to_vec(),
+            _ => anyhow::bail!("unexpected source {path}"),
+        })
     })?;
-    assert_eq!(starts, 1);
     let mut game = Session::start(project, 7)?;
     prepare(&mut game);
     let mut cursor = 0;
@@ -69,18 +107,12 @@ fn allocations(line: &str, prepare: impl Fn(&mut Session)) -> Result<(u64, usize
 
 #[test]
 fn release_logging_allocates_nothing_per_frame() -> Result<()> {
-    let release = |game: &mut Session| game.set_mode(BuildMode::Release);
-    let (silent, _) = allocations("", Session::disable_script_log)?;
-    assert_eq!(allocations("", release)?.0, silent);
-
-    // Script output that a release build drops costs no more than other calls.
-    let line = r#"let n = event.seed; print("text"); print(n); debug("text"); debug(n);"#;
-    let (without, _) = allocations(
-        "let n = event.seed; abs(n); abs(n); abs(n); abs(n);",
-        release,
-    )?;
-    assert_eq!(allocations(line, release)?.0, without);
-    let (printed, records) = allocations(line, |_| {})?;
-    assert!(printed > without && records > 0, "the probe must print");
+    let (disabled, records) = allocations(Session::disable_script_log)?;
+    assert_eq!(records, 0);
+    let (release, records) = allocations(|game| game.set_mode(BuildMode::Release))?;
+    assert_eq!(records, 0);
+    assert_eq!(release, disabled);
+    let (_, records) = allocations(|_| {})?;
+    assert_eq!(records, 1, "repeated messages are coalesced");
     Ok(())
 }

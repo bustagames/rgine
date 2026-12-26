@@ -97,7 +97,6 @@ pub struct DesktopBuild<'a> {
     pub host: &'a Path,
     pub output: &'a Path,
     pub development: bool,
-    pub harden: bool,
     pub profile_name: Option<&'a str>,
 }
 
@@ -114,7 +113,6 @@ impl DesktopBuild<'_> {
             host,
             output,
             development,
-            harden,
             profile_name,
         } = *self;
         ensure!(
@@ -127,9 +125,7 @@ impl DesktopBuild<'_> {
             .parent()
             .filter(|path| !path.as_os_str().is_empty())
             .unwrap_or(Path::new("."));
-        let mut bundle =
-            cook::run_with_progress(workspace, project, target.cook_target(), progress)?;
-        let protection = bundle.compact_scripts(project, harden, progress)?;
+        let bundle = cook::run_with_progress(workspace, project, target.cook_target(), progress)?;
         fs::create_dir_all(parent)?;
         let staging = tempfile::tempdir_in(parent)?;
         let (program, resources, plist) = target.layout(staging.path(), output);
@@ -212,6 +208,7 @@ impl DesktopBuild<'_> {
         let mut index = json!({"target":target.name(),"targetArch":architecture,"revision":project.revision,
         "name":bundle.manifest.name,"files":files,"grids":bundle.stream["grids"],
         "materialGrids":bundle.stream["materialGrids"],"buildProfile":profile,
+        "reportEmail":bundle.manifest.report_email,
         "engine":export::artifact_engine(engine)});
         if let Some((_, minimum)) = &ios {
             index["platform"] = json!("ios-simulator");
@@ -219,9 +216,6 @@ impl DesktopBuild<'_> {
         }
         if let Some(name) = profile_name {
             index["buildProfileName"] = json!(name);
-        }
-        if let Some(protection) = &protection {
-            index["protection"] = protection.clone();
         }
         crate::modules::describe(project, &mut index);
         export::seal_identity(&mut index, &program)?;
@@ -270,9 +264,6 @@ impl DesktopBuild<'_> {
         }
         if let Some(name) = profile_name {
             report["buildProfileName"] = json!(name);
-        }
-        if let Some(protection) = &protection {
-            report["protection"] = protection.clone();
         }
         Ok(report)
     }

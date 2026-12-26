@@ -14,3 +14,11 @@ ui-field = { path = "ui/field.html" }
 [tests]
 field = "tests/field-replay.json"
 controls = "tests/controls.json"
+
+[[modules]]
+id = "fixture-instance-grid"
+crate = "gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["field"]
+capabilities = ["presentation", "scene-state"]

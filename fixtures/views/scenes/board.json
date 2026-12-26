@@ -1,5 +1,5 @@
 {
-  "version": 1, "id": "two-views-pixel", "script": "scripts/views.rhai", "atlas": "quest-art",
+  "version": 1, "id": "two-views-pixel", "gameplay": "fixture-views", "atlas": "quest-art",
   "required": ["ui-two-views-pixel"], "fixed_camera": true, "vertical_fov": 45,
   "data": {"title":"Pixel-perfect sprites over a realistic view", "other":"two-views"},
   "view_style": {"kind":"pixel", "width":256, "height":224, "lock":"expand"},

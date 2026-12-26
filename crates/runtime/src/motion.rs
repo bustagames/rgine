@@ -103,17 +103,136 @@ impl Motion {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "game-modules"))]
 mod tests {
+    use crate::LinkedModule;
     use crate::{Input, Project, Session};
     use anyhow::Result;
-    use std::collections::BTreeMap;
+    use rgine_module_api::{
+        CommandV1, GameModuleV1, ModuleErrorV1, ModuleV1, PhaseV1, PoseV1, StateV1, TickInputV1,
+        TickOutputV1, json,
+    };
 
-    fn game(script: &str) -> Result<Session> {
-        let files = BTreeMap::from([
-            (
-                "game.toml",
-                r#"version = 1
+    struct MotionGame;
+    impl GameModuleV1 for MotionGame {
+        fn update(
+            &self,
+            input: TickInputV1,
+            state: StateV1,
+        ) -> Result<TickOutputV1, ModuleErrorV1> {
+            if input.scene == "yard" || input.scene == "lane" {
+                let mut state = state.into_value();
+                if input.phase == PhaseV1::Enter && input.scene == "lane" {
+                    state = json!({"entered":0});
+                }
+                if input.action("next") {
+                    let destination = if input.scene == "yard" {
+                        "lane"
+                    } else {
+                        "yard"
+                    };
+                    let mut output = TickOutputV1::state(state);
+                    output.request(CommandV1::Transition(destination.into()))?;
+                    return Ok(output);
+                }
+                if input.scene == "lane"
+                    && input.phase == PhaseV1::Step
+                    && let Some(physics) = &input.physics
+                {
+                    for event in physics["events"].as_array().into_iter().flatten() {
+                        if event["kind"] == "sensor_entered" {
+                            state["entered"] = json!(state["entered"].as_u64().unwrap_or(0) + 1);
+                        }
+                    }
+                    let mut output = TickOutputV1::state(state.clone());
+                    output.request(CommandV1::SceneState(state))?;
+                    output.request(CommandV1::Physics(
+                        std::iter::once((
+                            "actor".into(),
+                            rgine_module_api::PhysicsCommandV1 {
+                                op: rgine_module_api::PhysicsOpV1::Move,
+                                vector: vec![0.125, 0.0],
+                            },
+                        ))
+                        .collect(),
+                    ))?;
+                    return Ok(output);
+                }
+                let mut output = TickOutputV1::state(state.clone());
+                output.request(CommandV1::SceneState(state))?;
+                return Ok(output);
+            }
+            if input.scene == "hall" || input.action("next") || input.action("back") {
+                let mut output = TickOutputV1::state(state.into_value());
+                if input.action("next") {
+                    output.request(CommandV1::Transition("hall".into()))?;
+                } else if input.action("back") {
+                    output.request(CommandV1::Transition("room".into()))?;
+                }
+                return Ok(output);
+            }
+            let mode = input
+                .data
+                .as_ref()
+                .and_then(|data| data.get("mode"))
+                .and_then(|value| value.as_str())
+                .or_else(|| state.get("mode").and_then(|value| value.as_str()))
+                .unwrap_or("still");
+            let at = state.number("at").unwrap_or(0.);
+            if input.phase == PhaseV1::Enter {
+                return Ok(TickOutputV1::state(json!({"mode":mode,"at":0.0})));
+            }
+            if input.action("leave") {
+                let mut output = TickOutputV1::state(json!({"mode":mode,"at":at}));
+                output.request(CommandV1::Transition("other".into()))?;
+                return Ok(output);
+            }
+            if mode == "still" {
+                return Ok(TickOutputV1::state(json!({"mode":mode,"at":at})));
+            }
+            if mode == "turn" {
+                let mut output = TickOutputV1::state(json!({"mode":mode,"at":at}));
+                let yaw = if input.tick == 1 { 350. } else { 10. };
+                output.request(CommandV1::Pose {
+                    entity: "actor".into(),
+                    pose: PoseV1 {
+                        position: [0., 0., -5.],
+                        yaw,
+                    },
+                })?;
+                return Ok(output);
+            }
+            let at = at + if input.action("jump") { 50. } else { 0.5 };
+            let yaw = 350. + at * 40.;
+            let mut output = TickOutputV1::state(json!({"mode":mode,"at":at}));
+            output.request(CommandV1::Camera([at, 1., 0., yaw, 0.]))?;
+            output.request(CommandV1::Pose {
+                entity: "actor".into(),
+                pose: PoseV1 {
+                    position: [at, 0., -5.],
+                    yaw,
+                },
+            })?;
+            Ok(output)
+        }
+    }
+
+    static MOTION: ModuleV1 = ModuleV1 {
+        id: "motion",
+        state_version: 1,
+        create: || Box::new(MotionGame),
+    };
+    static LINKED: [LinkedModule; 1] = [LinkedModule {
+        module: &MOTION,
+        source: "test",
+    }];
+    #[unsafe(no_mangle)]
+    fn rgine_game_modules() -> &'static [LinkedModule] {
+        &LINKED
+    }
+
+    fn game(mode: &str) -> Result<Session> {
+        let manifest = r#"version = 1
 name = "Motion"
 description = "Moments between two ticks"
 entry = "room"
@@ -123,19 +242,21 @@ room = "room.json"
 other = "other.json"
 [assets.mark]
 path = "mark.rgm"
-"#,
-            ),
-            (
-                "room.json",
-                r#"{"version":1,"id":"room","script":"room.rhai","required":["mark"],"entities":[
-                    {"id":"actor","position":[0,0,-5],"movable":true,"components":{"asset":"mark"}}]}"#,
-            ),
-            (
-                "other.json",
-                r#"{"version":1,"id":"other","script":"room.rhai"}"#,
-            ),
-            ("room.rhai", script),
-        ]);
+[[modules]]
+id = "motion"
+interface = "v1"
+state_version = 1
+scenes = ["room", "other"]
+capabilities = ["presentation"]
+"#;
+        let room = json!({"version":1,"id":"room","gameplay":"motion",
+            "data":{"mode":mode},"required":["mark"],"entities":[
+                {"id":"actor","position":[0,0,-5],"movable":true,
+                 "components":{"asset":"mark"}}]})
+        .to_string();
+        let other = json!({"version":1,"id":"other","gameplay":"motion",
+            "data":{"mode":"still"}})
+        .to_string();
         let mut mesh = b"RGM1".to_vec();
         for [x, y] in [[0., 0.], [1., 0.], [0., 1_f32]] {
             for value in [x, y, 0., 1., 1., 1.] {
@@ -144,20 +265,15 @@ path = "mark.rgm"
         }
         let project = Project::read(|path| {
             Ok(match path {
+                "game.toml" => manifest.as_bytes().to_vec(),
+                "room.json" => room.as_bytes().to_vec(),
+                "other.json" => other.as_bytes().to_vec(),
                 "mark.rgm" => mesh.clone(),
-                _ => files[path].as_bytes().to_vec(),
+                _ => unreachable!("unexpected source {path}"),
             })
         })?;
         Session::start(project, 1)
     }
-
-    const WALK: &str = r#"fn update(s, e) {
-        if e.phase == "enter" { return #{state:#{at:0.0}}; }
-        if "leave" in e.input.actions { return #{state:s, scene:"other"}; }
-        s.at += if "jump" in e.input.actions { 50.0 } else { 0.5 };
-        #{state:s, camera:[s.at, 1.0, 0.0, 350.0 + s.at * 40.0, 0.0],
-          poses:#{actor:[s.at, 0.0, -5.0, 350.0 + s.at * 40.0]}}
-    }"#;
 
     fn shown(game: &Session) -> (f32, f32, f32) {
         let scene = &game.project.scenes[&game.frame.scene];
@@ -175,12 +291,11 @@ path = "mark.rgm"
 
     #[test]
     fn camera_and_actors_share_each_moment_between_two_ticks() -> Result<()> {
-        let mut game = game(WALK)?;
+        let mut game = game("walk")?;
         game.step(&Input::default())?;
         game.step(&Input::default())?;
         let committed = game.shared_state();
         assert!(game.in_motion());
-        // Nothing changes for a host that never asks for a moment.
         assert_eq!(shown(&game), (1., 1., 30.));
         for (moment, x, yaw) in [(0., 0.5, 10.), (0.5, 0.75, 20.), (1., 1., 30.)] {
             game.show_between(moment);
@@ -194,11 +309,7 @@ path = "mark.rgm"
 
     #[test]
     fn actors_turn_the_short_way() -> Result<()> {
-        let mut game = game(
-            r#"fn update(s, e) {
-                #{state:s, poses:#{actor:[0.0, 0.0, -5.0, if e.tick == 1 { 350.0 } else { 10.0 }]}}
-            }"#,
-        )?;
+        let mut game = game("turn")?;
         game.step(&Input::default())?;
         game.step(&Input::default())?;
         game.show_between(0.5);
@@ -209,7 +320,7 @@ path = "mark.rgm"
 
     #[test]
     fn jumps_new_scenes_and_reloads_do_not_sweep() -> Result<()> {
-        let mut game = game(WALK)?;
+        let mut game = game("walk")?;
         game.step(&Input::default())?;
         game.show_between(0.);
         game.step(&act("jump"))?;
@@ -217,7 +328,6 @@ path = "mark.rgm"
         game.step(&Input::default())?;
         assert_eq!(shown(&game).0, 50.5);
         assert!(game.in_motion());
-        // The clock of the host runs on while a failed tick waits.
         assert!(game.step(&act("unknown")).is_err());
         assert_eq!(shown(&game).0, 51.);
         game.step(&Input::default())?;
@@ -228,7 +338,7 @@ path = "mark.rgm"
 
     #[test]
     fn a_still_scene_is_not_in_motion() -> Result<()> {
-        let mut game = game("fn update(s, e) { #{state:s} }")?;
+        let mut game = game("still")?;
         game.step(&Input::default())?;
         game.step(&Input::default())?;
         assert!(!game.in_motion());

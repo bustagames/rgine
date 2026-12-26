@@ -3,7 +3,6 @@ use rgine_runtime::{Components, Entity, Lighting, Lighting2d, Particles, Tilemap
 use std::collections::{BTreeMap, BTreeSet};
 use toml_edit::{DocumentMut, Item, Table};
 
-const SCRIPT: &str = "fn update(state, event) { #{state: state} }\n";
 const HUD: &str = "<div data-safe-area></div>\n";
 
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
@@ -34,22 +33,15 @@ pub enum Change {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         path: Option<String>,
     },
-    /// Create an empty scene and its script. Names a registered script to share it.
+    /// Create a scene owned by a declared Rust gameplay module.
     CreateScene {
         scene: String,
         /// Defaults to game/scenes/SCENE.json, or to the root in a project without game/.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         path: Option<String>,
-        /// Defaults to game/scripts/SCENE.rhai, or to the root in a project without game/.
+        /// Defaults to the entry scene's gameplay module.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        script: Option<String>,
-    },
-    /// Create a Rhai script and make the scene use it. The previous script stays on disk.
-    CreateScript {
-        scene: String,
-        path: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        content: Option<String>,
+        gameplay: Option<String>,
     },
     CreatePrefab {
         prefab: String,
@@ -177,6 +169,24 @@ impl<'a> Draft<'a> {
         Ok(())
     }
 
+    fn bind_module(&mut self, scene: &str, gameplay: &str) -> Result<()> {
+        let modules = self
+            .manifest()?
+            .get_mut("modules")
+            .and_then(Item::as_array_of_tables_mut)
+            .context("game.toml has no Rust modules")?;
+        let module = modules
+            .iter_mut()
+            .find(|module| module.get("id").and_then(Item::as_str) == Some(gameplay))
+            .with_context(|| format!("unknown gameplay module {gameplay}"))?;
+        let scenes = module
+            .get_mut("scenes")
+            .and_then(Item::as_array_mut)
+            .context("module has no scenes array")?;
+        scenes.push(scene);
+        Ok(())
+    }
+
     fn has(&self, path: &str) -> bool {
         self.project.sources.contains_key(path)
             || self.files.contains_key(path)
@@ -226,34 +236,26 @@ impl<'a> Draft<'a> {
             Change::CreateScene {
                 scene,
                 path,
-                script,
+                gameplay,
             } => {
                 let path = place(path, "scenes", scene, "json");
-                let script = place(script, "scripts", scene, "rhai");
+                let gameplay = gameplay
+                    .clone()
+                    .or_else(|| project.scenes[&project.manifest.entry].gameplay.clone())
+                    .context("the entry scene has no Rust gameplay module")?;
+                ensure!(
+                    project.manifest.modules.iter().any(|m| m.id == gameplay),
+                    "unknown gameplay module {gameplay}"
+                );
                 self.vacant(&path, "json")?;
-                let shared = self.has(&script);
-                if shared {
-                    ensure!(script.ends_with(".rhai"), "expected a Rhai script {script}");
-                } else {
-                    self.write(&script, "rhai", SCRIPT)?;
-                }
                 self.register("scenes", scene, path.as_str().into())?;
+                self.bind_module(scene, &gameplay)?;
                 self.scenes.insert(scene.clone(), path.clone());
                 self.docs.insert(
                     path.clone(),
-                    json!({"version":1,"id":scene,"script":script,"entities":[]}),
+                    json!({"version":1,"id":scene,"gameplay":gameplay,"entities":[]}),
                 );
-                Ok(json!({"scene":scene,"path":path,"script":script,"sharedScript":shared}))
-            }
-            Change::CreateScript {
-                scene,
-                path,
-                content,
-            } => {
-                let owner = self.scene_path(scene)?;
-                self.write(path, "rhai", content.as_deref().unwrap_or(SCRIPT))?;
-                let before = std::mem::replace(&mut self.doc(&owner)?["script"], json!(path));
-                Ok(json!({"scene":scene,"path":path,"before":before}))
+                Ok(json!({"scene":scene,"path":path,"gameplay":gameplay}))
             }
             Change::CreatePrefab {
                 prefab,
@@ -298,18 +300,6 @@ impl<'a> Draft<'a> {
             .collect();
         if !moved.is_empty() {
             move_references(self.manifest()?, moved);
-            for path in self.scenes.values().cloned().collect::<Vec<_>>() {
-                if let Some(doc) = self.docs.get_mut(&path) {
-                    if let Some(to) = doc["script"].as_str().and_then(|s| moved.get(s)) {
-                        doc["script"] = json!(to);
-                    }
-                } else {
-                    let bytes = &project.sources[&path];
-                    if let Some(bytes) = move_script(bytes, moved)? {
-                        self.files.insert(path, bytes);
-                    }
-                }
-            }
         }
         for (path, doc) in self.docs {
             let mut bytes = serde_json::to_vec_pretty(&doc)?;
@@ -428,30 +418,6 @@ fn move_references(manifest: &mut DocumentMut, moved: &BTreeMap<String, String>)
     }
 }
 
-/// Change only the script path in a scene's text, so a move does not reformat
-/// the file. Other strings can look the same, so compare the parsed result.
-fn move_script(bytes: &[u8], moved: &BTreeMap<String, String>) -> Result<Option<Vec<u8>>> {
-    let mut expected: Value = serde_json::from_slice(bytes)?;
-    let Some(from) = expected["script"].as_str().map(str::to_owned) else {
-        return Ok(None);
-    };
-    let Some(to) = moved.get(&from) else {
-        return Ok(None);
-    };
-    expected["script"] = json!(to);
-    let text = std::str::from_utf8(bytes)?;
-    let (old, new) = (json!(from).to_string(), json!(to).to_string());
-    for (at, _) in text.match_indices(&old) {
-        let edited = format!("{}{new}{}", &text[..at], &text[at + old.len()..]);
-        if serde_json::from_str::<Value>(&edited).is_ok_and(|value| value == expected) {
-            return Ok(Some(edited.into_bytes()));
-        }
-    }
-    let mut bytes = serde_json::to_vec_pretty(&expected)?;
-    bytes.push(b'\n');
-    Ok(Some(bytes))
-}
-
 fn index(entities: &[Value], id: &str) -> Result<usize> {
     entities
         .iter()
@@ -496,7 +462,6 @@ impl Change {
             | Self::Source(_)
             | Self::ImportScene { .. }
             | Self::CreateScene { .. }
-            | Self::CreateScript { .. }
             | Self::CreatePrefab { .. }
             | Self::CreateHud { .. }
             | Self::MoveFile { .. } => unreachable!(),
@@ -595,6 +560,7 @@ impl Workspace {
         project: &Project,
         batch: &Batch,
         single: bool,
+        original_sources: &BTreeMap<String, Option<String>>,
     ) -> Result<Candidate> {
         ensure!(
             (1..=256).contains(&batch.changes.len()),
@@ -603,6 +569,7 @@ impl Workspace {
         let mut draft = Draft::new(project);
         let mut moved = BTreeMap::new();
         let mut changes = Vec::new();
+        let mut rust_sources = BTreeSet::new();
         for (i, change) in batch.changes.iter().enumerate() {
             let mut diff = match change {
                 Change::ImportScene {
@@ -621,15 +588,15 @@ impl Workspace {
                         "mismatched import scene ID"
                     );
                     let path = path.clone().unwrap_or(format!("import-{scene}.json"));
-                    let script = document["script"]
+                    anyhow::ensure!(
+                        document.get("script").is_none(),
+                        "imported scene {scene} still has a script; port its gameplay to Rust first"
+                    );
+                    let gameplay = document["gameplay"]
                         .as_str()
-                        .context("missing import script path")?;
+                        .context("imported scene needs a Rust gameplay owner")?;
                     if let Some(registered) = project.manifest.scenes.get(scene) {
                         ensure!(registered == &path, "scene {scene} already exists");
-                        ensure!(
-                            project.scenes[scene].script == script,
-                            "mismatched import script path"
-                        );
                         let hash = blake3::hash(&project.sources[&path]).to_hex().to_string();
                         ensure!(
                             Some(&hash) == previous_hash.as_ref(),
@@ -641,7 +608,7 @@ impl Workspace {
                             "import scene {scene} no longer exists"
                         );
                         draft.vacant(&path, "json")?;
-                        draft.write(script, "rhai", SCRIPT)?;
+                        draft.bind_module(scene, gameplay)?;
                         draft.register("scenes", scene, path.as_str().into())?;
                     }
                     draft.docs.insert(path.clone(), document.clone());
@@ -649,7 +616,14 @@ impl Workspace {
                 }
                 Change::Source(edit) => {
                     ensure!(edit.content.len() <= 1_048_576, "source edit exceeds 1 MiB");
-                    let before = self.editable_source(project, &edit.path)?;
+                    let current = self.editable_source(project, &edit.path)?;
+                    let before = original_sources
+                        .get(&edit.path)
+                        .and_then(Option::as_deref)
+                        .map_or(current.as_ref(), str::as_bytes);
+                    if edit.path.ends_with(".rs") {
+                        rust_sources.insert(edit.path.clone());
+                    }
                     let bytes = edit.content.as_bytes();
                     ensure!(
                         draft
@@ -664,7 +638,6 @@ impl Workspace {
                         "afterBytes":bytes.len(),"content":edit.content})
                 }
                 Change::CreateScene { .. }
-                | Change::CreateScript { .. }
                 | Change::CreatePrefab { .. }
                 | Change::CreateHud { .. } => draft
                     .create(change)
@@ -725,7 +698,7 @@ impl Workspace {
             moves,
             sources,
         } = draft.relocate(&moved)?;
-        let candidate = Project::read_cached(Some(project), |path| {
+        let mut candidate = Project::read_cached(Some(project), |path| {
             if let Some(content) = files.get(path) {
                 let bytes = content.as_deref().context("file moved in this edit")?;
                 return Ok(bytes.into());
@@ -736,11 +709,21 @@ impl Workspace {
                 .cloned()
                 .context("edit introduced an unregistered file")
         })?;
+        if !rust_sources.is_empty() {
+            crate::modules::attach_with(self, &mut candidate, |path| {
+                if let Some(Some(bytes)) = files.get(path) {
+                    return Ok(bytes.as_slice().into());
+                }
+                Ok(fs::read(self.source(path)?)?.into())
+            })?;
+        }
         rgine_render::ui_html::check_project(&candidate)?;
         rgine_render::materials::validate(&candidate)?;
         for (path, content) in &files {
             ensure!(
-                content.is_none() || candidate.sources.contains_key(path),
+                content.is_none()
+                    || candidate.sources.contains_key(path)
+                    || rust_sources.contains(path),
                 "edit detached {path} from project"
             );
         }
@@ -751,6 +734,11 @@ impl Workspace {
         };
         if !moves.is_empty() {
             report["moves"] = json!(moves);
+        }
+        if !rust_sources.is_empty() {
+            report["rebuild"] = json!(
+                "Run rgine modules build, then restart the runner or rebuild the target player"
+            );
         }
         report["revision"] = json!(project.revision);
         report["nextRevision"] = json!(candidate.revision);
@@ -763,11 +751,11 @@ impl Workspace {
 
     pub fn plan_batch(&self, batch: &Batch) -> Result<Value> {
         let project = self.load()?;
-        let candidate = self.candidate(&project, batch, false)?;
+        let candidate = self.candidate(&project, batch, false, &BTreeMap::new())?;
         let written = candidate
             .files
             .keys()
-            .filter(|path| !project.sources.contains_key(*path));
+            .filter(|path| !project.sources.contains_key(*path) && !path.ends_with(".rs"));
         for path in written.chain(candidate.moves.values()) {
             self.vacant(path)?;
         }

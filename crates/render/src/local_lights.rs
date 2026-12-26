@@ -87,7 +87,7 @@ impl LocalLights {
     }
 }
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(all(test, not(target_arch = "wasm32"), feature = "game-modules"))]
 mod tests {
     use crate::capture;
     use anyhow::Result;
@@ -96,12 +96,12 @@ mod tests {
     use std::io::Cursor;
 
     fn pixel(lights: Value, x: usize, pbr: bool) -> Result<[u8; 4]> {
-        pixel_with("fn update(s,e) { #{state:s} }", lights, x, pbr)
+        pixel_with(false, lights, x, pbr)
     }
 
-    fn pixel_with(script: &str, lights: Value, x: usize, pbr: bool) -> Result<[u8; 4]> {
+    fn pixel_with(hidden: bool, lights: Value, x: usize, pbr: bool) -> Result<[u8; 4]> {
         let scene = json!({
-            "version":1, "id":"room", "script":"room.rhai", "fixed_camera":true,
+            "version":1, "id":"room", "gameplay":"render-test", "data":{"probe":if hidden {"hidden-light"} else {"passive"}}, "fixed_camera":true,
             "entities":[{"id":"wall", "position":[0., 0.55, -5.],
                 "components":{"bounds":[20., 20., 0.2], "color":[255,255,255],
                     "pbr":pbr.then(|| json!({"roughness":0.5}))}},
@@ -118,10 +118,15 @@ entry="room"
 actions=[]
 [scenes]
 room="room.json"
+[[modules]]
+id="render-test"
+interface="v1"
+state_version=1
+scenes=["room"]
+capabilities=["scene-state"]
 "#
                     .to_vec(),
                     "room.json" => serde_json::to_vec(&scene)?,
-                    "room.rhai" => script.as_bytes().to_vec(),
                     _ => anyhow::bail!("unexpected fixture file"),
                 })
             })?,
@@ -154,8 +159,7 @@ room="room.json"
         lights.push(json!({"kind":"point","position":[0.,0.55,-3.],"color":[0.,0.,1.],"range":5.}));
         let on = pixel(json!(lights), 80, false)?;
         assert!(on[0] > 100 && on[2] == 0, "{on:?}");
-        let script = "fn update(s,e) { #{state:#{hidden:#{lamp:true}}} }";
-        let off = pixel_with(script, json!(lights), 80, false)?;
+        let off = pixel_with(true, json!(lights), 80, false)?;
         assert!(off[0] == 0 && off[2] > 100, "{off:?}");
         Ok(())
     }

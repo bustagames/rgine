@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "meadow",
-  "script": "game/verdant-walk/scripts/meadow.rhai",
+  "gameplay": "gallery-meadow",
   "material_atlas": "materials",
   "material_mips": 5,
   "water_reflection_y": -0.135,
@@ -17,7 +17,7 @@
     "shadows": { "center": [1, 1, -4], "radius": 17, "resolution": 2048, "strength": 0.94 }
   },
   "sky": [[0.068,0.36,0.73],[0.98,0.91,0.72]],
-  "atmosphere": { "scattering": 0.78, "clouds": 0.45 },
+  "atmosphere": { "scattering": 0.9, "clouds": 0.72 },
   "fog": [8,47],
   "music": {"asset": "music-meadow", "gain": 0.31},
   "required": ["sanctuary", "cliffs", "flowers", "ui-meadow", "falls", "grass-a", "grass-b", "grass-c"],

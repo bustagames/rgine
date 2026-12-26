@@ -57,10 +57,10 @@ jni = { version = "0.22", optional = true }
 
 [target.'cfg(target_os = "ios")'.dependencies]
 # These match the versions that winit uses.
-objc2-foundation = { version = "0.2.2", default-features = false, features = ["std", "NSString"], optional = true }
+objc2-foundation = { version = "0.2.2", default-features = false, features = ["std", "NSString", "NSURL"], optional = true }
 objc2 = { version = "0.5.2", optional = true }
 objc2-game-controller = { version = "0.2.2", default-features = false, features = ["std", "GCController", "GCControllerAxisInput", "GCControllerButtonInput", "GCControllerDirectionPad", "GCControllerElement", "GCDevice", "GCExtendedGamepad", "GCPhysicalInputProfile"], optional = true }
-objc2-ui-kit = { version = "0.2.2", default-features = false, features = ["std", "UIPasteboard"], optional = true }
+objc2-ui-kit = { version = "0.2.2", default-features = false, features = ["std", "UIPasteboard", "UIApplication"], optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "=0.2.130"
@@ -72,3 +72,4 @@ serde_json.workspace = true
 [dev-dependencies]
 naga = { version = "26", features = ["wgsl-in", "glsl-out"] }
 tempfile = "3"
+rgine-module-api.workspace = true

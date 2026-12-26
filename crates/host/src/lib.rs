@@ -19,6 +19,9 @@ pub mod native_host;
 pub mod platform;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod player;
+#[cfg(all(test, feature = "sqlite", feature = "game-modules"))]
+#[path = "../../../fixtures/contracts/gameplay/src/lib.rs"]
+mod test_contracts_game;
 #[cfg(not(target_arch = "wasm32"))]
 mod ui_css;
 #[cfg(not(target_arch = "wasm32"))]

@@ -1,0 +1,5 @@
+{"seed":1,"steps":[
+  {"input":{"actions":["7"]},"expect":{"/scene":"depths"}},
+  {"input":{"actions":["jump"]},"ticks":12,"expect":{"/scene":"depths","/state/ammo":[100,0,0]}},
+  {"input":{"actions":["jump"]},"ticks":8}
+]}

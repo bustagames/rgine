@@ -147,6 +147,7 @@ impl Preview {
             "stream":stream,
             "livePreview":true, "name":project.manifest.name, "saveId":project.manifest.save_id,
             "revision":project.revision, "files":files, "sizes":sizes, "localization":project.manifest.localization,
+            "reportEmail":project.manifest.report_email,
             "assets":player.manifest.assets, "actions":project.manifest.actions
         });
         if let Some(settings) = &project.manifest.input {

@@ -65,11 +65,7 @@ fn characters(sources: &Sources) -> BTreeSet<char> {
     let mut found = BTreeSet::new();
     for (path, bytes) in sources {
         let page = path.ends_with(".html");
-        if !page
-            && ![".toml", ".json", ".rhai"]
-                .iter()
-                .any(|kind| path.ends_with(kind))
-        {
+        if !page && ![".toml", ".json"].iter().any(|kind| path.ends_with(kind)) {
             continue;
         }
         let Ok(text) = std::str::from_utf8(bytes) else {

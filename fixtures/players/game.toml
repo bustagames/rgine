@@ -61,3 +61,11 @@ versus = "versus.json"
 contacts = "contacts.json"
 wide = "wide.json"
 tall = "tall.json"
+
+[[modules]]
+id = "fixture-players"
+crate = "gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["court", "arena"]
+capabilities = ["presentation", "scene-state"]

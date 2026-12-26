@@ -1,0 +1,4 @@
+{"seed":1,"steps":[
+  {"input":{"actions":["7"]},"expect":{"/scene":"depths"}},
+  {"input":{"actions":["jump"]},"ticks":70,"expect":{"/scene":"depths"}}
+]}

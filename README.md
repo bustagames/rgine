@@ -21,9 +21,9 @@ Each game project keeps generated local engine data under its ignored `.rgine/` 
 
 Start with the [product design](docs/design.md) and the [design interview](docs/interview.md).
 
-Open the [Rgine Gallery](samples/gallery/README.md) to try seven games and nine small Retro games from one menu. Each game keeps its code and assets in its own folder.
+The current engine revision builds Rust gameplay into replay runners and exported players. Every gallery game and gameplay fixture uses Rust, and all original gallery replay routes pass. The [verification report](docs/verification.md#rust-migration-verification-on-macos) tracks the remaining release checks.
 
-Open [Pocket Arcade](samples/gallery/game/pocket-arcade/README.md) for nine small games, each with its own levels, on a configurable 256 × 224 pixel grid. For a standard-resolution 3D showcase, try [Verdant Reach](samples/gallery/game/verdant-walk/README.md), a first-person walk through a sunlit meadow with a pond, flowers, trees and a waterfall overlook. It is the engine's graphics benchmark and will grow with the renderer. Each scene and camera chooses its own [view style](docs/architecture.md#view-styles), and [Lantern Isles](samples/gallery/game/lantern-isles/README.md), a 3D platformer, draws a pixel-perfect map beside its realistic view.
+Open the [Rgine Gallery](samples/gallery/README.md) for sixteen sample games, including nine with configurable 256 × 224 pixel grids. For a standard-resolution 3D showcase, try [Verdant Reach](samples/gallery/game/verdant-walk/README.md), a first-person walk through a sunlit meadow with a pond, flowers, trees and a waterfall overlook. It is the engine's graphics benchmark and will grow with the renderer. Each scene and camera chooses its own [view style](docs/architecture.md#view-styles), and [Lantern Isles](samples/gallery/game/lantern-isles/README.md), a 3D platformer, draws a pixel-perfect map beside its realistic view.
 
 Play [Sunwake](samples/gallery/game/sunwake/README.md) to try a complete first-person puzzle game with light beams, checkpoints, sound and a deterministic replay. The [sample report](samples/gallery/game/sunwake/report.md) includes export sizes, image checks and CPU timings.
 
@@ -37,16 +37,21 @@ Run [Instance Grid](fixtures/instance-grid/README.md) to measure 256 compatible 
 
 Use `rgine --project PATH cook --target web` to prepare [target-specific PNG and WAV variants](docs/architecture.md#project-profiles) in the project's ignored cache. The MCP equivalent is `asset_cook`. Browser exports use these settings automatically. Preview and web builds [fetch scene media on demand](docs/architecture.md#loading-a-bundle-on-demand). Run `rgine --project PATH test --scenario NAME --target web` to replay against cooked files in the native simulator.
 
-Try [scene physics](docs/architecture.md#physics-module-contract) with
-`target/debug/rgine --project fixtures/physics test --scenario crossing`.
-For browser preview of this fixture, run `tools/build-web physics-2d,physics-3d`
-once. The script moves a 2D character through a sensor and observes a 3D
-ball landing on an indexed triangle mesh in the next scene.
+The [scene physics](docs/architecture.md#physics-module-contract) fixture
+moves a 2D character through a sensor and observes a 3D ball landing on an
+indexed triangle mesh in the next scene.
+
+```sh
+target/debug/rgine --project fixtures/physics modules build
+target/debug/rgine --project fixtures/physics test --scenario crossing
+target/debug/rgine --project fixtures/physics modules build --target web
+target/debug/rgine --project fixtures/physics preview
+```
 
 ## Develop against the tests
 
-Run `python3 tools/test-suite.py quick` for the development checks or
-`python3 tools/test-suite.py all` for all required local checks. Use
+Run `python3 tools/test-rust-gameplay.py` for the Rust gameplay workflow and
+`python3 tools/test-suite.py quick` for the engine and authored replays. Use
 `python3 tools/test-next.py --list` to find a pending feature and run
 `python3 tools/test-next.py CASE_NAME` to reproduce it. Pending cases
 describe proposed behavior and intentionally fail until implemented.
@@ -54,14 +59,17 @@ See the [test plan](docs/test-plan.md) for setup and remaining device checks.
 
 ## Start a project
 
-Build the CLI and the browser host as shown below, then create a project next to the engine checkout.
+Build the CLI, then create a project next to the engine checkout.
 
 ```sh
 target/debug/rgine new ../my-game --name "My Game"
+target/debug/rgine --project ../my-game modules build
+target/debug/rgine --project ../my-game test --scenario start
+target/debug/rgine --project ../my-game modules build --target web
 target/debug/rgine --project ../my-game preview
 ```
 
-The new project keeps authored files in `game/`, grouped by type, and generated files in the ignored `.rgine/`. The engine recommends this [layout](docs/architecture.md#recommended-project-layout) and accepts others. `rgine create` adds scenes, scripts, prefabs and HUDs, and `rgine move` moves a file and updates its references.
+The new project keeps its Rust gameplay crate and authored files in `game/`, with generated files in the ignored `.rgine/`. Each scene names its gameplay module. `rgine create` adds scenes, prefabs and HUDs. Rebuild the modules and restart after Rust edits; compatible scene data and HUD edits can reload live.
 
 ## Try a scene change while playing
 
@@ -69,11 +77,11 @@ From the engine checkout, build the CLI and browser host once, then open the loc
 
 ```sh
 tools/cargo build --locked -p rgine
-tools/build-web
-target/debug/rgine --project fixtures/contracts preview
+target/debug/rgine --project ../my-game modules build --target web
+target/debug/rgine --project ../my-game preview
 ```
 
-For a game, substitute its directory for `fixtures/contracts`. The preview checks registered files every 100 ms. Save a scene, prefab, Rhai script or HTML HUD to update the running tab. For example, in a portrait window select the fourth column of the sample, then change `data.columns` in `board.json` from 4 to 5. The center coordinate changes and the selection stays put. Restore the value to 4 when done.
+The preview checks registered scene and HUD files every 100 ms. After a Rust source edit, run `rgine modules build --target web` and restart the preview.
 
 For [coordinated edits](docs/mcp.md#editing-several-files-together), use `project_plan_batch` and `project_apply_batch` in MCP or `rgine plan` and `rgine apply` on the CLI. One revision can cover entity placement, parenting, [3D lighting](docs/architecture.md#scene-transforms-and-lighting), prefabs, scripts and HUDs.
 
@@ -89,7 +97,7 @@ From the engine checkout, `rgine --project ../game link --engine-path .` creates
 
 `rgine engines list` shows every engine version on this computer, its size and the projects that use it. `rgine engines clean --apply` frees the space of old builds without breaking those games, and `rgine engines prune --apply` removes the versions that no project uses. See [installed engines](docs/architecture.md#installed-engines).
 
-Run `tools/check` for formatting, license review, Clippy, runtime contracts, and MCP integration. Use `tools/build-web` to build the portable browser runtime. For local iteration, `rgine export --development` writes to `.rgine/builds/web` by default; add `--itch` to create `.rgine/builds/itch-html5.zip` with `index.html` at the ZIP root. See the [web and itch.io target](docs/architecture.md#graphics-and-export-targets) and [license policy](docs/architecture.md#dependency-licenses) before adding a dependency.
+`tools/check` still includes legacy fixture contracts and will fail until they are ported. Use `python3 tools/test-rust-gameplay.py` for the current gameplay smoke route, and `tools/build-web` to build the portable browser runtime. For local iteration, `rgine export --development` writes to `.rgine/builds/web` by default; add `--itch` to create `.rgine/builds/itch-html5.zip` with `index.html` at the ZIP root. See the [web and itch.io target](docs/architecture.md#graphics-and-export-targets) and [license policy](docs/architecture.md#dependency-licenses) before adding a dependency.
 
 Run `python3 tools/build-manager.py ../game` to browse and launch built games
 or start a build with a named profile or custom options. See the

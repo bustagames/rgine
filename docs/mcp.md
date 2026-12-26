@@ -26,7 +26,7 @@ Expose three discovery paths so a fresh agent can work from the engine's actual 
 | `rgine://project/scenes/{id}` | Scene hierarchy, properties, asset dependencies, and links to source files |
 | `rgine://session/{id}/diagnostics` | Latest applied revision, reload failures, logs, and bounded summaries of captures |
 
-The current server exposes the project summary, guide, schemas, manifest, capabilities, scenes, prefabs, assets and replay scenarios as resources. Aggregate views are also available through `project_inspect` with the same names; the `/ID` views provide one scene, prefab, asset or scenario. Its capability resource lists the actual tool operations, Rhai and registered HTML source-edit limits, preview mode, persistence backends, web exporter, and optional GPU timestamp support. Session diagnostics and pagination for larger catalogs are not available yet.
+The current server exposes the project summary, guide, schemas, manifest, capabilities, scenes, prefabs, assets and replay scenarios as resources. Aggregate views are also available through `project_inspect` with the same names; the `/ID` views provide one scene, prefab, asset or scenario. Its capability resource lists the actual tool operations, registered Rust, HTML and WGSL source edit limits, preview mode, persistence backends, web exporter, and optional GPU timestamp support. Session diagnostics and pagination for larger catalogs are not available yet.
 
 The `entityActivation` schema describes the optional Rhai `active` patch
 keyed by current-scene entity IDs. A preview snapshot reports nonempty
@@ -91,11 +91,11 @@ List game-defined content schemas and fixture parameters in the project guide. A
 | Tool | Input and observable result |
 | --- | --- |
 | `project_inspect` | Request project summary, schemas, scenes, prefabs, assets, tests, or target capabilities. Return the requested view and current source revision. |
-| `project_plan_batch`, `project_apply_batch` | Review and commit changes across scenes, prefabs, Rhai scripts and HUDs. Inspect authored coordinates in `source-scenes/ID` and resolved coordinates in `scenes/ID`. |
+| `project_plan_batch`, `project_apply_batch` | Review and commit changes across scenes, prefabs, Rust game code, shaders and HUDs. Inspect authored coordinates in `source-scenes/ID` and resolved coordinates in `scenes/ID`. |
 | `project_plan_edit`, `project_apply_edit` | Validate and commit a typed edit to an existing scene JSON field with an expected revision and operation ID. |
 | `project_plan_prefab_edit`, `project_apply_prefab_edit` | Validate and commit a typed edit to an existing prefab component field with an expected revision and operation ID. |
-| `project_read_source` | Read the current contents and source revision of a registered Rhai scene script or `ui-*` HTML asset. |
-| `project_plan_source`, `project_apply_source` | Validate and atomically commit a full update to a scene's Rhai script or a registered `ui-*` HTML asset. Return source hashes, changed content, and old/new project revisions. A malformed Rhai edit fails during planning before it can replace a live file. Reload after applying to activate the validated revision. |
+| `project_read_source` | Read the current contents and revision of registered Rust, WGSL or HTML source. |
+| `project_plan_source`, `project_apply_source` | Plan and atomically commit a full source update. Plans return source hashes and project revisions. Rust edits require a successful build and a restart. HTML and WGSL edits are validated during planning. |
 | `preview_start`, `preview_reload`, `preview_stop` | Select a scene, profile, seed, or source revision. Report session ID, actual backend, applied revision, and status. |
 | `preview_step`, `preview_input`, `preview_snapshot` | Advance fixed ticks, inject declared game actions, inspect selected entities and UI, or capture a frame. Return applied revision and tick, state summary, and artifact references. |
 | `test_run` | Run a named scenario in the native simulator. Omit `target` for source replay, or supply a `cookTargets` value to test the derived files and see `bundleReads` with count and bytes. |
@@ -123,21 +123,18 @@ on `build_export` or set `inspector = true` in the named target options.
 Build the [dedicated WebAssembly host](architecture.md#development-scene-inspector)
 before queuing the export.
 
-Set `harden: true` on `build_export` to compact packaged Rhai. The build
-result and artifact manifest include `protection` with the script count and
-byte totals. Set `encryptAssets: true` to encrypt packaged media. The
-protection report counts encrypted blobs. The artifact manifest includes its
-own playback key.
+Rust gameplay is compiled into the selected player. Build it with
+`rgine modules build --target TARGET` before queuing an export. The result’s
+`entrypoint` is relative to the package directory. Exports keep Rust source
+and debug symbol archives outside the package.
 
-Use `target: "macos"` or `target: "linux"` after building the matching player
-with `tools/build-macos` or `tools/build-linux`. The result's `entrypoint` is
-relative to the package directory. `harden` applies to web, native desktop and
-iOS Simulator artifacts; native desktop release builds compact scripts by
-default. Asset encryption applies to web artifacts.
-
-`project_read_source` returns the current text, byte count, BLAKE3 hash, and project revision for a scene's registered Rhai script or an HTML file referenced by a `ui-*` asset. The source editor accepts complete updates up to 1 MiB for those same files. Planning parses the candidate project before a commit. Applying requires the source revision returned by the plan and a unique operation ID; a retry with the same request returns the committed result. `preview_reload` activates the new revision after validation. Cook profiles are authored in `game.toml`. The `asset_cook` tool writes generated cache data only. General source-engine import remains planned.
-
-Agent-authored scripts and UI can be edited as source files and validated through the same CLI/MCP commands. Scene and prefab JSON fields use typed edits. Prefab plans validate the complete project after resolving prefab references in scenes. Distinguish a source/document edit from a transient preview action in results.
+`project_read_source` returns the current text, byte count, BLAKE3 hash, and
+project revision. A full source edit can be up to 1 MiB. Applying requires the
+revision returned by the plan and a unique operation ID. A retry with the
+same request returns the committed result. `preview_reload` activates
+compatible HTML and scene changes. A Rust edit reports the build and restart
+requirement. Cook profiles are authored in `game.toml`. The `asset_cook`
+tool writes generated cache data.
 
 Follow the [recommended project layout](architecture.md#recommended-project-layout) when creating files. Edits accept registered paths in any folder. A batch can also [create and move files](architecture.md#creating-and-moving-files). Start a new project with `rgine new`, which has no MCP tool because a server belongs to an existing project.
 
@@ -168,12 +165,12 @@ For the CLI, save the input as `changes.json`. Run `rgine --project PATH plan ch
 - `move_file` takes `from` and `to`, updates every reference and keeps the ID. Moves run after the other changes, so those use the old paths. The plan lists unchanged files that move under `moves`.
 - `set_tilemap` installs or replaces a scene's [tilemap](architecture.md#tilemaps). Supply `atlas` if the scene needs a new atlas, or use a null `tilemap` to remove the map.
 - `set_lighting_2d` installs or replaces [2D lighting](architecture.md#2d-lighting). Pass a null `lighting` to remove it. Use the tilemap operation or an existing scene field to set a layer's `lit` flag.
-- `scene_field` and `prefab_field` replace an existing JSON pointer. `source` replaces a registered Rhai script or UI file using `path` and `content` once per path. The planner resolves IDs in order and checks all references in the final project. A missing parent, cycle or script compile error rejects the batch before any source write.
+- `scene_field` and `prefab_field` replace an existing JSON pointer. `source` replaces a registered Rust, WGSL or HTML source using `path` and `content` once per path. The planner resolves IDs in order and checks all references in the final project. A missing parent or cycle rejects the batch before any source write. Build saved Rust edits explicitly to get compiler diagnostics.
 - Engine readers and writers coordinate through a project lock. Each source replacement is atomic. Other programs that ignore the lock may see intermediate files. After a process interruption, retry the same request or run `rgine --project PATH recover`. Recovery finalizes a complete write or restores the previous bytes of a partial one. An unexpected file change stops recovery. Preserve the outside edit separately, reconcile the conflicting file with the intended before or after version and retry recovery.
 
 ## Trying a parameter change
 
-Use `preview_start` once. Call `project_plan_edit` with the scene ID, JSON pointer and new value, then `project_apply_edit` with the same edit, planned revision and a fresh operation ID. Call `preview_reload` and compare `appliedRevision` with the plan's `nextRevision`. Check a gameplay value or advance with `preview_input` to prove that the script used the new parameter. A script that reads parameters only on entry can keep a stale value. See [Rhai reload handling](architecture.md#live-browser-preview).
+Use `preview_start` once. Call `project_plan_edit` with the scene ID, JSON pointer and new value, then `project_apply_edit` with the same edit, planned revision and a fresh operation ID. Call `preview_reload` and compare `appliedRevision` with the plan's `nextRevision`. Check a gameplay value or advance with `preview_input` to prove that gameplay used the new parameter. Have the game read edited data during the reload phase. See [live reload](architecture.md#live-browser-preview).
 
 For a playable view, run `rgine --project PATH preview` from the engine checkout. A browser tab automatically picks up saved edits, including MCP writes. The browser and the headless MCP runner each own their own simulation state. An MCP step or screenshot targets the headless runner.
 

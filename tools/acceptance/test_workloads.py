@@ -75,10 +75,7 @@ class Workloads(ProjectCase):
     def test_m1_4_capture_bound_hud(self):
         self.manifest += '\n[assets.ui-stage]\npath = "hud.html"\n'
         self.scene["required"] = ["ui-stage"]
-        self.script = '''fn update(state, event) {
-    if event.phase == "enter" { return #{state:#{label:"One", show:true}}; }
-    #{state:state}
-}'''
+        self.rust('state = json!({"label":"One", "show":true});')
         self.write()
         (self.root / "hud.html").write_text(
             '<div style="position:absolute;inset:0;background:#0000ff"></div>'
@@ -87,13 +84,14 @@ class Workloads(ProjectCase):
             'background:#ff0000;color:#ffffff"></button>', encoding="utf8")
         first = self.root / ".rgine/captures/bound-one.png"
         self.invoke("capture", "--output", first)
-        (self.root / "stage.rhai").write_text(self.script.replace('label:"One"', 'label:"Two"'))
+        self.rust('state = json!({"label":"Two", "show":true});')
+        self.write()
         second = self.root / ".rgine/captures/bound-two.png"
         self.invoke("capture", "--output", second)
         self.assertNotEqual(hashlib.sha256(first.read_bytes()).digest(),
                             hashlib.sha256(second.read_bytes()).digest())
-        (self.root / "stage.rhai").write_text(
-            self.script.replace('label:"One", show:true', 'label:"Two", show:false'))
+        self.rust('state = json!({"label":"Two", "show":false});')
+        self.write()
         hidden = self.root / ".rgine/captures/bound-hidden.png"
         self.invoke("capture", "--output", hidden)
         data = hidden.read_bytes()
@@ -222,6 +220,7 @@ greeting = "Ready"
     def protect_save(self, failure):
         self.copy_project("samples/gallery")
         out = self.root / ".rgine/builds/recovery"
+        self.build_modules("web")
         self.invoke("export", "--development", "--output", out)
         result = subprocess.run(["node", "tools/test-save-recovery.mjs", out, failure],
                                 cwd=ROOT, capture_output=True, text=True, timeout=90)
@@ -242,7 +241,7 @@ greeting = "Ready"
 
     def test_m2_7_arcade_progress_upgrade(self):
         self.copy_project("samples/gallery")
-        route = "game/pocket-arcade/tests/jump.json"
+        route = "game/cloudstep/tests/jump.json"
 
         def write(record, expect):
             self.route(route, [dict(input={"saved": {"version": 1, "games": {"arcade": record}}}, expect=expect)])
@@ -287,14 +286,14 @@ greeting = "Ready"
         scene = json.loads(scene_path.read_text())
         scene["presentation_capacity"] = 1
         scene_path.write_text(json.dumps(scene))
-        (self.root / "scripts/field.rhai").write_text('''
-            fn update(s,e) {
-                if e.tick == 1 && e.phase == "step" {
-                    return #{state:s, present:[#{text:"first",ticks:1},#{text:"second",ticks:2}]};
-                }
-                #{state:s}
-            }
-        ''')
+        self.replace_gameplay("fixture-instance-grid", '''
+if input.tick == 1 && input.phase == PhaseV1::Step {
+    commands.push(CommandV1::Present(vec![
+        PresentationCueV1 { text:"first".into(), ticks:1 },
+        PresentationCueV1 { text:"second".into(), ticks:2 },
+    ]));
+}
+''')
         self.route("tests/pool.json", [
             dict(expect={"/presentationPool/active":1,"/presentationCue/text":"first","/presentationPool/overflows":1}),
             dict(expect={"/presentationPool/active":0,"/presentationCue":None}),
@@ -312,12 +311,13 @@ greeting = "Ready"
         self.scene["stream_distance_lod"] = True
         self.scene["entities"] = [dict(id="actor", movable=True, position=[0, 0, -5],
             components=dict(asset="detail", lod=[dict(distance=25, asset="coarse")]))]
-        self.script = """fn update(s,e) {
-            let far = if "begin" in e.input.actions { true }
-                else if "retry" in e.input.actions { false } else { s.get("far") == true };
-            let z = if far { 50.0 } else { 0.0 };
-            #{state:#{far:far}, camera:[0.0,0.0,z,0.0,0.0]}
-        }"""
+        self.rust('''
+let far = if input.action("begin") { true }
+    else if input.action("retry") { false } else { state["far"] == true };
+let z = if far { 50. } else { 0. };
+state["far"] = json!(far);
+commands.push(CommandV1::Camera([0.,0.,z,0.,0.]));
+''')
         triangle = struct.pack("<18f", -1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0)
         (self.root / "detail.rgm").write_bytes(b"RGM1" + triangle * 4)
         (self.root / "coarse.rgm").write_bytes(b"RGM1" + triangle)
@@ -340,19 +340,21 @@ greeting = "Ready"
         scene["stream_distance_lod"] = True
         path.write_text(json.dumps(scene))
         output = self.root.parent / "web"
+        self.build_modules("web")
         self.invoke("export", "--development", "--output", output)
         subprocess.run(["node", "tools/test-lod.mjs", output, "--stream-distance-lod"],
                        cwd=ROOT, check=True, timeout=90)
         manifest = self.root / "game.toml"
         manifest.write_text("asset_budget_bytes = 250\n" +
             manifest.read_text().replace('actions = []', 'actions = ["stay"]'))
-        script = self.root / "stage.rhai"
+        script = self.root / "gameplay/src/lib.rs"
         source = script.read_text()
-        old_camera = "let z = [0.0, 8.0, 24.0][e.tick % 3];"
+        old_camera = "let z = [0.0, 8.0, 24.0][input.tick as usize % 3];"
         self.assertIn(old_camera, source)
         script.write_text(source.replace(old_camera,
-            'let z = if "stay" in e.input.actions { 0.0 } else { [0.0, 8.0, 24.0][e.tick % 3] };'))
+            'let z = if input.action("stay") { 0.0 } else { [0.0, 8.0, 24.0][input.tick as usize % 3] };'))
         rejected = self.root.parent / "web-budget"
+        self.build_modules("web")
         self.invoke("export", "--development", "--output", rejected)
         subprocess.run(["node", "tools/test-lod.mjs", rejected,
                         "--stream-distance-lod", "--reject-budget"],
@@ -367,7 +369,7 @@ greeting = "Ready"
         # Keep every actor directly in front of the camera at both distances.
         for entity in scene["entities"]:
             entity["components"]["lod"] = [{"distance": 25, "asset": "coarse"}]
-        (self.root / "scripts/field.rhai").write_text("fn update(s,e) { #{state:s} }")
+        self.replace_gameplay("fixture-instance-grid", "")
         manifest = self.root / "game.toml"
         manifest.write_text(manifest.read_text() + '\n[assets.coarse]\npath = "coarse.rgm"\n')
         marker = (self.root / "assets/models/marker.rgm").read_bytes()
@@ -397,7 +399,7 @@ greeting = "Ready"
         actor = scene["entities"][0]
         actor["position"] = [0, 0, -10]
         actor["components"]["lod"] = [{"screen_height": 0.20, "asset": "coarse"}]
-        (self.root / "stage.rhai").write_text("fn update(s,e) { #{state:s, camera:[0.,0.,0.,0.,0.]} }")
+        self.replace_gameplay("fixture-lod", "commands.push(CommandV1::Camera([0.; 5]));")
         (self.root / "distances.json").write_text(json.dumps(
             {"seed": 44, "steps": [{"expect": {"/tick": 1}}]}))
         source = self.root / "detail.rgm"
@@ -439,17 +441,16 @@ greeting = "Ready"
 
     def test_m2_39_rejects_invalid_frames_and_crowds(self):
         path, scene = self.crowd_project()
-        script = self.root / "stage.rhai"
         for result, error in [
-            ("frames:#{actor:1}", None),
-            ("frames:#{actor:2}", "actor has no mesh frame 2"),
-            ("frames:#{other:0}", "other has no mesh frame 0"),
-            ("crowds:#{people:#{count:500, tick:9.5}}", None),
-            ("crowds:#{people:#{count:501}}", "unknown crowd people, or a count or tick out of range"),
-            ("crowds:#{others:#{count:1}}", "unknown crowd others"),
+            ('commands.push(CommandV1::Frame { entity:"actor".into(), index:1 });', None),
+            ('commands.push(CommandV1::Frame { entity:"actor".into(), index:2 });', "actor has no mesh frame 2"),
+            ('commands.push(CommandV1::Frame { entity:"other".into(), index:0 });', "other has no mesh frame 0"),
+            ('commands.push(CommandV1::Crowds(Map::from([("people".into(), CrowdControlV1 { count:Some(500), tick:Some(9.5) })])));', None),
+            ('commands.push(CommandV1::Crowds(Map::from([("people".into(), CrowdControlV1 { count:Some(501), tick:None })])));', "unknown crowd people, or a count or tick out of range"),
+            ('commands.push(CommandV1::Crowds(Map::from([("others".into(), CrowdControlV1 { count:Some(1), tick:None })])));', "unknown crowd others"),
         ]:
             with self.subTest(result=result):
-                script.write_text("fn update(s,e) { #{state:s, " + result + "} }")
+                self.replace_gameplay("fixture-lod", result)
                 self.invoke("test", "--scenario", "distances", reject=error)
         crowd = scene["crowds"]["people"]
         for field, value, error in [
@@ -467,13 +468,12 @@ greeting = "Ready"
         self.crowd_project()
         for result, instances, draws, triangles in [
             # Half of the figures show each frame of the walk.
-            ("frames:#{actor:0}", 501, 2, None),
-            ("frames:#{actor:0}, crowds:#{people:#{count:0}}", 1, 1, 2),
-            ("frames:#{actor:1}, crowds:#{people:#{count:0}}", 1, 1, 1),
+            ('commands.push(CommandV1::Frame { entity:"actor".into(), index:0 });', 501, 2, None),
+            ('commands.push(CommandV1::Frame { entity:"actor".into(), index:0 });commands.push(CommandV1::Crowds(Map::from([("people".into(), CrowdControlV1 { count:Some(0), tick:None })])));', 1, 1, 2),
+            ('commands.push(CommandV1::Frame { entity:"actor".into(), index:1 });commands.push(CommandV1::Crowds(Map::from([("people".into(), CrowdControlV1 { count:Some(0), tick:None })])));', 1, 1, 1),
         ]:
             with self.subTest(result=result):
-                (self.root / "stage.rhai").write_text(
-                    "fn update(s,e) { #{state:s, camera:[0.,0.,0.,0.,0.], " + result + "} }")
+                self.replace_gameplay("fixture-lod", "commands.push(CommandV1::Camera([0.; 5]));" + result)
                 report = self.invoke("profile", "--scenario", "distances", "--warmup", "0",
                                      "--frames", "3", "--render")
                 self.assertTrue(report["renderAvailable"], report["renderError"])
@@ -486,7 +486,7 @@ greeting = "Ready"
 
     def test_m2_39_crowds_accept_bounded_avoidance(self):
         path, scene = self.crowd_project()
-        (self.root / "stage.rhai").write_text("fn update(s,e) { #{state:s} }")
+        self.replace_gameplay("fixture-lod", "")
         crowd = scene["crowds"]["people"]
         path.write_text(json.dumps({**scene, "crowds": {"people": {**crowd, "avoidance": 0.7}}}))
         self.invoke("validate")

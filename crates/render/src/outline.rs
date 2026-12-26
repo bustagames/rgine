@@ -449,7 +449,7 @@ impl Mask {
     }
 }
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(all(test, not(target_arch = "wasm32"), feature = "game-modules"))]
 mod tests {
     use crate::capture;
     use anyhow::Result;
@@ -484,7 +484,8 @@ mod tests {
             }
         }
         let weights = vec![json!([{"joint":"root","weight":1}]); 6];
-        let mut scene = json!({"id":"room", "version":1, "script":"room.rhai",
+        let mut scene = json!({"id":"room", "version":1, "gameplay":"render-test",
+        "data":{"probe":"outline","highlight":highlight},
         "fixed_camera":true, "spawn":[0,0,0], "vertical_fov":90, "ambient":[0,0,0],
         "material_atlas":"atlas", "material_filter":"nearest",
         "lighting":{"ambient":[1,1,1],"sunlight":[0,0,0]},
@@ -501,9 +502,6 @@ mod tests {
         ]});
         let fields = scene.as_object_mut().expect("scene object");
         fields.extend(scene_fields.as_object().expect("scene fields").clone());
-        let script = format!(
-            "fn update(s,e) {{ #{{state:s, camera:[0.0,0.0,0.0,0.0,0.0], highlight:{highlight:?}}} }}"
-        );
         let project = Project::read(|path| {
             Ok(match path {
                 "game.toml" => br#"version=1
@@ -516,10 +514,15 @@ room="room.json"
 [assets]
 quad={path="quad.rgm"}
 atlas={path="atlas.png"}
+[[modules]]
+id="render-test"
+interface="v1"
+state_version=1
+scenes=["room"]
+capabilities=["presentation"]
 "#
                 .to_vec(),
                 "room.json" => serde_json::to_vec(&scene)?,
-                "room.rhai" => script.clone().into_bytes(),
                 "quad.rgm" => quad.clone(),
                 "atlas.png" => atlas.clone(),
                 _ => anyhow::bail!("unexpected fixture file {path}"),

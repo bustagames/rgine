@@ -59,7 +59,6 @@ def exercise(process, root, host):
 mode = "development"
 targets = ["itch-html5-zip"]
 [build_profiles.playtest.options.itch-html5-zip]
-harden = true
 [build_profiles.mobile]
 mode = "development"
 targets = ["android", "ios"]
@@ -73,7 +72,7 @@ targets = ["android", "ios"]
     tool("build_export", failure="unknown field", operation="unsafe", path="../a.zip", **build)
     tool("build_export", failure="unknown variant", operation="other", **dict(build, target="mobile"))
     long = dict(revision=revision, operation="many",
-                task=dict(kind="profile", scenario="offline", frames=100000))
+                task=dict(kind="profile", scenario="jobs", frames=100000))
     started = until(tool("job_start", **long), "profile")
     assert tool("job_start", **long)["jobId"] == started["jobId"]
     tool("job_start", failure="already used", **dict(long, task=dict(kind="cook",target="web")))
@@ -97,8 +96,8 @@ targets = ["android", "ios"]
     assert until(tool("job_cancel", jobId=running["jobId"]))["status"] == "cancelled"
     assert not list(builds.iterdir()), "failed or cancelled jobs leaked output or staging"
 
-    for task in (dict(kind="cook",target="android"), dict(kind="test",scenario="offline",target="web"),
-                 dict(kind="profile",scenario="offline",frames=15,warmup=1)):
+    for task in (dict(kind="cook",target="android"), dict(kind="test",scenario="jobs",target="web"),
+                 dict(kind="profile",scenario="jobs",frames=15,warmup=1)):
         result = succeed(tool("job_start", revision=new, operation=task["kind"], task=task))
         if task["kind"] == "cook":
             assert result["target"] == "android" and Path(result["index"]).exists()
@@ -125,21 +124,20 @@ targets = ["android", "ios"]
         assert manifest == json.loads(archive.read("project.json"))
         for name in archive.namelist():
             assert archive.read(name) == (static / name).read_bytes()
-    hardened = succeed(tool("build_export", operation="compact", harden=True, encryptAssets=True, **build))
+    hardened = succeed(tool("build_export", operation="protected", encryptAssets=True, **build))
     compact_package = Path(hardened["path"])
     compact_manifest = json.loads(rpc("resources/read", uri=hardened["manifestUri"])["contents"][0]["text"])
     assert compact_manifest["protection"] == hardened["protection"]
-    assert hardened["protection"]["packagedScriptBytes"] < hardened["protection"]["originalScriptBytes"]
     assert hardened["protection"]["sealedPayloadCount"] > 0
     with zipfile.ZipFile(compact_package) as archive:
-        assert archive.read(compact_manifest["files"]["board.rhai"]) != (root / "board.rhai").read_bytes()
+        assert "gameplay/src/lib.rs" not in compact_manifest["files"]
         assert archive.read(compact_manifest["files"]["click.wav"])[:4] != b"RIFF"
     named = dict(revision=new, operation="named", profileName="playtest", target="itch-html5-zip")
     named_job = tool("build_export_profile", **named)
     named_result = succeed(named_job)
     named_manifest = json.loads(rpc("resources/read", uri=named_result["manifestUri"])["contents"][0]["text"])
     assert named_result["buildProfileName"] == named_manifest["buildProfileName"] == "playtest"
-    assert named_result["protection"]["scripts"] == "rhai-compact"
+    assert "gameplay/src/lib.rs" not in named_manifest["files"]
     wrong_target = until(tool("build_export_profile", **dict(named, operation="named-invalid", target="web-static")))
     assert wrong_target["status"] == "failed" and "not in build profile" in wrong_target["error"]
     published = {static, package, compact_package, Path(named_result["path"])}
@@ -174,6 +172,20 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory).resolve() / "game"
         shutil.copytree("fixtures/contracts", root, ignore=shutil.ignore_patterns(".rgine", ".codex", "rgine.lock"))
+        manifest = root / "game.toml"
+        source = manifest.read_text()
+        source = source.split("[[modules]]", 1)[0].replace('offline = "offline.json"', 'jobs = "jobs.json"')
+        manifest.write_text(source)
+        for scene in ("board", "bank"):
+            path = root / f"{scene}.json"
+            data = json.loads(path.read_text())
+            data.pop("gameplay", None)
+            data["static_scene"] = True
+            path.write_text(json.dumps(data))
+        (root / "board.html").write_text("<p>Build and replay probe</p>", encoding="utf8")
+        (root / "jobs.json").write_text(json.dumps(dict(seed=7, steps=[
+            dict(expect={"/scene":"board", "/tick":tick}) for tick in range(1, 9)
+        ])))
         host = options.host
         if host is None:
             # Native CI can exercise the real packager without a wasm toolchain.

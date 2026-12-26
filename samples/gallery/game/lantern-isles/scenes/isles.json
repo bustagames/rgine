@@ -1,7 +1,7 @@
 {
  "version": 1,
  "id": "isles",
- "script": "game/lantern-isles/scripts/isles.rhai",
+ "gameplay": "gallery-lantern-isles",
  "fixed_camera": true,
  "vertical_fov": 48,
  "min_horizontal_fov": 50,

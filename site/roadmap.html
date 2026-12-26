@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Roadmap · Rgine</title>
-  <meta name="description" content="Where games run today, and what is planned for future versions.">
+  <title>Road to 1.0 · Rgine</title>
+  <meta name="description" content="The planned feature packages and release gates for each Rgine minor version through 1.0.">
   <link rel="icon" type="image/svg+xml" href="../assets/logo.svg?v=bfcdf7a0">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -19,30 +19,84 @@
     </nav>
   </header>
   <main>
-    <div class="wrap title"><h1>Roadmap</h1><p>Where games run today, and what is planned for future versions.</p></div>
+    <div class="wrap title">
+      <h1>Road to 1.0</h1>
+      <p>Feature packages planned after 0.2. These version numbers describe intended scope, not dates or a promise that unfinished work already runs. Each minor version ships when its listed checks pass; patches carry fixes within that package. The <a href="features.html">features page</a> describes implemented behavior.</p>
+    </div>
     <section>
       <div class="wrap group">
-        <h2>Platforms</h2>
-        <dl class="targets">
-          <div><dt>Web</dt><dd>WebGPU with WebGL2 fallback, packaged as a site or an itch.io ZIP</dd><dd class="state">Available</dd></div>
-          <div><dt>macOS</dt><dd>Native app on Metal</dd><dd class="state">Available</dd></div>
-          <div><dt>Linux</dt><dd>Native player on Vulkan</dd><dd class="state">Available</dd></div>
-          <div><dt>Windows</dt><dd>Native player on Vulkan</dd><dd class="state">Preview</dd></div>
-          <div><dt>Android and iOS</dt><dd>Development builds, with iOS in the simulator</dd><dd class="state">Preview</dd></div>
-        </dl>
+        <h2>Release sequence</h2>
+        <ol class="release-map">
+          <li class="release current" id="v02">
+            <div class="release-head"><span class="release-number">0.2</span><span class="release-state">Current development line</span></div>
+            <div><h3>Rust engine foundation</h3><p>The engine has a CLI, fixed tick replay, Rust game modules, local saves, scene editing, and core 2D and 3D rendering. The gallery and engine fixtures use Rust gameplay. The gallery shows every sample in one grid with tag filters.</p><p class="release-gate"><strong>Release gate</strong> Run the original gallery routes, the migrated acceptance suites, and packaged player checks.</p></div>
+          </li>
+          <li class="release" id="v03">
+            <div class="release-head"><span class="release-number">0.3</span><span class="release-state">Planned</span></div>
+            <div><h3>Gameplay scheduling and iteration</h3><ul>
+              <li>Add bounded, scene-owned tick timers and resumable sequences that the gallery can use for gameplay timing.</li>
+              <li>Let Rust gameplay await asset batches, resume in a stable order, and cancel pending waits when its scene exits. The runtime already loads required scene assets in parallel before activation.</li>
+              <li>Extend the current Rust rebuild and restart workflow with recovery from failed builds and resuming from compatible saves.</li>
+            </ul><p class="release-gate"><strong>Exit gate</strong> A sample replays scheduled gameplay and asset completion consistently in native and browser players.</p></div>
+          </li>
+          <li class="release" id="v04">
+            <div class="release-head"><span class="release-number">0.4</span><span class="release-state">Planned</span></div>
+            <div><h3>Complete the project workflow</h3><ul>
+              <li>Finish create, import, edit, preview, rebuild, replay and export flows through both CLI and MCP, with recoverable failed edits.</li>
+              <li>Broaden reproducible cooking and improve versioned Unity, Godot and Unreal import reports.</li>
+            </ul><p class="release-gate"><strong>Exit gate:</strong> a fresh project completes the full agent and developer loop without an interpreter or local-only setup.</p></div>
+          </li>
+          <li class="release" id="v05">
+            <div class="release-head"><span class="release-number">0.5</span><span class="release-state">Planned</span></div>
+            <div><h3>Installable games on every target</h3><ul>
+              <li>Finish the desktop, Android, iOS and browser export and startup matrix, including installed save upgrades and release diagnostics.</li>
+              <li>Validate touch, physical controllers, remapping, localized native HUDs, audio output and accessibility on representative devices.</li>
+              <li>Verify target budgets, package contents, optional services and the supported WebGPU/WebGL2 browser matrix.</li>
+            </ul><p class="release-gate"><strong>Exit gate:</strong> a standalone sample installs, plays, saves and resumes on Windows, macOS, Linux, Android, iOS and web.</p></div>
+          </li>
+          <li class="release" id="v06">
+            <div class="release-head"><span class="release-number">0.6</span><span class="release-state">Planned</span></div>
+            <div><h3>Production graphics</h3><ul>
+              <li>Complete PBR texture sets and material IDs, HDR and tone mapping, local shadows, and reference captures across rendering backends.</li>
+              <li>Add baked lightmaps, light and reflection probes, area lighting and configurable post-processing.</li>
+              <li>Finish portable and higher rendering tiers: precomputed lighting for web and mobile, dynamic global illumination where desktop hardware supports it, and explicit fallbacks.</li>
+            </ul><p class="release-gate"><strong>Exit gate:</strong> the same authored scene has measured visual, GPU, memory and package results at every supported tier.</p></div>
+          </li>
+          <li class="release" id="v07">
+            <div class="release-head"><span class="release-number">0.7</span><span class="release-state">Planned</span></div>
+            <div><h3>Scale under a production workload</h3><ul>
+              <li>Use a high-end pilot to set measured entity, content, frame-time and memory targets.</li>
+              <li>Extend streaming and mesh detail selection, add occlusion culling and additional batching where pilot profiles show a limit.</li>
+              <li>Profile physics, animation, asset cooking and scene changes while retaining the lean portable profile.</li>
+            </ul><p class="release-gate"><strong>Exit gate:</strong> the pilot and the small sample both meet documented CPU, GPU, memory and iteration budgets.</p></div>
+          </li>
+          <li class="release" id="v08">
+            <div class="release-head"><span class="release-number">0.8</span><span class="release-state">Planned</span></div>
+            <div><h3>Effects and authoring</h3><ul>
+              <li>Add authored GPU particles and visual effects with bounded lifetime, capacity and portable fallbacks.</li>
+              <li>Complete game-supplied material shader inputs for movable meshes, lights and parameters, with tier-specific fallbacks and useful compile errors.</li>
+              <li>Evaluate a visual scene and UI editor against the pilot; if built, it must share the CLI/MCP formats, validation and undoable edits.</li>
+            </ul><p class="release-gate"><strong>Exit gate:</strong> effects and authoring changes replay, render and export consistently on their declared tiers.</p></div>
+          </li>
+          <li class="release" id="v09">
+            <div class="release-head"><span class="release-number">0.9</span><span class="release-state">Planned</span></div>
+            <div><h3>Release candidate and coverage</h3><ul>
+              <li>Close the remaining checklist gates with hosted CI, an itch.io draft, wider browsers and physical device runs.</li>
+              <li>Define compatibility and upgrade rules for projects, saves, module APIs and cooked data; verify clean and incremental builds.</li>
+              <li>Audit dependency licenses, notices, package sizes, diagnostics and performance against recorded baselines.</li>
+            </ul><p class="release-gate"><strong>Exit gate:</strong> all required acceptance lanes pass on the target matrix, with limitations documented.</p></div>
+          </li>
+          <li class="release final-release" id="v10">
+            <div class="release-head"><span class="release-number">1.0</span><span class="release-state">Release gate</span></div>
+            <div><h3>Stable engine release</h3><p>Publish 1.0 only when the <a href="https://github.com/ricardobusta/rgine/blob/main/docs/checklist.md">implementation checklist</a> is complete, the high-end pilot and portable sample meet their budgets, and supported targets have verified install, replay, save and export paths. Publish the compatibility policy, platform limits and migration guidance with the release.</p></div>
+          </li>
+        </ol>
       </div>
     </section>
     <section>
       <div class="wrap group">
-        <h2>Upcoming</h2>
-        <div class="items">
-          <div><h3>Global illumination</h3><p>Baked lightmaps, light probes and dynamic global illumination on desktop.</p></div>
-          <div><h3>HDR and post-processing</h3><p>High dynamic range rendering, area lights, configurable effects and shadows from point and spot lights.</p></div>
-          <div><h3>GPU particles</h3><p>Larger effects simulated on the graphics card.</p></div>
-          <div><h3>Online multiplayer</h3><p>Peer-to-peer play and dedicated servers.</p></div>
-          <div><h3>Visual editor</h3><p>Scene and interface editing on the same project files that agents use.</p></div>
-          <div><h3>Consoles and store services</h3><p>Console targets, Steam features and mobile ads.</p></div>
-        </div>
+        <h2>Driven by games</h2>
+        <div><p>Online multiplayer, advanced navigation and physics, VR, console SDKs and specialized services remain planned capabilities. Their detailed interfaces and delivery order depend on a game that needs them. They are outside the numbered 1.0 gate unless that gate's pilot requires one.</p><p class="roadmap-source">For task-level progress and acceptance evidence, see the <a href="https://github.com/ricardobusta/rgine/blob/main/docs/checklist.md">checklist</a>, <a href="https://github.com/ricardobusta/rgine/blob/main/docs/rust-gameplay.md">Rust migration plan</a> and <a href="https://github.com/ricardobusta/rgine/blob/main/docs/test-plan.md">test plan</a>.</p></div>
       </div>
     </section>
   </main>

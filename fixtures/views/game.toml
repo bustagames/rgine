@@ -17,3 +17,11 @@ ui-two-views-pixel = { path = "ui/views.html" }
 
 [tests]
 two_views = "tests/switch.json"
+
+[[modules]]
+id = "fixture-views"
+crate = "gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["two-views", "two-views-pixel"]
+capabilities = ["presentation", "scene-state"]

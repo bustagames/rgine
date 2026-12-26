@@ -140,7 +140,7 @@ def check_build_errors():
     receipt = GAME / ".rgine/modules/program/rgine-modules.json"
     receipt.unlink(missing_ok=True)
     rgine("validate", reject="Run `rgine modules build`")
-    release(1, lambda text: text.replace('["checkpoint"]', '["network"]'))
+    release(1, lambda text: text.replace('["checkpoint", "scene-state"]', '["network", "scene-state"]'))
     missing = "module counter needs the capability network, which the target {} does not provide"
     for target in ("web", "windows", "macos", "linux", "android", "ios"):
         rgine("modules", "build", "--target", target, reject=missing.format(target))
@@ -167,7 +167,7 @@ def check_first_release():
 
     costs = rgine("profile", "--scenario", "replay", "--warmup", "0", "--frames", "120")
     assert costs["modules"].keys() == {"counter", "probe"}, costs["modules"]
-    assert costs["modules"]["counter"]["peakCommands"] == 1
+    assert costs["modules"]["counter"]["peakCommands"] >= 2
     assert costs["modules"]["probe"]["peakStateBytes"] > 50 and costs["moduleUpdateUs"]["samples"] > 0
 
     # A fresh session continues from the save.

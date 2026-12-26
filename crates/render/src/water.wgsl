@@ -40,9 +40,9 @@ fn colour(input: Out) -> vec3<f32> {
     let flow = p + .11 * sin(p.yx * 3.4 + t * .64) + .047 * sin(p * 6.2 - t * .79);
     let ripples = vec2<f32>(sin(flow.x * 17.2 + flow.y * 21.3 + t * 3.7),
                             sin(flow.y * 28. + flow.x * 9.7 - t * 4.4));
-    let slope = waves(p, t).yz + .028 * ripples * (1. - smoothstep(5., 22., dist));
+    let slope = waves(p, t).yz + .014 * ripples * (1. - smoothstep(5., 22., dist));
     let n = normalize(vec3<f32>(-slope.x, 1., -slope.y));
-    let fresnel = .055 + .87 * pow(1. - clamp(dot(n,v), 0., 1.), 5.);
+    let fresnel = .02 + .8 * pow(1. - clamp(dot(n,v), 0., 1.), 5.);
     var sky = scene.skyHorizon.rgb;
     if scene.direction.w > 0. {
         sky = sky_radiance(reflect(-v,n), scene.skyTop, scene.skyHorizon, scene.sunlight.rgb, l, t);
@@ -58,12 +58,10 @@ fn colour(input: Out) -> vec3<f32> {
     }
     let coverage = select(0., mirror.a, scene.surface.z > 0.);
     let environment = mix(sky, reflected, coverage);
-    let glint = pow(max(0., dot(reflect(-l,n),v)), 180.);
-    let lace = 1. - smoothstep(.025, .16, abs(ripples.x + ripples.y * .72));
-    let caustic = lace * (1. - smoothstep(2., 12., dist));
+    let glint = pow(max(0., dot(reflect(-l,n),v)), 64.);
     let visibility = sunlight_at(input.world);
-    let pool = input.tint * mix(.52, 1., visibility) * (.83 + .17 * n.y + caustic * .48);
-    let surface = mix(pool, environment, fresnel) + scene.sunlight.rgb * visibility * (glint * 1.8 + caustic * .024);
+    let pool = input.tint * mix(.62, 1., visibility) * (.86 + .14 * n.y);
+    let surface = mix(pool, environment, fresnel) + scene.sunlight.rgb * visibility * glint * .32;
     return mix(surface, scene.skyHorizon.rgb, smoothstep(scene.fog.x, scene.fog.y, dist));
 }
 

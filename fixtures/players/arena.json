@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "arena",
-  "script": "arena.rhai",
+  "gameplay": "fixture-players",
   "required": ["ui-arena", "box"],
   "ambient": [0.2, 0.2, 0.25],
   "fixed_camera": true,

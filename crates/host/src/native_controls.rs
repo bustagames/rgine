@@ -599,8 +599,8 @@ mod tests {
         Project::read(|path| {
             Ok(match path {
                 "game.toml" => manifest.clone().into_bytes(),
-                "room.json" => br#"{"version":1,"id":"room","script":"room.rhai"}"#.to_vec(),
-                _ => b"fn update(state, event) { #{state:state} }".to_vec(),
+                "room.json" => br#"{"version":1,"id":"room","static_scene":true}"#.to_vec(),
+                _ => unreachable!("unexpected project file"),
             })
         })
     }

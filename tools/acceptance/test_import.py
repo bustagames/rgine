@@ -295,7 +295,7 @@ transform = Transform3D(1, 0, 0)
                        revision=report["revision"], nextRevision=report["nextRevision"])
         pending = dict(operation=request["operation"], request=request, result=report,
                        batch=plan["batch"], originals={"game.toml": original_manifest,
-                           output.name: None, "import-converted.rhai": None})
+                           output.name: None})
         (transactions / "pending.json").write_text(json.dumps(pending))
         self.assertEqual(self.invoke("recover")["status"], "rolledBack")
         self.assertFalse(output.exists())

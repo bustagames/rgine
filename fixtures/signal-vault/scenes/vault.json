@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "vault",
-  "script": "scripts/vault.rhai",
+  "gameplay": "fixture-signal-vault",
   "spawn": [
     0,
     0.9,

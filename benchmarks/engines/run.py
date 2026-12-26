@@ -39,11 +39,10 @@ BUILT = set()
 
 def rgine(folder, scene, count, warmup, frames, render):
     # Compiled modules stay for the next run.
-    native = scene == "native"
-    project = (HERE / "rgine/.build" if native else Path(folder)) / f"{scene}-{count}"
+    project = HERE / "rgine/.build" / f"{scene}-{count}"
     subprocess.run([sys.executable, HERE / "rgine/generate.py", scene, str(count), "100000", project], check=True)
     program = [ROOT / "target/release/rgine", "--allow-engine-override", "--project", project]
-    if native and project not in BUILT:
+    if project not in BUILT:
         subprocess.run([*program, "modules", "build", "--release"], check=True, stdout=2)
         BUILT.add(project)
     command = [*program, "profile", "--scenario", "work",

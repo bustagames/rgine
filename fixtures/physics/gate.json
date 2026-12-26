@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "gate",
-  "script": "gate.rhai",
+  "gameplay": "fixture-physics",
   "required": ["ui-gate"],
   "physics": {
     "dimension": "2d",

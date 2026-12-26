@@ -54,7 +54,7 @@ pub struct ParticleBurst {
 fn burst_position<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> std::result::Result<[f32; 2], D::Error> {
-    // Rhai keeps integer and floating-point literals in distinct dynamic variants.
+    // Accept both integer and floating-point coordinates.
     #[derive(Deserialize)]
     #[serde(untagged)]
     enum Coordinate {

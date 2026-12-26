@@ -36,6 +36,7 @@ try {
         board.data.columns = columns;
         await writeFile(path, JSON.stringify(board));
     };
+    execFileSync("target/debug/rgine", ["--project", root, "modules", "build", "--target", "web"]);
     server = spawn("target/debug/rgine", ["--project", root, "preview"], {
         stdio:["ignore","pipe","inherit"]
     });
@@ -100,15 +101,20 @@ try {
         assert.deepEqual(await page.evaluate(()=>window.decodedWidths),[width,width+1]);
         assert.equal(transfers,23,"a changed mesh should transfer once");
         await waitCenter(350);
-        const script = join(root, "board.rhai");
-        const source = await readFile(script, "utf8");
-        await writeFile(script, source.replace("state.centerX = left", "state.centerX = 1 + left"));
-        await waitCenter(351);
-        await writeFile(script, source);
-        await waitCenter(350);
-        // Malformed source and a valid document rejected by the script must
-        // both leave the old player interactive until a good edit arrives.
+        const gameplay = join(root, "gameplay/src/lib.rs");
+        const source = await readFile(gameplay, "utf8");
+        assert(source.includes("left + whole(&state[\"column\"])"));
+        await writeFile(gameplay, source.replace("left + whole(&state[\"column\"])",
+            "1 + left + whole(&state[\"column\"])"));
         const status = page.locator("#status");
+        await status.waitFor({state:"visible", timeout:5000 * patience});
+        assert.match(await status.innerText(), /modules build --target web/);
+        await waitCenter(350);
+        await writeFile(gameplay, source);
+        await status.waitFor({state:"hidden", timeout:5000 * patience});
+        await waitCenter(350);
+        // Malformed source and a valid document rejected by gameplay must
+        // both leave the old player interactive until a good edit arrives.
         await writeFile(path,"{");
         await status.waitFor({state:"visible", timeout:5000 * patience});
         assert.match(await status.innerText(), /board.json/);

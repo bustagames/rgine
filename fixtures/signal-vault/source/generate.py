@@ -61,7 +61,7 @@ def generate():
          "components": {"asset": "gate"}},
     ])
     scene = {
-        "version": 1, "id": "vault", "script": "scripts/vault.rhai",
+        "version": 1, "id": "vault", "gameplay": "fixture-signal-vault",
         "spawn": [0, .9, 1.8], "move_speed": 3, "min_horizontal_fov": 72,
         "lighting": {"ambient": [.28, .34, .43], "direction": [-.3, -1, .4],
                      "sunlight": [1.0, .9, .8]},

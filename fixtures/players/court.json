@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "court",
-  "script": "court.rhai",
+  "gameplay": "fixture-players",
   "required": ["ui-court", "box"],
   "ambient": [0.2, 0.2, 0.25],
   "fixed_camera": true,

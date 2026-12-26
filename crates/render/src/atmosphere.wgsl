@@ -53,6 +53,11 @@ fn sky_radiance(ray: vec3<f32>, top: vec4<f32>, horizon: vec4<f32>,
         let light = clamp(.64 + 2.2 * (density - cloud_noise(uv + .16 * direction.xz)), .12, 1.);
         let clouds = mix(horizon.rgb * .61 + top.rgb * .25, vec3<f32>(.64) + .46*sun, light);
         sky_color = mix(sky_color, clouds, coverage * .91);
+        // A thinner, slower cloud deck sits above the broad lower clouds.
+        let high_uv = ray.xz * (5.1 / height) + vec2<f32>(-seconds * .006, -3.7);
+        let high = .68 * cloud_noise(high_uv) + .32 * cloud_noise(high_uv * 2.1);
+        let high_cover = smoothstep(.57, .72, high) * smoothstep(.27, .65, height);
+        sky_color = mix(sky_color, vec3<f32>(.68) + .28 * sun, high_cover * horizon.a * .27);
     }
     return sky_color;
 }

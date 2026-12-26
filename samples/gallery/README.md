@@ -17,9 +17,9 @@ target/debug/rgine --project samples/gallery preview --port 8731
 ```
 
 The menu shows every cover in one grid. Choose a tag such as **2D**, **3D**,
-**Puzzle** or **Racing** to narrow it; choose the same tag or **All** to show
+**Puzzle**, **Racing** or **Pocket** to narrow it; choose the same tag or **All** to show
 every game again. Click a cover to play it, or choose with the arrow keys and
-press **Enter**. The keys 1 to 7 open the larger games at once.
+press **Enter**. The keys 1 to 7 are shortcuts for the first seven games.
 **Escape** or the **Menu** button returns to the menu. If the browser captured
 the mouse, the first Escape releases it.
 
@@ -35,7 +35,15 @@ stays after a restart.
 | 5 | [Verdant Reach](game/verdant-walk/README.md), the graphics benchmark | `meadow` | `walk` |
 | 6 | [Pocket Orchard](game/pocket-orchard/README.md), a small island with trees to tend, offline growth and fake services | `orchard` | `growth`, `fair`, `offline`, `provider`, `clock_rollback`, `save_migration` |
 | 7 | [Ember Depths](game/ember-depths/README.md), a fast shooter with three keys, three guns and enemies that fight back | `depths` | `escape`, `fallen` |
-| — | [Pocket Arcade](game/pocket-arcade/README.md), nine small games with levels on a pixel grid | one per game, or one per level in Prism Rush, Sky Steps and Grove Quest | `arcade_migration` and one per game |
+| — | [Cloudstep](game/cloudstep/README.md), a 2D platformer | `jump` | `jump` |
+| — | [Cargo Cove](game/cargo-cove/README.md), a crate puzzle | `push` | `push` |
+| — | [Prism Rush](game/prism-rush/README.md), a first-person shooter | `aim`, `aim-2`, `aim-3` | `aim` |
+| — | [Twin Posts](game/twin-posts/README.md), an island strategy game | `command` | `command` |
+| — | [Pine Circuit](game/pine-circuit/README.md), an overhead racer | `drive` | `drive` |
+| — | [Foxglove](game/foxglove/README.md), a 2D action RPG | `quest` | `quest` |
+| — | [Sky Steps](game/sky-steps/README.md), a 3D platformer | `leap`, `leap-2`, `leap-3` | `leap` |
+| — | [Mesa Karts](game/mesa-karts/README.md), a 3D racer | `kart` | `kart` |
+| — | [Grove Quest](game/grove-quest/README.md), a 3D action RPG | `grove`, `grove-2`, `grove-3` | `grove` |
 
 The `filters` replay checks tag selection, visible covers and navigation. The
 `tour` replay moves through the menu and opens several games in turn. It
@@ -71,11 +79,12 @@ game/
   shared/          code and assets used by more than one game
   sunwake/
     README.md      controls, notes and commands
-    scenes/  scripts/  ui/  prefabs/  tests/
+    scenes/  gameplay/  ui/  prefabs/  tests/
     assets/        models/, audio/, textures/
     source/        generators and original images
   target-run/  lantern-isles/  crosswalk-city/  verdant-walk/  pocket-orchard/
-  ember-depths/  pocket-arcade/
+  ember-depths/  cloudstep/  cargo-cove/  prism-rush/  twin-posts/
+  pine-circuit/  foxglove/  sky-steps/  mesa-karts/  grove-quest/
 .rgine/            builds, exports, captures and caches, ignored
 ```
 
@@ -100,9 +109,9 @@ overwritten.
    `game/shared/`.
 2. Register its scenes, assets and replays in `game.toml`. IDs are shared by the
    whole project, so add the game's name if one is taken.
-3. Add its first scene and tags to `game/menu/scripts/menu.rhai`, a cover and
+3. Add its first scene and tags to `game/menu/gameplay/src/lib.rs`, a cover and
    its texts to `game/menu/ui/menu.html` and its action to `actions`. Each
    tag button needs a declared action and a visible match in the grid.
-4. Handle `Escape` in each script, return to `menu` and keep `state.saves`.
+4. Handle `Escape` in each Rust game module, return to `menu` and keep `state.saves`.
 5. Start each replay with the menu action. A replay cannot choose its scene.
    Add a visit to `tour`.

@@ -1,7 +1,7 @@
 //! Play one scenario for a long time and compare memory with its warm level.
 use crate::jobs::Progress;
 use anyhow::{Context, Result, ensure};
-use rgine_runtime::{Input, Project, ScriptError, Session};
+use rgine_runtime::{Input, Project, Session, error_code};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
@@ -157,8 +157,8 @@ fn fail_once(session: &mut Session, action: &str) -> Result<()> {
     let error = session
         .step(&input)
         .err()
-        .with_context(|| format!("the script accepted the fault {action}"))?;
-    if error.chain().any(|cause| cause.is::<ScriptError>()) {
+        .with_context(|| format!("the game accepted the fault {action}"))?;
+    if error_code(&error) == "RG-MODULE" {
         return Ok(());
     }
     Err(error)

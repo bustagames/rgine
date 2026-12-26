@@ -89,7 +89,7 @@ def main():
     add("alert-people", "city-alert")
     base["entities"] = entities
     base["free_mouse"] = True
-    base["script"] = "game/crosswalk-city/scripts/city.rhai"
+    base["gameplay"] = "gallery-crosswalk-city"
     base["music"] = {"asset": "music-city", "gain": 0.17}
     base["required"] = ["horn", "siren", "whistle", "coin-sound", "oops", "awaken", "relay"]
     # Pedestrians follow the authored sidewalks and crosswalks, then steer around

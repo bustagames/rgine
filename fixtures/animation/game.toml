@@ -13,3 +13,11 @@ path = "flag.rgm"
 [tests]
 bend = "bend.json"
 lean = "lean.json"
+
+[[modules]]
+id = "fixture-animation"
+crate = "gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["stage"]
+capabilities = ["presentation"]

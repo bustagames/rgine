@@ -36,8 +36,8 @@ scenes load each file. A base name includes its numbered levels and
 | [awaken](game/sunwake/assets/audio/awaken.wav) | `awaken` | 1321 | Plucked strings and bright ringing victory flourish | sunrise, range, orchard, city, aim, grove, isles, depths |
 | [coin-sound](game/shared/assets/audio/coin.wav) | `coin-sound` | 338 | Small brass pickup ping | city, jump, quest, leap, kart, grove, isles, depths |
 | [light-sound](game/shared/assets/audio/light.wav) | `light-sound` | 1310 | Bright glass reward | all arcade |
-| [pop](game/pocket-arcade/assets/audio/pop.wav) | `pop` | 433 | Short double wooden tick | all arcade |
-| [clear](game/pocket-arcade/assets/audio/clear.wav) | `clear` | 1065 | Quick plucked level finish | all arcade |
+| [pop](game/shared/assets/audio/pop.wav) | `pop` | 433 | Short double wooden tick | all arcade |
+| [clear](game/shared/assets/audio/clear.wav) | `clear` | 1065 | Quick plucked level finish | all arcade |
 | [oops](game/shared/assets/audio/oops.wav) | `oops` | 660 | Two low hollow knocks for an error or collision | orchard, city, jump, aim, command, drive, quest, leap, kart, grove, isles, depths |
 | [hop](game/shared/assets/audio/hop.wav) | `hop` | 597 | Soft paw push-off | jump, leap, isles |
 | [boing](game/shared/assets/audio/boing.wav) | `boing` | 650 | Metal board twang | jump, leap, isles |
@@ -67,19 +67,19 @@ scenes load each file. A base name includes its numbered levels and
 | [range-board-b](game/target-run/assets/audio/range-board-b.wav) | `range-board` | 305 | Cork and hollow plank knock | range |
 | [range-bell](game/target-run/assets/audio/range-bell.wav) | `range-bell` | 781 | Cork pop with a brass bullseye bell | range |
 | [range-owl](game/target-run/assets/audio/range-owl.wav) | `range-owl` | 1354 | Cork pop followed by startled wings | range |
-| [splash](game/pocket-arcade/assets/audio/splash.wav) | `splash` | 916 | Splash and scattered drops | push, drive |
-| [crate-slide](game/pocket-arcade/assets/audio/crate-slide.wav) | `crate-slide` | 578 | Dragging wood with a solid stop | push |
-| [shatter](game/pocket-arcade/assets/audio/shatter.wav) | `shatter` | 633 | Brittle glass breaking | aim |
-| [crumble](game/pocket-arcade/assets/audio/crumble.wav) | `crumble` | 1007 | Stone fragments falling | leap |
-| [march](game/pocket-arcade/assets/audio/march.wav) | `march` | 583 | Two quick boots marching | command |
-| [swing](game/pocket-arcade/assets/audio/swing.wav) | `swing` | 406 | Single blade swing | quest, grove |
-| [spin](game/pocket-arcade/assets/audio/spin.wav) | `spin` | 690 | Longer spinning sweep | grove |
-| [count-in](game/pocket-arcade/assets/audio/count-in.wav) | `count-in` | 145 | Mechanical starter click | drive, kart |
-| [race-start](game/pocket-arcade/assets/audio/race-start.wav) | `race-start` | 1134 | Flag and engine kick | drive, kart |
-| [rev](game/pocket-arcade/assets/audio/rev.wav) | `rev` | 1783 | Motor acceleration burst | drive, kart |
-| [skid](game/pocket-arcade/assets/audio/skid.wav) | `skid` | 1478 | Tire squeal | drive, kart |
-| [suspension](game/pocket-arcade/assets/audio/suspension.wav) | `suspension` | 1869 | Heavy landing with gravel scatter | kart |
-| [lap](game/pocket-arcade/assets/audio/lap.wav) | `lap` | 711 | Bell marks a lap | drive, kart |
+| [splash](game/shared/assets/audio/splash.wav) | `splash` | 916 | Splash and scattered drops | push, drive |
+| [crate-slide](game/shared/assets/audio/crate-slide.wav) | `crate-slide` | 578 | Dragging wood with a solid stop | push |
+| [shatter](game/shared/assets/audio/shatter.wav) | `shatter` | 633 | Brittle glass breaking | aim |
+| [crumble](game/shared/assets/audio/crumble.wav) | `crumble` | 1007 | Stone fragments falling | leap |
+| [march](game/shared/assets/audio/march.wav) | `march` | 583 | Two quick boots marching | command |
+| [swing](game/shared/assets/audio/swing.wav) | `swing` | 406 | Single blade swing | quest, grove |
+| [spin](game/shared/assets/audio/spin.wav) | `spin` | 690 | Longer spinning sweep | grove |
+| [count-in](game/shared/assets/audio/count-in.wav) | `count-in` | 145 | Mechanical starter click | drive, kart |
+| [race-start](game/shared/assets/audio/race-start.wav) | `race-start` | 1134 | Flag and engine kick | drive, kart |
+| [rev](game/shared/assets/audio/rev.wav) | `rev` | 1783 | Motor acceleration burst | drive, kart |
+| [skid](game/shared/assets/audio/skid.wav) | `skid` | 1478 | Tire squeal | drive, kart |
+| [suspension](game/shared/assets/audio/suspension.wav) | `suspension` | 1869 | Heavy landing with gravel scatter | kart |
+| [lap](game/shared/assets/audio/lap.wav) | `lap` | 711 | Bell marks a lap | drive, kart |
 
 ## Replace or reuse an effect
 

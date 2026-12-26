@@ -142,6 +142,11 @@ impl<P: Platform> Player<'_, P> {
                 self.game.failures.copy(|text| platform.copy_text(text));
                 Ok(())
             }
+            Ok(Some(Choice::Email)) => {
+                let platform = &mut *self.platform;
+                self.game.failures.email(|uri| platform.open_email(uri));
+                Ok(())
+            }
             Ok(Some(Choice::Restart)) => {
                 if let Some(audio) = &mut self.audio {
                     let _ = audio.clear();

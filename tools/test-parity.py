@@ -73,6 +73,9 @@ def native_preview(cli, route):
 def compare(expected, actual, location, path=""):
     label = location + path
     if type(expected) is not type(actual):
+        if {type(expected), type(actual)} == {float, int}:
+            if abs(expected) <= (1 << 53) - 1 and expected == actual:
+                return  # Exact integer values share one representation in browser JSON.
         raise AssertionError(f"{label}: expected {type(expected).__name__}, got {type(actual).__name__}")
     if isinstance(expected, dict):
         assert expected.keys() == actual.keys(), f"{label}: fields differ {expected.keys() ^ actual.keys()}"

@@ -47,11 +47,11 @@ enum Command {
     AndroidDevice(android_device::Request),
     /// Start a project in the recommended folder layout.
     New(scaffold::New),
-    /// Create and register a scene, script, prefab or HUD.
+    /// Create and register a scene, prefab or HUD.
     Create(scaffold::Create),
     /// Move or rename a registered file and update its references. IDs stay the same.
     Move(scaffold::Move),
-    /// Validate all declared content and compile game scripts.
+    /// Validate all declared content. Run `modules build` after Rust edits.
     Validate,
     /// Plan ordered project changes from a JSON file, without writing source.
     Plan { file: PathBuf },
@@ -112,7 +112,7 @@ enum Command {
         /// Package the web export as an itch.io HTML5 upload ZIP.
         #[arg(long)]
         itch: bool,
-        /// Compact shipped Rhai scripts; native release exports do this by default.
+        /// Enable optional package hardening.
         #[arg(long)]
         harden: bool,
         /// Authenticate and encrypt cooked media in the web package.

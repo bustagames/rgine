@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "stage",
-  "script": "stage.rhai",
+  "gameplay": "fixture-outline",
   "fixed_camera": true,
   "outline": {"color":[1,1,0],"width":12,"fill":[1,1,0],"fill_opacity":0.25},
   "lighting": {"ambient":[1,1,1],"sunlight":[0,0,0]},

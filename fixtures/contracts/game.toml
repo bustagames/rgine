@@ -24,3 +24,11 @@ path = "spatial.wav"
 reflow = "reflow.json"
 offline = "offline.json"
 spatial = "spatial.json"
+
+[[modules]]
+id = "fixture-contracts"
+crate = "gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["board", "bank"]
+capabilities = ["presentation", "scene-state"]

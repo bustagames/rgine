@@ -4,16 +4,14 @@ use crate::workspace::Workspace;
 use addr2line::Loader;
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use object::{Object, ObjectSymbol};
-use rgine_runtime::{Project, ScriptPlace, compact_script, script_line_map};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
 };
 
-const FORMAT: u32 = 1;
+const FORMAT: u32 = 2;
 const INDEX: &str = "archive.json";
 const ANCHOR: &str = "rgine_symbol_anchor";
 
@@ -25,8 +23,6 @@ struct Archive {
     revision: String,
     target: String,
     engine: Value,
-    /// Each script with its line map when the package holds a compact copy.
-    scripts: BTreeMap<String, Option<Vec<ScriptPlace>>>,
     player: Option<String>,
     /// The game's own Rust sources, for games with native modules.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -43,28 +39,15 @@ fn build_id(id: &str) -> Result<&str> {
 
 /// Write the archive for a finished export and return its folder.
 pub(crate) fn write(
-    project: &Project,
+    _project: &rgine_runtime::Project,
     folder: &Path,
     report: &Value,
-    compacted: bool,
     player: Option<&Path>,
 ) -> Result<PathBuf> {
     let text = |key: &str| report[key].as_str().context("incomplete export report");
     let id = build_id(text("buildId")?)?;
     fs::create_dir_all(folder)?;
     let staging = tempfile::tempdir_in(folder)?;
-    let mut scripts = BTreeMap::new();
-    for path in project.scenes.values().map(|scene| &scene.script) {
-        let source = std::str::from_utf8(&project.sources[path])?;
-        let copy = staging.path().join("scripts").join(path);
-        fs::create_dir_all(copy.parent().context("invalid script path")?)?;
-        fs::write(copy, source)?;
-        let map = compacted
-            .then(|| script_line_map(source, &compact_script(source)?))
-            .transpose()
-            .with_context(|| format!("map {path}"))?;
-        scripts.insert(path.clone(), map);
-    }
     let player = player
         .map(|file| -> Result<String> {
             let name = file.file_name().and_then(|name| name.to_str());
@@ -79,7 +62,6 @@ pub(crate) fn write(
         revision: text("revision")?.into(),
         target: text("target")?.into(),
         engine: crate::export::artifact_engine(&report["engine"]),
-        scripts,
         player,
         modules: report.get("nativeModules").cloned(),
     };
@@ -135,9 +117,6 @@ pub fn explain(workspace: &Workspace, folder: Option<&Path>, text: &str) -> Resu
         .context("invalid error line")?;
     let mut result = json!({"buildId":id, "target":archive.target, "revision":archive.revision,
         "engine":archive.engine, "code":code, "message":message});
-    if let Some(script) = script_error(&root, &archive, message)? {
-        result["script"] = script;
-    }
     let stack = addresses(text);
     if !stack.is_empty() {
         match archive
@@ -154,75 +133,6 @@ pub fn explain(workspace: &Workspace, folder: Option<&Path>, text: &str) -> Resu
         }
     }
     Ok(result)
-}
-
-/// `LINE:COLUMN` at the start of `text`.
-fn position(text: &str) -> Option<(usize, usize)> {
-    let digits = |text: &str| text.bytes().take_while(u8::is_ascii_digit).count();
-    let line = digits(text);
-    let rest = text[line..].strip_prefix(':')?;
-    Some((
-        text[..line].parse().ok()?,
-        rest[..digits(rest)].parse().ok()?,
-    ))
-}
-
-fn script_error(root: &Path, archive: &Archive, message: &str) -> Result<Option<Value>> {
-    // Prefer the longest path, because one script path can end with another.
-    let found = archive.scripts.iter().filter_map(|(path, map)| {
-        let at = message.find(&format!("{path}:"))?;
-        let place = position(&message[at + path.len() + 1..])?;
-        Some((path, map, place))
-    });
-    let Some((path, map, place)) = found.max_by_key(|(path, ..)| path.len()) else {
-        return Ok(None);
-    };
-    let source = fs::read_to_string(root.join("scripts").join(path))?;
-    let locate = |place| describe(&source, map.as_deref(), place);
-    let mut result = locate(place)?;
-    result["path"] = json!(path);
-    let mut calls = Vec::new();
-    for part in message.split(", in ").skip(1) {
-        let Some((name, place)) = part.split_once(" called at ") else {
-            continue;
-        };
-        if let Some(place) = position(place) {
-            let mut call = locate(place)?;
-            call["calls"] = json!(name);
-            calls.push(call);
-        }
-    }
-    if !calls.is_empty() {
-        result["callers"] = json!(calls);
-    }
-    Ok(Some(result))
-}
-
-fn describe(source: &str, map: Option<&[ScriptPlace]>, place: (usize, usize)) -> Result<Value> {
-    let (line, column) = match map {
-        None => place,
-        // An error can point inside a token, so use the token that holds it.
-        Some(map) => map
-            .iter()
-            .filter(|[line, column, ..]| (*line, *column) <= place)
-            .max_by_key(|[line, column, ..]| (*line, *column))
-            .map(|[.., line, column]| (*line, *column))
-            .context("the error position is outside the script")?,
-    };
-    let text = source
-        .lines()
-        .nth(line - 1)
-        .context("the error line is outside the script")?;
-    // Script functions cannot nest, so the last definition above holds the line.
-    let function = source.lines().take(line).filter_map(|line| {
-        let line = line.trim_start();
-        let line = line.strip_prefix("private ").unwrap_or(line);
-        line.strip_prefix("fn ")?.split('(').next()
-    });
-    Ok(
-        json!({"line":line, "column":column, "function":function.last().map(str::trim),
-        "source":text.trim()}),
-    )
 }
 
 #[derive(Debug, PartialEq)]
@@ -360,25 +270,6 @@ fn code_start(bytes: &[u8]) -> Result<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn compact_positions_return_to_the_authored_line() -> Result<()> {
-        let source = "// Rules\nfn helper(n) {\n    // Long comment.\n    throw `bad ${n + 1}`;\n}\n\nfn update(s, e) {\n    helper( 7 );\n    #{state: s}\n}\n";
-        let compact = compact_script(source)?;
-        let map = script_line_map(source, &compact)?;
-        let find = |text: &str| -> Result<Value> {
-            let column = compact.find(text).context("missing text")? + 1;
-            describe(source, Some(&map), (1, column))
-        };
-        let thrown = find("throw")?;
-        assert_eq!(thrown["line"], 4);
-        assert_eq!(thrown["function"], "helper");
-        assert_eq!(thrown["source"], "throw `bad ${n + 1}`;");
-        let called = find("helper(7")?;
-        assert_eq!([&called["line"], &called["column"]], [&json!(8), &json!(5)]);
-        assert_eq!(called["function"], "update");
-        Ok(())
-    }
 
     #[test]
     fn names_lose_only_crate_hashes() {

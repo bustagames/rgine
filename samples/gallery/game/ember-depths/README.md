@@ -46,8 +46,9 @@ Reported by the owner; tracked here as each change is verified.
 
 - [x] Turn the gunners' and brutes' arms toward the front of their models.
 - [x] Show a short green droplet burst when an enemy dies.
-- [ ] Make Space jump. It no longer fires; the current level still needs a
-  grounded first-person jump before the binding has its intended action.
+- [x] Make Space jump. The optional grounded camera jump rises once per press,
+  lands on the current level's floor, and leaves ammunition unchanged. Touch
+  players have a Jump button beside Fire.
 - [ ] Explore a second level with platforms and jumping challenges that give
   the jump mechanic a purpose during traversal.
 - [ ] End the second level with a memorable boss fight. Proposed boss concept:

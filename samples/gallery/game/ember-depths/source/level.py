@@ -217,7 +217,7 @@ def build():
         for thing in group:
             thing["at"] = decimals(thing["at"])
     scene = {
-        "version": 1, "id": "depths", "script": "game/ember-depths/scripts/depths.rhai",
+        "version": 1, "id": "depths", "gameplay": "gallery-ember-depths",
         "music": {"asset": "music-depths", "gain": 0.18},
         "required": ["ui-depths", "bolt-a", "bolt-b", "bolt-hit", "blast", "zap", "boom", "splat", "oops", "coin-sound", "key-ring", "door", "lift", "awaken"],
         "spawn": start, "fixed_camera": False, "move_speed": 7.5, "min_horizontal_fov": 92,

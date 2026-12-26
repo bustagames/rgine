@@ -173,6 +173,7 @@ impl Workspace {
             &original,
             &pending.batch,
             pending.request.get("batch").is_none(),
+            &pending.originals,
         )?;
         ensure!(
             candidate.report == pending.result
@@ -261,7 +262,7 @@ impl Workspace {
             revision == project.revision,
             "revision conflict: inspect project again"
         );
-        let candidate = self.candidate(&project, &batch, expected.is_none())?;
+        let candidate = self.candidate(&project, &batch, expected.is_none(), &BTreeMap::new())?;
         if let Some(next) = expected {
             ensure!(
                 candidate.report["nextRevision"] == next,
@@ -276,6 +277,11 @@ impl Workspace {
                 .get(name)
                 .map(|bytes| std::str::from_utf8(bytes).map(str::to_owned))
                 .transpose()?;
+            let original = if name.ends_with(".rs") {
+                Some(fs::read_to_string(&path)?)
+            } else {
+                original
+            };
             ensure!(
                 original.is_some() || !path.try_exists()?,
                 "{name} already exists"

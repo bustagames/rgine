@@ -1,12 +1,109 @@
-use crate::{MAX_COMMANDS, ModuleErrorV1, PoseV1, StateV1};
+use crate::{MAX_COMMANDS, Map, ModuleErrorV1, PoseV1, StateV1};
 use serde_json::Value;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TileEditV1 {
+    pub layer: String,
+    pub cell: [i32; 2],
+    pub tile: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct CrowdControlV1 {
+    pub count: Option<u32>,
+    pub tick: Option<f64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ServiceRequestV1 {
+    pub capability: String,
+    pub attempt: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClipPlayV1 {
+    pub clip: String,
+    pub blend_ticks: u32,
+    pub start_tick: u32,
+    pub restart: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PresentationCueV1 {
+    pub text: String,
+    pub ticks: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PhysicsOpV1 {
+    Move,
+    Velocity,
+    Impulse,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PhysicsCommandV1 {
+    pub op: PhysicsOpV1,
+    pub vector: Vec<f64>,
+}
+
+/// One burst from an emitter declared by the scene.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ParticleBurstV1 {
+    pub emitter: String,
+    pub position: [f32; 2],
+    pub count: usize,
+}
+
+/// A rectangle with an optional alternate atlas and drawing transforms.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StyledSpriteV1 {
+    pub rect: [i32; 6],
+    pub atlas: Option<String>,
+    pub rotation: f32,
+    pub pivot: Option<[f32; 2]>,
+    pub scale: [f32; 2],
+    pub flip: [bool; 2],
+    pub tint: [f32; 3],
+    pub opacity: f32,
+}
+
+impl StyledSpriteV1 {
+    pub fn new(rect: [i32; 6]) -> Self {
+        Self {
+            rect,
+            atlas: None,
+            rotation: 0.,
+            pivot: None,
+            scale: [1.; 2],
+            flip: [false; 2],
+            tint: [1.; 3],
+            opacity: 1.,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum SpriteV1 {
+    Rect([i32; 6]),
+    Styled(StyledSpriteV1),
+}
 
 /// A request that the engine checks and applies after the whole tick succeeds.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum CommandV1 {
+    /// Project the owner's state to the scene HUD and inspector.
+    SceneState(Value),
+    /// Project per-screen presentation state without changing shared gameplay.
+    ViewState(Value),
+    /// Enter another declared scene after this tick.
+    Transition(String),
     /// Save the game with the state that this tick commits. Needs `checkpoint`.
     Checkpoint,
+    /// Save scene-owned data together with module states. Only the scene owner
+    /// may request it, and it needs `checkpoint`.
+    CheckpointData(Value),
     /// Place a movable entity for this tick. Needs `presentation`.
     Pose { entity: String, pose: PoseV1 },
     /// Place the main camera: position, then yaw and pitch in degrees. Needs
@@ -14,6 +111,57 @@ pub enum CommandV1 {
     Camera([f64; 5]),
     /// Play a sound asset or an audio cue. Needs `presentation`.
     Sound(String),
+    /// Select a mesh frame for an entity. Needs `presentation`.
+    Frame { entity: String, index: u32 },
+    /// Enable or disable a scene entity. Needs `presentation`.
+    Active { entity: String, active: bool },
+    /// Draw rectangles from the scene's default sprite atlas. Needs `presentation`.
+    Sprites(Vec<[i32; 6]>),
+    /// Draw plain and styled sprites in the given order.
+    DrawSprites(Vec<SpriteV1>),
+    /// Scroll sprites in logical pixels.
+    SpriteCamera([i32; 2]),
+    /// Move the scene tilemap in logical pixels. Needs `presentation`.
+    TilemapOffset([i32; 2]),
+    /// Replace edited tiles of the scene tilemap. Needs `presentation`.
+    Tiles(Vec<TileEditV1>),
+    /// Drive named crowds with deterministic counts and clocks. Needs `presentation`.
+    Crowds(Map<String, CrowdControlV1>),
+    /// Set the poses of secondary cameras. Needs `presentation`.
+    Cameras(Map<String, [f64; 5]>),
+    /// Select a skeleton clip for one entity. Needs `presentation`.
+    Animation { entity: String, play: ClipPlayV1 },
+    /// Outline scene entities in the listed order. Needs `presentation`.
+    Highlight(Vec<String>),
+    /// Hold a declared asset beyond this scene. Needs `presentation`.
+    Retain {
+        key: String,
+        asset: String,
+        scenes: Option<u32>,
+        evictable: bool,
+    },
+    /// Release a named retention lease. Needs `presentation`.
+    Release(String),
+    /// Replace the current scene's explicitly streamed assets.
+    Stream(Vec<String>),
+    /// Set many movable poses in one bounded request. Needs `presentation`.
+    Poses(Map<String, PoseV1>),
+    /// Show temporary text without saving it. Needs `presentation`.
+    Present(Vec<PresentationCueV1>),
+    /// Play a positioned sound asset. Needs `presentation`.
+    SpatialSound { asset: String, position: [f64; 3] },
+    /// Emit scene particles. Needs `presentation`.
+    EmitParticles(Vec<ParticleBurstV1>),
+    /// Write a bounded development log entry after a step commits.
+    Log(String),
+    /// Apply a batch of declared physics body commands. Needs `physics`.
+    Physics(Map<String, PhysicsCommandV1>),
+    /// Save the physics journal with a checkpoint. Needs `physics` and `checkpoint`.
+    SavePhysics,
+    /// Restore physics from a saved journal. Needs `physics`.
+    RestorePhysics(Value),
+    /// Ask an optional platform service to start an attempt. Needs `services`.
+    Service(ServiceRequestV1),
 }
 
 /// The result of one update. Nothing in it takes effect if any participant of

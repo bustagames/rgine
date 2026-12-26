@@ -4,7 +4,7 @@ use crate::{
     controls::{Controls, Values, validate_sources},
     math::sin_cos,
     modules::Modules,
-    script::{Changes, LOCAL_EVENT, LOCAL_INPUT, ScriptState, json_fits},
+    scene_state::{Changes, SceneState, json_fits},
     spatial_audio::SpatialAudio,
 };
 use anyhow::{Context, Result, ensure};
@@ -177,13 +177,15 @@ pub struct Snapshot {
     pub blocked: bool,
     pub viewport: Viewport,
     pub position: [f32; 3],
+    #[serde(skip)]
+    pub vertical_speed: f32,
     pub yaw: f32,
     pub pitch: f32,
     pub target: Option<String>,
-    pub state: ScriptState,
+    pub state: SceneState,
     /// State of the scene's `view` function. It belongs to this screen.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub view_state: Option<ScriptState>,
+    pub view_state: Option<SceneState>,
     /// Committed state of each native module that has run.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub modules: BTreeMap<String, Value>,
@@ -193,7 +195,7 @@ pub struct Snapshot {
     pub module_digest: Option<String>,
     /// The script's part of the last checkpoint, for a module that saves alone.
     #[serde(skip)]
-    pub(crate) script_save: Option<Value>,
+    pub(crate) scene_save: Option<Value>,
     /// The selected locale, or an empty string without localization.
     #[serde(skip)]
     pub locale: String,
@@ -296,60 +298,22 @@ pub struct Session {
     #[cfg(not(target_arch = "wasm32"))]
     particle_timer: Option<Option<std::time::Duration>>,
     overflowed: Vec<crate::Pool>,
-    log: ScriptLog,
+    log: RuntimeLog,
     modules: Modules,
     /// The asset that a host is loading ahead, and its missing sources.
     preload: Option<(String, Vec<String>)>,
 }
 
-/// Script output waits here until its tick commits or fails. A tick that only
-/// paused to load content runs again, so its first output is dropped.
+/// Logs emitted by the session after a committed tick.
 #[derive(Default)]
-struct ScriptLog {
+struct RuntimeLog {
     log: crate::Log,
     quiet: bool,
     off: bool,
-    waiting: std::cell::RefCell<Vec<(String, u64, String, crate::script::Output)>>,
 }
 
-impl ScriptLog {
-    fn collect(&self, frame: &Snapshot, path: &str, script: &crate::Script) {
-        if self.off {
-            return;
-        }
-        let output = script.take_output();
-        if output.is_empty() {
-            return;
-        }
-        let mut waiting = self.waiting.borrow_mut();
-        waiting.extend(
-            output
-                .into_iter()
-                .map(|line| (frame.scene.clone(), frame.tick, path.to_owned(), line)),
-        );
-    }
-
-    fn settle(&mut self, result: &Result<()>, retry: bool) {
-        let waiting = self.waiting.get_mut();
-        if waiting.is_empty() {
-            return;
-        }
-        let paused = retry
-            || result.as_ref().is_err_and(|error| {
-                error.is::<crate::AssetRequest>() || error.is::<crate::DecodeRequest>()
-            });
-        for (scene, tick, path, output) in waiting.drain(..) {
-            if paused {
-                continue;
-            }
-            let source = match output.line {
-                Some(line) => format!("{path}:{line}"),
-                None => path,
-            };
-            self.log
-                .write(output.level, &scene, tick, &source, &output.text);
-        }
-    }
+impl RuntimeLog {
+    fn settle(&mut self, _result: &Result<()>, _retry: bool) {}
 }
 
 impl Session {
@@ -386,6 +350,7 @@ impl Session {
                 insets: [0; 4],
             },
             position: scene.spawn,
+            vertical_speed: 0.,
             yaw: scene.yaw,
             pitch: 0.,
             target: None,
@@ -393,7 +358,7 @@ impl Session {
             view_state: None,
             modules: BTreeMap::new(),
             module_digest: None,
-            script_save: None,
+            scene_save: None,
             locale: default_locale(&project.manifest),
             local_player: 0,
             sprites: Vec::new(),
@@ -433,7 +398,7 @@ impl Session {
             #[cfg(not(target_arch = "wasm32"))]
             particle_timer: None,
             overflowed: Vec::new(),
-            log: ScriptLog::default(),
+            log: RuntimeLog::default(),
             preload: None,
         })
     }
@@ -562,7 +527,20 @@ impl Session {
         );
         self.modules.check()?;
         ensure!(
-            self.project.manifest.modules == candidate.manifest.modules
+            self.project.manifest.modules.len() == candidate.manifest.modules.len()
+                && self
+                    .project
+                    .manifest
+                    .modules
+                    .iter()
+                    .zip(&candidate.manifest.modules)
+                    .all(|(active, next)| {
+                        active.id == next.id
+                            && active.path == next.path
+                            && active.interface == next.interface
+                            && active.state_version == next.state_version
+                            && active.capabilities == next.capabilities
+                    })
                 && self.project.module_sources == candidate.module_sources,
             "native modules changed. Run `rgine modules build` and restart"
         );
@@ -1106,7 +1084,13 @@ impl Session {
         if !next.suspended {
             next.tick += 1;
             let scene = &self.project.scenes[&next.scene];
-            advance(scene, &mut next, controls.all.movement, controls.all.look);
+            advance(
+                scene,
+                &mut next,
+                controls.all.movement,
+                controls.all.look,
+                controls.all.actions.iter().any(|action| action == "jump"),
+            );
             next.target = pick(scene, &next);
         }
         next.sound = None;
@@ -1127,6 +1111,8 @@ impl Session {
                 &service_step.events,
                 (&self.modules, &self.log),
             )?;
+            let module_logs = std::mem::take(&mut update.modules.logs);
+            let log_scene = next.scene.clone();
             let service_request = update.services.pop();
             if let Some(request) = &service_request {
                 self.services.validate_request(&service_step, request)?;
@@ -1194,7 +1180,7 @@ impl Session {
             next.modules = update.modules.states;
             next.module_digest = update.modules.digest;
             next.checkpoint = update.checkpoint;
-            next.keep_script_save(&self.project.manifest);
+            next.keep_scene_save(&self.project.manifest);
             next.apply_activity(scene, update.active);
             if !left_scene && !scene.streamed_lod_entities.is_empty() {
                 next.select_lod(scene);
@@ -1247,7 +1233,7 @@ impl Session {
                             .save_physics
                             .then(|| next.checkpoint.as_mut().expect("validated checkpoint"));
                         world.advance(update.physics, !next.suspended, save)?;
-                        next.keep_script_save(&self.project.manifest);
+                        next.keep_scene_save(&self.project.manifest);
                     }
                 }
                 if !scene.skeletons.is_empty() && (!next.suspended || !update.animations.is_empty())
@@ -1297,6 +1283,17 @@ impl Session {
             self.services
                 .commit(service_step, service_request, left_scene);
             self.controls = controls;
+            if !self.log.quiet && !self.log.off {
+                for (source, message) in module_logs {
+                    self.log.log.write(
+                        crate::Level::Info,
+                        &log_scene,
+                        next.tick,
+                        &source,
+                        &message,
+                    );
+                }
+            }
         }
         let last = std::mem::replace(&mut self.frame, next);
         let crowds = !self.project.scenes[&self.frame.scene].crowds.is_empty();
@@ -1313,7 +1310,7 @@ fn activate(
     assets: &mut Residency,
     controls: &Controls,
     modules: &Modules,
-    log: &ScriptLog,
+    log: &RuntimeLog,
 ) -> Result<SceneSimulation> {
     #[cfg(feature = "scene-inspector")]
     {
@@ -1324,6 +1321,7 @@ fn activate(
         .get(&frame.scene)
         .with_context(|| format!("unknown scene {}", frame.scene))?;
     frame.position = scene.spawn;
+    frame.vertical_speed = 0.;
     frame.blocked = false;
     frame.yaw = scene.yaw;
     frame.pitch = 0.;
@@ -1409,7 +1407,7 @@ fn activate(
     frame.sound_playback = playback;
     if change.checkpoint.is_some() {
         frame.checkpoint = change.checkpoint;
-        frame.keep_script_save(&project.manifest);
+        frame.keep_scene_save(&project.manifest);
     }
     simulation.animation.play(scene, &change.animations);
     simulation.place_feet(scene, frame);
@@ -1476,79 +1474,38 @@ fn dispatch(
     frame: &Snapshot,
     phase: &str,
     (input, controls): (&Input, &Controls),
-    (_simulation, animation): (&SceneSimulation, &crate::animation::Animation),
+    (_simulation, _animation): (&SceneSimulation, &crate::animation::Animation),
     service_events: &[crate::ServiceResult],
-    (modules, log): (&Modules, &ScriptLog),
+    (modules, _log): (&Modules, &RuntimeLog),
 ) -> Result<Changes> {
     let scene = &project.scenes[&frame.scene];
-    let target = scene
-        .entities
-        .iter()
-        .find(|e| Some(&e.id) == frame.target.as_ref());
-    // Modules and the script see the same committed values, and none sees what
-    // another one returns in this tick.
-    let mut module_tick = modules.run(project, frame, phase, controls)?;
-    let saved = input
-        .saved
-        .as_ref()
-        .map(|saved| crate::modules::script_part(&project.manifest, saved));
-    let (origin, direction) = frame.view();
-    let aim = json!({"origin":origin.to_array(), "direction":direction.to_array()});
-    let mut event = json!({"phase":phase,"tick":frame.tick,"seed":frame.seed,"dt":1./TICK_RATE as f64,
-        "data":(phase != "step").then_some(&scene.data),
-        "target":target,"aim":aim,"input":controls,"viewport":frame.viewport,"calendar":frame.calendar,
-        "modules":frame.modules,"services":service_events,"animations":animation.actors_event(scene)});
-    #[cfg(feature = "scene-inspector")]
-    if let Some(target) = target {
-        event["target"]["position"] = json!(frame.scene_position(target));
-    }
-    // Every documented field is present, because reading a missing one is an error.
-    for (name, value) in [
-        ("pointers", json!(input.pointers)),
-        ("touch", json!(input.touch)),
-        ("saved", json!(saved)),
-        ("viewport", json!(input.viewport)),
-        ("calendar", json!(input.calendar)),
-        ("lifecycle", json!(input.lifecycle)),
-    ] {
-        event["input"][name] = value;
-    }
-    #[cfg(any(feature = "physics-2d", feature = "physics-3d"))]
-    let event = {
-        let mut event = event;
-        event["physics"] = Value::Null;
-        if let Some(world) = &_simulation.world {
-            event["physics"] = world.snapshot(phase == "step" && !frame.suspended);
-            event["physics"]["active"] = json!(phase == "step" && !frame.suspended);
-        }
-        event
-    };
-    let script = &project.scripts[&frame.scene];
-    let changes = if script.has_view() {
-        let mut shared = event.clone();
-        let fields = shared.as_object_mut().expect("event object");
-        fields.retain(|name, _| !LOCAL_EVENT.contains(&name.as_str()));
-        let fields = shared["input"].as_object_mut().expect("event input");
-        fields.retain(|name, _| !LOCAL_INPUT.contains(&name.as_str()));
-        let changes = script.update(&frame.state, &shared, !log.quiet);
-        changes.and_then(|mut changes| {
-            // The next scene presents itself when it is entered.
-            if changes.scene.is_none() {
-                let mut event = event;
-                event["locale"] = json!(frame.locale);
-                event["local_player"] = json!(frame.local_player);
-                let empty = json!({}).into();
-                let view = frame.view_state.as_ref().unwrap_or(&empty);
-                script.view(&mut changes, view, &event)?;
-            }
-            Ok(changes)
-        })
-    } else {
-        script.update(&frame.state, &event, !log.quiet)
-    };
-    log.collect(frame, &scene.script, script);
-    let mut changes = changes?;
-    module_tick.merge(project, frame, &mut changes, script.has_view())?;
+    // Rust modules see the previous committed snapshot. Their outputs are
+    // validated together before the session applies any part of this tick.
+    let mut module_tick = modules.run(
+        project,
+        frame,
+        phase,
+        controls,
+        input.saved.as_ref(),
+        crate::modules::ModuleEvents {
+            input,
+            services: service_events,
+            #[cfg(feature = "game-modules")]
+            animations: _animation.playback_report(scene),
+            physics: {
+                #[cfg(any(feature = "physics-2d", feature = "physics-3d"))]
+                {
+                    _simulation.world.as_ref().map(|world| world.snapshot(true))
+                }
+                #[cfg(not(any(feature = "physics-2d", feature = "physics-3d")))]
+                {
+                    None
+                }
+            },
+        },
+    )?;
+    let mut changes: Changes = serde_json::from_value(json!({"state": &frame.state}))?;
+    module_tick.merge(project, frame, &mut changes, false)?;
     changes.modules = module_tick;
     #[cfg(any(feature = "physics-2d", feature = "physics-3d"))]
     {
@@ -1578,28 +1535,28 @@ fn dispatch(
     ensure!(
         changes.active.is_empty() || changes.scene.is_none(),
         "{}: apply entity activation in the current scene before changing scenes",
-        scene.script
+        scene.id
     );
     for id in changes.active.keys() {
         ensure!(
             scene.entities.iter().any(|entity| &entity.id == id),
             "{}: unknown entity {id} in active",
-            scene.script
+            scene.id
         );
     }
     ensure!(
         changes.animations.is_empty() || changes.scene.is_none(),
         "{}: select animations in the current scene before changing scenes",
-        scene.script
+        scene.id
     );
     crate::animation::validate_plays(scene, &changes.animations)
-        .with_context(|| scene.script.clone())?;
+        .with_context(|| scene.id.clone())?;
     for (id, pose) in &changes.poses {
         ensure!(
             scene.entities.iter().any(|e| e.movable && &e.id == id)
                 && pose.iter().all(|&n| (n as f32).is_finite()),
             "{}: invalid pose for {id}",
-            scene.script
+            scene.id
         );
     }
     for (id, index) in &changes.frames {
@@ -1607,7 +1564,7 @@ fn dispatch(
         ensure!(
             entity.is_some_and(|e| *index as usize <= e.components.frames.len()),
             "{}: {id} has no mesh frame {index}",
-            scene.script
+            scene.id
         );
     }
     for (id, control) in &changes.crowds {
@@ -1617,42 +1574,42 @@ fn dispatch(
                     && control.tick.is_none_or(|tick| tick.abs() <= 1.0e12)
             }),
             "{}: crowds names an unknown crowd {id}, or a count or tick out of range",
-            scene.script
+            scene.id
         );
     }
     ensure!(
         changes.highlight.len() <= crate::MAX_HIGHLIGHTS,
         "{}: highlight can name at most {} entities",
-        scene.script,
+        scene.id,
         crate::MAX_HIGHLIGHTS
     );
     for id in &changes.highlight {
         let entity = scene.entities.iter().find(|e| &e.id == id);
-        let entity = entity
-            .with_context(|| format!("{}: unknown entity {id} in highlight", scene.script))?;
+        let entity =
+            entity.with_context(|| format!("{}: unknown entity {id} in highlight", scene.id))?;
         ensure!(
             entity.components.can_highlight(),
             "{}: highlight needs a solid mesh or a coloured box. {id} has neither",
-            scene.script
+            scene.id
         );
     }
     if let Some(camera) = changes.camera {
         ensure!(
             crate::display::valid_pose(&camera),
             "{}: invalid camera",
-            scene.script
+            scene.id
         );
     }
     for (id, pose) in &changes.cameras {
         ensure!(
             scene.views.iter().any(|view| view.id == *id && !view.main),
             "{}: cameras has no camera {id}. Set the pose of the main camera in camera",
-            scene.script
+            scene.id
         );
         ensure!(
             crate::display::valid_pose(pose),
             "{}: invalid pose for camera {id}",
-            scene.script
+            scene.id
         );
     }
     crate::sprite::validate(scene, &changes.sprites)?;
@@ -1708,7 +1665,13 @@ fn dispatch(
     Ok(changes)
 }
 
-fn advance(scene: &Scene, frame: &mut Snapshot, movement: [f32; 2], look: [f32; 2]) {
+fn advance(
+    scene: &Scene,
+    frame: &mut Snapshot,
+    movement: [f32; 2],
+    look: [f32; 2],
+    jump_pressed: bool,
+) {
     if scene.fixed_camera {
         return;
     }
@@ -1745,6 +1708,20 @@ fn advance(scene: &Scene, frame: &mut Snapshot, movement: [f32; 2], look: [f32; 
         }
     }
     frame.position = pos.to_array();
+    if let Some(jump) = scene.jump {
+        let floor = scene.spawn[1];
+        if jump_pressed && frame.position[1] <= floor + 0.0001 && frame.vertical_speed <= 0. {
+            frame.vertical_speed = jump.speed;
+        }
+        if frame.vertical_speed != 0. {
+            frame.vertical_speed -= jump.gravity / TICK_RATE as f32;
+            frame.position[1] += frame.vertical_speed / TICK_RATE as f32;
+            if frame.position[1] <= floor {
+                frame.position[1] = floor;
+                frame.vertical_speed = 0.;
+            }
+        }
+    }
 }
 
 pub fn view_direction(yaw: f32, pitch: f32) -> Vec3 {
@@ -1791,11 +1768,11 @@ impl<'a> From<&'a Value> for HudValues<'a> {
 }
 
 impl Snapshot {
-    fn keep_script_save(&mut self, manifest: &Manifest) {
+    fn keep_scene_save(&mut self, manifest: &Manifest) {
         if !manifest.modules.is_empty()
             && let Some(payload) = &self.checkpoint
         {
-            self.script_save = Some(crate::modules::script_part(manifest, payload));
+            self.scene_save = Some(crate::modules::scene_part(manifest, payload));
         }
     }
 

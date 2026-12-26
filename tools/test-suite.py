@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -28,14 +29,31 @@ WEB = {
     "fixtures/players": ["players"],
     "fixtures/signal-vault": ["signal-vault"],
     "samples/gallery": ["sunwake", "target-run", "save-recovery",
-                        "orchard", "verdant", "decode", "arcade", "stream", "loading"],
+                        "orchard", "verdant", "decode", "gallery-grid", "stream", "loading"],
 }
+
+
+def git_bash(git=None):
+    """Find Git for Windows Bash without selecting the Windows WSL launcher."""
+    git = git if git is not None else shutil.which("git")
+    roots = Path(git).resolve().parents if git else ()
+    for root in roots:
+        for relative in ("bin/bash.exe", "usr/bin/bash.exe"):
+            bash = root / relative
+            if bash.is_file():
+                return str(bash)
+    for variable in ("ProgramFiles", "ProgramFiles(x86)"):
+        if folder := os.environ.get(variable):
+            bash = Path(folder) / "Git/bin/bash.exe"
+            if bash.is_file():
+                return str(bash)
+    raise FileNotFoundError("Git for Windows bash.exe is required to run Rgine shell tools")
 
 
 def run(*args, capture=False, timeout=1800):
     command = list(map(str, args))
     if os.name == "nt" and command[0] in {"tools/cargo", "tools/build-web", "tools/build-windows", "tools/check"}:
-        command.insert(0, "bash")
+        command.insert(0, git_bash())
     print("+", " ".join(command), flush=True)
     result = subprocess.run(command, check=True, text=True, timeout=timeout,
                             stdout=subprocess.PIPE if capture else None)
@@ -57,7 +75,8 @@ def native():
         "--features", "desktop-player", "--lib", "native_")
     if sys.platform != "win32":
         # Pixel checks that ordinary test runs skip for lack of an adapter.
-        run("tools/cargo", "test", "--locked", "-p", "rgine-render", "--lib", "--", "--ignored")
+        run("tools/cargo", "test", "--locked", "-p", "rgine-render", "--features", "game-modules",
+            "--lib", "--", "--ignored")
     desktop = {"darwin": "macos", "linux": "linux", "win32": "windows"}.get(sys.platform)
     if desktop:
         run("tools/cargo", "clippy", "--locked", "-p", "rgine-render",
@@ -68,6 +87,7 @@ def native():
 
 
 def web():
+    run("node", "tools/test-crash-email.mjs")
     run("node", "tools/test-pointer-queue.mjs")
     run("node", "tools/test-sounds.mjs")
     run("tools/cargo", "build", "--locked", "-p", "rgine")
@@ -78,7 +98,7 @@ def web():
         for dimension in ("2d", "3d"):
             for package in ("parry", "rapier"):
                 assert (f"\n{package}{dimension} " in notices) == (dimension in features), (features, package)
-    run(PYTHON, "tools/test-cook.py")
+    run(PYTHON, "tools/test-cook.py", "--web")
     run(PYTHON, "tools/test-jobs.py", "--host", "target/web-host")
     with tempfile.TemporaryDirectory(dir="target", prefix="browser-") as temporary:
         root = Path(temporary)
@@ -91,6 +111,9 @@ def web():
             folder = root / project
             folder.parent.mkdir(exist_ok=True)
             archive = root / (project + ".zip")
+            if "[[modules]]" in (Path(project) / "game.toml").read_text(encoding="utf8"):
+                for options in ((), ("--target", "web")):
+                    run(CLI, "--project", project, "modules", "build", *options, timeout=1800)
             export = [CLI, "--project", project, "export", "--development", "--itch", "--output"]
             run(*export, archive, capture=True)
             run(PYTHON, "tools/test-itch-package.py", archive)
@@ -116,6 +139,8 @@ def web():
                 run("node", f"tools/test-{test}.mjs", folder, timeout=240 * PATIENCE)
         run("tools/build-web", "--inspector", "physics-2d,physics-3d")
         inspected = root / "inspected"
+        run(CLI, "--project", "fixtures/physics", "modules", "build", "--target", "web",
+            "--inspector", timeout=1800)
         run(CLI, "--project", "fixtures/physics", "export", "--development", "--inspector",
             "--output", inspected, capture=True)
         run("node", "tools/test-inspector.mjs", inspected, timeout=240 * PATIENCE)
@@ -142,6 +167,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("lane", choices=["all", *LANES], nargs="?", default="quick")
     args = parser.parse_args()
+    os.environ.setdefault("RGINE_MODULE_TARGET_DIR", str(ROOT / "target/module-runners"))
     report = Path(f"target/test-results/{args.lane}.json")
     report.parent.mkdir(parents=True, exist_ok=True)
     results = {"platform": platform.platform(), "lanes": {}}

@@ -21,7 +21,7 @@ for index in range(256):
 scene = {
     "version": 1,
     "id": "field",
-    "script": "scripts/field.rhai",
+    "gameplay": "fixture-instance-grid",
     "presentation_capacity": 8,
     "required": ["marker", "ui-field"],
     "spawn": [0, 1.1, 3.7],

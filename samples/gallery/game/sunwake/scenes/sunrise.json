@@ -6,7 +6,7 @@
     0.96,
     -1.5
   ],
-  "script": "game/sunwake/scripts/sunrise.rhai",
+  "gameplay": "gallery-sunwake",
   "fixed_camera": true,
   "min_horizontal_fov": 72,
   "music": {

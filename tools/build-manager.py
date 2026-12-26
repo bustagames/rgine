@@ -77,16 +77,14 @@ def desktop(cli, project, allow_override):
     build_button.grid(row=1, column=3, pady=(4, 8))
     strip = ttk.Frame(settings)
     strip.pack(fill="x")
-    harden_value = tk.BooleanVar()
     encrypt_value = tk.BooleanVar()
     inspector_value = tk.BooleanVar()
     override_value = tk.BooleanVar(value=allow_override)
-    harden = ttk.Checkbutton(strip, text="Compact scripts", variable=harden_value)
     encrypt = ttk.Checkbutton(strip, text="Encrypt media", variable=encrypt_value)
     inspector = ttk.Checkbutton(strip, text="Scene inspector", variable=inspector_value)
     override = ttk.Checkbutton(strip, text="Allow engine override",
                               variable=override_value)
-    for button in (harden, encrypt, inspector, override):
+    for button in (encrypt, inspector, override):
         button.pack(side="left", padx=(0, 14))
     protection_value = tk.StringVar()
     ttk.Label(settings, textvariable=protection_value, style="Muted.TLabel", wraplength=680).pack(anchor="w")
@@ -170,14 +168,12 @@ def desktop(cli, project, allow_override):
         for widget in (profiles, targets):
             widget.configure(state="disabled" if running else "readonly")
         modes.configure(state="disabled" if running or profile else "readonly")
-        for widget in (harden, encrypt):
-            widget.configure(state="normal" if web and not profile and not running else "disabled")
+        encrypt.configure(state="normal" if web and not profile and not running else "disabled")
         debug = web and not profile and mode_value.get() == "development"
         inspector.configure(state="normal" if debug and not running else "disabled")
         override.configure(state="normal" if mode_value.get() == "development" and not running else "disabled")
         if profile:
             options = profile.get("options", {}).get(target, {})
-            harden_value.set(options.get("harden", False))
             encrypt_value.set(options.get("encrypt_assets", False))
             inspector_value.set(options.get("inspector", False))
             flagged = [ios_problem] if ios_problem else []
@@ -185,8 +181,7 @@ def desktop(cli, project, allow_override):
                 if target and key != target:
                     continue
                 flags = profile.get("options", {}).get(key, {})
-                active = [label for field, label in (("harden", "compact scripts"),
-                          ("encrypt_assets", "encrypted media"), ("inspector", "scene inspector"),
+                active = [label for field, label in (("encrypt_assets", "encrypted media"), ("inspector", "scene inspector"),
                           ("version_label", "version label")) if flags.get(field)]
                 if active:
                     flagged.append(f"{manager.TARGET_LABELS[key]} · {', '.join(active)}")
@@ -197,7 +192,6 @@ def desktop(cli, project, allow_override):
         else:
             protection_value.set(ios_problem)
             if not web or reset_target:
-                harden_value.set(False)
                 encrypt_value.set(False)
             if not debug or reset_target:
                 inspector_value.set(False)
@@ -287,7 +281,7 @@ def desktop(cli, project, allow_override):
         target = target_for_label.get(target_value.get())
         mode = mode_value.get()
         allow = override_value.get() and mode == "development"
-        args = (cli, project, profile, target, mode, harden_value.get(), encrypt_value.get(),
+        args = (cli, project, profile, target, mode, encrypt_value.get(),
                 allow, inspector_value.get())
 
         def complete(result):

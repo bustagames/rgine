@@ -17,7 +17,7 @@ for face, triangle in enumerate(triangles):
         influences = {"root":1} if face < 2 else (
             {"root":.5,"tip":.5} if index in (2,3) else {"tip":1})
         weights.append([dict(joint=joint,weight=weight) for joint,weight in influences.items()])
-scene = dict(version=1,id="stage",script="stage.rhai",fixed_camera=True,spawn=[0,.25,3],
+scene = dict(version=1,id="stage",gameplay="fixture-animation",fixed_camera=True,spawn=[0,.25,3],
     entities=[dict(id="flag",position=[0,0,0],movable=True,components={"asset":"flag"},
                    skin={"skeleton":"flag","weights":weights})],
     skeletons={"flag":{"joints":[{"id":"tip","parent":"root","translation":[0,.45,0]},{"id":"root"}],

@@ -163,26 +163,71 @@ fn independent_save_connections_deduplicate_concurrent_claims_and_protect_newer_
     Ok(())
 }
 
+#[cfg(feature = "game-modules")]
 #[test]
 fn entity_activation_survives_reload_and_rejects_partial_updates() -> Result<()> {
-    use rgine_runtime::{Input, Project, Session};
+    use rgine_module_api::{
+        CommandV1, GameModuleV1, ModuleErrorV1, ModuleV1, StateV1, TickInputV1, TickOutputV1,
+    };
+    use rgine_runtime::{Input, LinkedModule, Project, Session};
+
+    struct Activity;
+    impl GameModuleV1 for Activity {
+        fn update(
+            &self,
+            input: TickInputV1,
+            state: StateV1,
+        ) -> std::result::Result<TickOutputV1, ModuleErrorV1> {
+            let mut output = TickOutputV1::state(state.into_value());
+            let active = if input.action("off") {
+                Some(false)
+            } else if input.action("on") || input.action("bad") {
+                Some(true)
+            } else {
+                None
+            };
+            if let Some(active) = active {
+                output.request(CommandV1::Active {
+                    entity: "panel".into(),
+                    active,
+                })?;
+            }
+            if input.action("bad")
+                || input
+                    .data
+                    .as_ref()
+                    .is_some_and(|data| data["bad_enter"] == true)
+            {
+                output.request(CommandV1::Active {
+                    entity: "unknown".into(),
+                    active: false,
+                })?;
+            }
+            Ok(output)
+        }
+    }
+    static ACTIVITY: ModuleV1 = ModuleV1 {
+        id: "activity",
+        state_version: 1,
+        create: || Box::new(Activity),
+    };
+    static LINKED: [LinkedModule; 1] = [LinkedModule {
+        module: &ACTIVITY,
+        source: "test",
+    }];
+    #[unsafe(no_mangle)]
+    fn rgine_game_modules() -> &'static [LinkedModule] {
+        &LINKED
+    }
 
     let scene = json!({
-        "id": "room", "version": 1, "script": "room.rhai",
+        "id": "room", "version": 1, "gameplay": "activity",
         "spawn": [0, 0.9, 0], "entities": [{
             "id": "panel", "position": [0, 1.2, -1],
             "components": {"bounds": [2, 2, 0.2], "solid": true}
         }]
     });
-    let source = r#"
-        fn update(s, e) {
-            if "off" in e.input.actions { return #{state:#{}, active:#{panel:false}}; }
-            if "on" in e.input.actions { return #{state:#{}, active:#{panel:true}}; }
-            if "bad" in e.input.actions { return #{state:#{}, active:#{panel:true, unknown:false}}; }
-            #{state:s}
-        }
-    "#;
-    let load = |source: &str, scene: &serde_json::Value| {
+    let load = |scene: &serde_json::Value| {
         Project::read(|path| match path {
             "game.toml" => Ok(br#"version = 1
 name = "Room"
@@ -191,10 +236,15 @@ entry = "room"
 actions = ["off", "on", "bad"]
 [scenes]
 room = "room.json"
+[[modules]]
+id = "activity"
+interface = "v1"
+state_version = 1
+scenes = ["room"]
+capabilities = ["presentation"]
 "#
             .to_vec()),
             "room.json" => Ok(serde_json::to_vec(scene)?),
-            "room.rhai" => Ok(source.as_bytes().to_vec()),
             _ => anyhow::bail!("unknown fixture source {path}"),
         })
     };
@@ -202,7 +252,7 @@ room = "room.json"
         actions: vec![name.into()],
         ..Default::default()
     };
-    let mut session = Session::start(load(source, &scene)?, 1)?;
+    let mut session = Session::start(load(&scene)?, 1)?;
     assert_eq!(session.snapshot()["target"], "panel");
 
     session.step(&action("off"))?;
@@ -215,12 +265,14 @@ room = "room.json"
     assert!(error.to_string().contains("unknown entity unknown"));
     assert_eq!(session.snapshot(), disabled);
 
-    let failed_script = source.replace("#{state:s}", r#"#{state:s, active:#{missing:false}}"#);
-    assert!(session.reload(load(&failed_script, &scene)?).is_err());
+    let mut invalid_enter = scene.clone();
+    invalid_enter["data"] = json!({"bad_enter":true});
+    assert!(session.reload(load(&invalid_enter)?).is_err());
     assert_eq!(session.snapshot(), disabled);
 
-    let compatible = format!("{source}\n// compatible edit");
-    session.reload(load(&compatible, &scene)?)?;
+    let mut compatible = scene.clone();
+    compatible["data"] = json!({"edition":2});
+    session.reload(load(&compatible)?)?;
     assert_ne!(
         session.snapshot()["appliedRevision"],
         disabled["appliedRevision"]
@@ -234,9 +286,9 @@ room = "room.json"
     session.step(&action("off"))?;
     let mut removed = scene.clone();
     removed["entities"] = json!([]);
-    session.reload(load(source, &removed)?)?;
+    session.reload(load(&removed)?)?;
     assert!(session.snapshot().get("inactiveEntities").is_none());
-    session.reload(load(source, &scene)?)?;
+    session.reload(load(&scene)?)?;
     assert_eq!(session.snapshot()["target"], "panel");
     Ok(())
 }

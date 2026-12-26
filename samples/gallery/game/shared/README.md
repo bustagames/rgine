@@ -1,0 +1,7 @@
+# Shared gallery files
+
+These files are reused by individual gallery samples: the play HUD, common sound cues and meshes, small asset generators, reusable Rust gameplay helpers, and the legacy checkpoint migration route.
+
+The gallery has one menu and one grid of samples. The optional Pocket tag is a filter, not a separate game collection. Each sample owns its scene, authored route, generated art and music under its own folder.
+
+Older saves keep their `arcade` record so progress and best scores survive the Rust migration. See the [gallery save format](../../README.md#saves).

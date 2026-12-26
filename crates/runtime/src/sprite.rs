@@ -1,4 +1,4 @@
-//! Scripted quads in the logical pixels of the main view.
+//! Gameplay quads in the logical pixels of the main view.
 use crate::Scene;
 use anyhow::{Context, Result, ensure};
 use schemars::JsonSchema;
@@ -14,7 +14,7 @@ pub enum Sprite {
 }
 
 // Read the common six-integer form directly, without buffering each sprite
-// to try both alternatives. Rhai's tuple reader otherwise ignores excess items.
+// to try both alternatives, and reject extra coordinates.
 impl<'de> Deserialize<'de> for Sprite {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         struct ReadSprite;
@@ -40,7 +40,7 @@ impl<'de> Deserialize<'de> for Sprite {
             }
 
             fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Sprite, A::Error> {
-                // Normalize Rhai integer and float literals and check tuple lengths.
+                // Validate the named fields and coordinate lengths.
                 let fields = serde_json::Value::deserialize(MapAccessDeserializer::new(map))?;
                 serde_json::from_value(fields)
                     .map(Sprite::Styled)
@@ -156,7 +156,7 @@ pub(crate) fn validate(scene: &Scene, sprites: &[Sprite]) -> Result<()> {
     for (i, sprite) in sprites.iter().enumerate() {
         sprite
             .validate(scene)
-            .with_context(|| format!("{}: sprites[{i}]", scene.script))?;
+            .with_context(|| format!("{}: sprites[{i}]", scene.id))?;
     }
     Ok(())
 }

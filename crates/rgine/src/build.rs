@@ -74,11 +74,6 @@ impl<'a> Selection<'a> {
             .collect())
     }
 
-    /// Native releases always ship compact scripts. Other builds ask for it.
-    fn compacts_scripts(&self) -> bool {
-        self.options.harden || (self.mode == BuildMode::Release && !self.target.is_web())
-    }
-
     pub fn suffix(&self) -> &'static str {
         match self.target {
             ExportTarget::ItchHtml5Zip => ".zip",
@@ -108,6 +103,10 @@ impl<'a> Selection<'a> {
         output: &Path,
         progress: &Progress,
     ) -> Result<Value> {
+        ensure!(
+            !self.options.harden,
+            "script hardening was retired with Rhai; use --encrypt-assets for web media"
+        );
         project.check_tier(self.target.cook_target())?;
         rgine_render::ui_html::check_project(project)?;
         let release = self.mode == BuildMode::Release;
@@ -152,7 +151,6 @@ impl<'a> Selection<'a> {
             project,
             &folder,
             &report,
-            self.compacts_scripts(),
             file.is_file().then_some(file.as_path()),
         )?;
         report["symbols"] = json!(symbols);
@@ -215,7 +213,6 @@ impl<'a> Selection<'a> {
                 host,
                 output,
                 development,
-                harden: self.compacts_scripts(),
                 profile_name: self.name,
             }
             .run(workspace, project, engine, progress);
@@ -229,7 +226,6 @@ impl<'a> Selection<'a> {
                 host,
                 output,
                 development,
-                harden: self.compacts_scripts(),
                 profile_name: self.name,
             }
             .run(workspace, project, engine, progress);
@@ -239,7 +235,6 @@ impl<'a> Selection<'a> {
             output,
             development,
             itch: self.target == ExportTarget::ItchHtml5Zip,
-            harden: self.options.harden,
             encrypt_assets: self.options.encrypt_assets,
             inspector: self.options.inspector,
             version_label: self.options.version_label,
@@ -295,41 +290,4 @@ pub fn run_profile(
     );
     fs::rename(staging.path(), &output)?;
     Ok(json!({"profile":name, "revision":project.revision, "path":output, "artifacts":artifacts}))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn native_releases_compact_scripts_by_default() {
-        let compacts = |target, mode, harden| {
-            Selection {
-                name: None,
-                target,
-                mode,
-                options: BuildOptions {
-                    harden,
-                    ..Default::default()
-                },
-                symbols: None,
-            }
-            .compacts_scripts()
-        };
-        for target in [
-            ExportTarget::Macos,
-            ExportTarget::Linux,
-            ExportTarget::Windows,
-            ExportTarget::Android,
-        ] {
-            assert!(compacts(target, BuildMode::Release, false));
-            assert!(!compacts(target, BuildMode::Development, false));
-            assert!(compacts(target, BuildMode::Development, true));
-        }
-        assert!(!compacts(
-            ExportTarget::WebStatic,
-            BuildMode::Release,
-            false
-        ));
-    }
 }

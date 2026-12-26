@@ -7,11 +7,12 @@ import {join} from "node:path";
 import {hostBuild, launchChrome, patience} from "./browser-host.mjs";
 
 const root = await mkdtemp(join(tmpdir(), "rgine-errors-"));
+execFileSync("target/debug/rgine",
+    ["--project", "fixtures/failures", "modules", "build", "--target", "web"]);
 const builds = {};
 for (const profile of ["development", "release"]) {
     const output = join(root, profile);
-    // Only the release build has compact scripts, whose errors all name line 1.
-    const options = profile === "release" ? ["--harden", "--symbols", join(root, "symbols")] : [];
+    const options = profile === "release" ? ["--symbols", join(root, "symbols")] : [];
     execFileSync("target/debug/rgine",
         ["--project", "fixtures/failures", "export", "--development", ...options, "--output", output]);
     // A release export needs a clean pinned engine. The page reads only this field.
@@ -21,7 +22,7 @@ for (const profile of ["development", "release"]) {
     builds[profile] = {index, ...await hostBuild(output)};
 }
 
-// Look up copied text with the archive that the export kept.
+// Look up copied text with the separate archive that the export kept.
 function explain(text) {
     return JSON.parse(execFileSync("target/debug/rgine",
         ["--project", "fixtures/failures", "explain-error", "--symbols", join(root, "symbols")], {input:text}));
@@ -90,17 +91,22 @@ async function exercise(context, profile, mode) {
     await page.waitForTimeout(150);
     assert.equal(await state("ticks"), stopped, "the simulation ran behind the window");
     let text = await details();
-    assert.match(text, release
-        ? /^RG-SCRIPT: stage\.rhai:1:\d+: Runtime error: injected failure, in broken_rule called at 1:\d+/
-        : /^RG-SCRIPT: stage\.rhai:3:5: Runtime error: injected failure, in broken_rule called at 11:25/);
+    assert.match(text, /^RG-MODULE: module fixture-failures failed in step: injected: injected failure/);
     if (release) {
-        const {script} = explain(text);
-        assert.deepEqual([script.path, script.line, script.column, script.function, script.source],
-            ["stage.rhai", 3, 5, "broken_rule", 'throw "injected failure";']);
-        assert.deepEqual([script.callers[0].line, script.callers[0].function], [11, "update"]);
+        const resolved = explain(text);
+        assert.equal(resolved.code, "RG-MODULE");
+        assert.equal(resolved.buildId, index.buildId);
+        assert.match(resolved.message, /injected failure/);
     }
     assert(text.includes(`Build: ${index.buildId} (${profile})`) && text.includes("Project: " + index.revision), text);
     assert.match(text, /Scene: stage, tick \d+, seed 42/);
+    const email = panel.locator('a[data-error="email"]');
+    assert.equal(await email.count(), 1);
+    const draft = new URL(await email.getAttribute("href"));
+    assert.equal(draft.protocol, "mailto:");
+    assert.equal(draft.pathname, index.reportEmail);
+    assert.equal(draft.searchParams.get("subject"), index.name + " crash report");
+    assert.equal(draft.searchParams.get("body"), text);
     const shown = await panel.locator("p").first().innerText();
     assert.equal(shown.includes("injected failure"), !release, "release wording is meant for players");
     assert.equal(await panel.locator('[data-error="count"]').isVisible(), false);
@@ -120,10 +126,10 @@ async function exercise(context, profile, mode) {
     assert.equal(await state("stuck"), false);
     assert.equal(await page.locator("#rgine-error-count").count(), release ? 0 : 1);
 
-    // Printed lines reach the console only in development.
+    // Committed module logs reach the console only in development.
     await page.keyboard.press("7");
     await progress();
-    assert.equal(console_.some(line => line.includes("stage.rhai:24")), !release);
+    assert.equal(console_.some(line => line.includes("fixture-failures") && line.includes("printed line")), !release);
 
     // The same error again reuses its count. A misspelled key is an error in both modes.
     await page.keyboard.press("1");
@@ -133,11 +139,11 @@ async function exercise(context, profile, mode) {
     await panel.waitFor({state:"detached"});
     await page.keyboard.press("3");
     await panel.waitFor();
-    assert.match(await details(), /stage\.rhai:\d+:\d+: Property not found: tikcs/);
+    assert.match(await details(), /^RG-MODULE: module fixture-failures failed in step: field: missing field tikcs/);
     await choice("resume").click();
     await progress();
 
-    // A full pool stops development. Release counts it and plays on.
+    // A full particle pool stops development. Release counts it and plays on.
     await page.keyboard.press("5");
     if (release) {
         await progress();

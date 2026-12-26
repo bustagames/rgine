@@ -18,6 +18,10 @@ class Cli(unittest.TestCase):
 
     def cli(self, *args, reject=None):
         result = subprocess.run([CLI, "--project", self.root, *args], text=True, capture_output=True, timeout=30)
+        if args[0] in {"test", "profile"} and "rgine modules build" in result.stderr:
+            self.build_modules()
+            result = subprocess.run([CLI, "--project", self.root, *args], text=True,
+                                    capture_output=True, timeout=30)
         self.assertNotIn("panicked", result.stderr)
         if reject:
             self.assertGreater(result.returncode, 0, args)
@@ -25,6 +29,9 @@ class Cli(unittest.TestCase):
             return
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
+
+    def build_modules(self):
+        subprocess.run([CLI, "--project", self.root, "modules", "build"], check=True, timeout=600)
 
     def test_validation_rejects_malformed_scenarios_without_rewriting_sources(self):
         path = self.root / "crossing.json"
@@ -88,6 +95,7 @@ class Cli(unittest.TestCase):
                 self.cli(*compare, reject=f"incompatible profiles: {field}")
 
     def test_mcp_retries_preserve_events_and_match_the_cli(self):
+        self.build_modules()
         with subprocess.Popen([CLI, "--project", self.root, "mcp"], text=True,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE) as server:
             def tool(name, **args):
@@ -102,7 +110,7 @@ class Cli(unittest.TestCase):
                 return result["structuredContent"]
             try:
                 caps = tool("project_inspect", view="capabilities")["content"]["physics"]
-                self.assertEqual(caps["buildWeb"], "tools/build-web physics-2d,physics-3d")
+                self.assertEqual(caps["buildWeb"], "rgine modules build --target web")
                 self.assertEqual(tool("project_inspect", view="schemas")["content"], self.cli("schemas"))
                 self.assertEqual(tool("preview_start", seed=12)["physics"]["tick"], 0)
                 for _ in range(10):

@@ -150,7 +150,7 @@ def scene(solids):
     # The ring's stand sinks and clears the lane to the lens.
     points[0]["sinks"] = True
     return {
-        "id": "court", "version": 1, "spawn": [0, .9, 11.4], "script": "game/sunwake/scripts/sanctuary.rhai",
+        "id": "court", "version": 1, "spawn": [0, .9, 11.4], "gameplay": "gallery-sunwake",
         "fixed_camera": False, "min_horizontal_fov": 64, "move_speed": 4.5,
         "music": {"asset": "music-sunwake", "gain": 0.21},
         "required": ["ui-court", "chime", "turn", "light-sound"],

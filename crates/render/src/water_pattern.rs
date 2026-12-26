@@ -261,7 +261,6 @@ front={path="front.rgm"}
 "#
                 .to_vec(),
                 "room.json" => serde_json::to_vec(&scene)?,
-                "room.rhai" => b"fn update(s,e) { #{state:s} }".to_vec(),
                 "atlas.png" => atlas.clone(),
                 "textured.rgm" => quad(true, 4., [1.; 3]),
                 "back.rgm" => quad(false, 4., [1., 0., 0.]),
@@ -296,7 +295,7 @@ front={path="front.rgm"}
     }
 
     fn scene(entities: Value) -> Value {
-        json!({"id":"room", "version":1, "script":"room.rhai", "fixed_camera":true,
+        json!({"id":"room", "version":1,"static_scene":true, "fixed_camera":true,
             "spawn":[0,0,0], "ambient":[0,0,0],
             "lighting":{"ambient":[1,1,1],"sunlight":[0,0,0]}, "entities":entities})
     }

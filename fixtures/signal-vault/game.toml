@@ -17,3 +17,11 @@ ui-vault-complete = { path = "ui/complete.html" }
 
 [tests]
 escape = "tests/escape.json"
+
+[[modules]]
+id = "fixture-signal-vault"
+crate = "gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["vault-title", "vault", "vault-complete"]
+capabilities = ["presentation", "scene-state"]

@@ -19,6 +19,30 @@ from project import CLI, ProjectCase, ROOT
 
 
 class Distribution(ProjectCase):
+    def setUp(self):
+        super().setUp()
+        self.static_scene()
+
+    def test_m2_22_crash_report_email(self):
+        self.write()
+        self.assertNotIn("report_email", self.invoke("validate"))
+        self.manifest = 'report_email = "reports@example.test"\n' + self.manifest
+        (self.root / "game.toml").write_text(self.manifest)
+        self.invoke("validate")
+        host = self.root.parent / "host"
+        host.mkdir()
+        for name in ("rgine_render.js", "rgine_render_bg.wasm", "NOTICES.txt"):
+            (host / name).write_text("synthetic export host")
+        output = self.root.parent / "web"
+        self.invoke("export", "--development", "--target", "web",
+                    "--host", host, "--output", output)
+        index = json.loads((output / "project.json").read_text())
+        self.assertEqual(index["reportEmail"], "reports@example.test")
+        for address in ("bad", "a@", "a@-example.test", "a@example.test?subject=bad", "a b@example.test"):
+            (self.root / "game.toml").write_text(
+                self.manifest.replace("reports@example.test", address))
+            self.invoke("validate", reject="report_email")
+
     def test_m2_1_project_icons(self):
         self.write()
         host = self.root.parent / "host"
@@ -298,7 +322,7 @@ targets = ["web-static", "itch-html5-zip"]
             self.assertTrue(artifact["current"])
             self.assertEqual(artifact["profile"], "playtest")
             self.assertEqual(artifact["revision"], result["revision"])
-        self.script += "\n// changed after export"
+        self.scene["data"] = {"changedAfterExport": True}
         self.write()
         current = json.loads(subprocess.check_output([*manager, "--list"], text=True))
         self.assertTrue(all(not artifact["current"] for artifact in current["artifacts"]))
@@ -341,9 +365,8 @@ targets = ["web-static", "itch-html5-zip"]
 mode = "development"
 targets = ["web-static", "itch-html5-zip"]
 [build_profiles.playtest.options.itch-html5-zip]
-harden = true
+version_label = true
 '''
-        self.script = "/* cue for package test " + "content " * 512 + "*/ fn update(s,e) { #{state:s} }"
         self.write()
         discovered = self.invoke("build-profiles")["profiles"]
         self.assertEqual(discovered["playtest"]["targets"], ["web-static", "itch-html5-zip"])
@@ -357,14 +380,12 @@ harden = true
         with zipfile.ZipFile(zipped) as archive:
             web = json.loads((static / "project.json").read_text())
             itch = json.loads(archive.read("project.json"))
-            self.assertEqual(itch["protection"]["scripts"], "rhai-compact")
-            self.assertNotIn("protection", web)
+            self.assertIn("versionLabel", itch)
+            self.assertNotIn("versionLabel", web)
             for manifest in (web, itch):
                 self.assertEqual(manifest["buildProfileName"], "playtest")
                 self.assertEqual(manifest["buildProfile"], "development")
                 self.assertNotIn("build_profiles", manifest)
-            authored = (static / web["files"]["stage.rhai"]).read_text()
-            self.assertIn("cue for package test", authored)
             self.assertNotIn(b"build_profiles", archive.read(itch["files"]["game.toml"]))
         subset = self.invoke("build", "--profile", "playtest", "--target", "web-static",
                              "--web-host", host)
@@ -372,11 +393,10 @@ harden = true
         self.invoke("build", "--profile", "playtest", "--target", "macos", reject="not in build profile")
         published = set(builds.iterdir())
         original = self.manifest
-        compact_size = result["artifacts"][1]["uncompressedBytes"]
-        self.assertGreater(result["artifacts"][0]["uncompressedBytes"], compact_size)
+        smaller = min(artifact["uncompressedBytes"] for artifact in result["artifacts"])
         self.manifest = original.replace('["web-static", "itch-html5-zip"]',
                                          '["itch-html5-zip", "web-static"]')
-        self.manifest += f"\n[budgets.web]\nmax_uncompressed_bytes = {compact_size}\n"
+        self.manifest += f"\n[budgets.web]\nmax_uncompressed_bytes = {smaller - 1}\n"
         self.write()
         self.invoke("build", "--profile", "playtest", "--web-host", host, reject="size budget exceeded")
         self.assertEqual(set(builds.iterdir()), published)
@@ -389,18 +409,10 @@ harden = true
         self.write()
         self.invoke("validate", reject="options for an unselected target")
 
-        # Every target can compact scripts. Only web can encrypt.
         native = original.replace('["web-static", "itch-html5-zip"]', '["macos"]')
         self.manifest = native.replace("options.itch-html5-zip", "options.macos")
         self.write()
-        self.invoke("validate")
-        self.manifest = self.manifest.replace("harden = true", "encrypt_assets = true")
-        self.write()
-        self.invoke("validate", reject="asset encryption requires a web target")
-        self.manifest = native.replace("options.itch-html5-zip", "options.android").replace(
-            '["macos"]', '["android"]')
-        self.write()
-        self.invoke("validate")
+        self.invoke("validate", reject="version label requires a web target")
 
     def test_m2_38_version_label(self):
         host = self.root.parent / "host"
@@ -441,49 +453,31 @@ version_label = true
 
     def test_m2_11_compact_zip_replay(self):
         self.copy_project("fixtures/contracts")
-        script = self.root / "board.rhai"
+        source = self.root / "gameplay/src/lib.rs"
         marker = b"local_comment_only_4703"
-        script.write_bytes(b"/* " + marker + b" */\n" + script.read_bytes())
-        original = script.read_bytes()
+        original = source.read_bytes() + b"\n// " + marker + b"\n"
+        source.write_bytes(original)
         expected = self.invoke("test", "--scenario", "reflow")
-        host = self.root.parent / "host"
-        host.mkdir()
-        for name in ("rgine_render.js", "rgine_render_bg.wasm", "NOTICES.txt"):
-            (host / name).write_text("archive unit fixture")
-        destination = self.root / "hardened.zip"
-        arguments = ("export", "--development", "--itch", "--harden", "--host", host)
+        destination = self.root.parent / "modules.zip"
+        arguments = ("export", "--development", "--itch")
         report = self.invoke(*arguments, "--output", destination)
-        copy = self.root.parent / "repeat.zip"
-        self.invoke(*arguments, "--output", copy)
-        self.assertEqual(copy.read_bytes(), destination.read_bytes())
+        repeated = self.root.parent / "repeat.zip"
+        self.invoke(*arguments, "--output", repeated)
+        self.assertEqual(repeated.read_bytes(), destination.read_bytes())
         with zipfile.ZipFile(destination) as archive:
             html = archive.read("index.html").decode()
             self.assertIn("If you opened index.html directly, serve this folder", html)
             self.assertNotIn("Loading…", html)
             index = json.loads(archive.read("project.json"))
-            protection = index["protection"]
-            self.assertEqual(protection, report["protection"])
-            self.assertEqual(protection["scripts"], "rhai-compact")
-            self.assertLess(protection["packagedScriptBytes"], protection["originalScriptBytes"])
-            packaged = self.root.parent / "replay"
-            packaged.mkdir()
-            for path, digest in index["files"].items():
-                (packaged / path).parent.mkdir(parents=True, exist_ok=True)
-                (packaged / path).write_bytes(archive.read(digest))
-            self.assertNotIn(marker, (packaged / script.name).read_bytes())
+            self.assertEqual(index["buildId"], report["buildId"])
+            self.assertNotIn("gameplay/src/lib.rs", index["files"])
+            self.assertNotIn("rgine.modules.lock", index["files"])
             self.assertTrue(all(marker not in archive.read(name) for name in archive.namelist()))
-        self.assertEqual(script.read_bytes(), original)
-        shutil.copyfile(self.root / "reflow.json", packaged / "reflow.json")
-        manifest = packaged / "game.toml"
-        content = manifest.read_text()
-        if "[tests]" not in content:
-            content += "\n[tests]\n"
-        manifest.write_text(content.replace("[tests]\n", '[tests]\nreflow = "reflow.json"\n'))
-        self.root = packaged
-        actual = self.invoke("test", "--scenario", "reflow")
+        self.assertEqual(source.read_bytes(), original)
+        actual = self.invoke("test", "--scenario", "reflow", "--target", "web")
         self.assertEqual(actual["assertions"], expected["assertions"])
         for replay in (expected, actual):
-            replay["snapshot"].pop("appliedRevision")
+            replay["snapshot"].pop("appliedRevision", None)
         self.assertEqual(actual["snapshot"], expected["snapshot"])
 
     def copy_ktx2_gallery(self, entry=None):
@@ -522,12 +516,14 @@ version_label = true
                        '<output data-bind="safeRight"></output>'
                        '<output data-bind="safeBottom"></output>'
                        '<output data-bind="safeLeft"></output></div>\n', encoding="utf8")
-        script = self.root / "board.rhai"
-        script.write_text(script.read_text(encoding="utf8").replace(
-            "    state.centerX = left +",
-            "    state.safeTop = top; state.safeRight = view.insets[1];\n"
-            "    state.safeBottom = view.insets[2]; state.safeLeft = left;\n"
-            "    state.centerX = left +"), encoding="utf8")
+        rust = self.root / "gameplay/src/lib.rs"
+        source = rust.read_text(encoding="utf8")
+        before = '    state["centerX"] ='
+        self.assertIn(before, source)
+        rust.write_text(source.replace(before,
+            '    state["safeTop"] = json!(top);\n    state["safeRight"] = json!(right);\n'
+            '    state["safeBottom"] = json!(bottom);\n    state["safeLeft"] = json!(left);\n'
+            + before), encoding="utf8")
         output = self.root / ".rgine/builds/safe-area-probe"
         self.invoke("export", "--development", "--output", output)
         subprocess.run(["node", "tools/test-safe-area.mjs", output], cwd=ROOT,
@@ -545,10 +541,8 @@ version_label = true
         setting = '\n[ui_scale]\nwidth = 400\nheight = 800\nlock = "short"\n'
         manifest = self.manifest + '\n[assets.ui-stage]\npath = "hud.html"\n'
         self.scene["required"] = ["ui-stage"]
-        self.script = """fn update(state, event) {
-    let x = event.input.movement[0];
-    #{state:#{strength: if x > 0.45 && x < 0.55 { "half" } else { "other" }}}
-}"""
+        self.rust('''let x = input.controls.movement[0];
+state["strength"] = json!(if x > 0.45 && x < 0.55 { "half" } else { "other" });''')
         # The second HUD fits the engine canvas and the first needs the page.
         page = ('<style>/* 50vw */.card,.wide,.phone{position:absolute}'
                 '.card{left:20px;top:10px;width:100px;height:50px;display:flex}'
@@ -576,10 +570,7 @@ version_label = true
         self.manifest += ('\n[assets.ui-stage]\npath = "hud.html"\n'
                           '[assets.ui-done]\npath = "done.html"\n')
         self.scene["required"] = ["ui-stage"]
-        self.script = '''fn update(state, event) {
-    if "begin" in event.input.actions { return #{state:state, scene:"done"}; }
-    #{state:state}
-}'''
+        self.rust('''if input.action("begin") { commands.push(CommandV1::Transition("done".into())); }''')
         self.write()
         (self.root / "hud.html").write_text(
             '<style>.bleed{position:absolute;inset:0;background:#0000ff}'
@@ -591,8 +582,7 @@ version_label = true
             '<button class="action" data-action="begin">Go</button>'
             '</section>', encoding="utf8")
         (self.root / "done.json").write_text(json.dumps({
-            "version": 1, "id": "done", "script": "done.rhai", "required": ["ui-done"]}))
-        (self.root / "done.rhai").write_text("fn update(s,e) { #{state:s} }")
+            "version": 1, "id": "done", "static_scene": True, "required": ["ui-done"]}))
         (self.root / "done.html").write_text(
             '<div style="position:absolute;inset:0;background:#ff00ff"></div>',
             encoding="utf8")
@@ -604,11 +594,8 @@ version_label = true
     def test_m1_4_canvas_state_hud(self):
         self.manifest += '\n[assets.ui-stage]\npath = "hud.html"\n'
         self.scene["required"] = ["ui-stage"]
-        self.script = '''fn update(state, event) {
-    if event.phase == "enter" { state = #{caption:"Ready", show:true}; }
-    if "begin" in event.input.actions { state.caption = "Done"; state.show = false; }
-    #{state:state}
-}'''
+        self.rust('''if input.phase == PhaseV1::Enter { state = json!({"caption":"Ready","show":true}); }
+if input.action("begin") { state = json!({"caption":"Done","show":false}); }''')
         self.write()
         (self.root / "hud.html").write_text(
             '<style>.bleed{position:absolute;inset:0;background:#0000ff}'
@@ -678,10 +665,7 @@ greeting = "Pret"
                           '[pixel]\nwidth = 200\nheight = 400\nlock = "fit"\n')
         self.scene["required"] = ["ui-stage"]
         self.scene["sky"] = [[0, 1, 1], [0, 1, 1]]
-        self.script = '''fn update(state, event) {
-    if "begin" in event.input.actions { return #{state:state, scene:"done"}; }
-    #{state:state}
-}'''
+        self.rust('''if input.action("begin") { commands.push(CommandV1::Transition("done".into())); }''')
         self.write()
         (self.root / "hud.html").write_text(
             '<style>section{background:#00ff00}'
@@ -691,8 +675,7 @@ greeting = "Pret"
             '<button class="action" data-action="begin">Go</button>'
             '</section>', encoding="utf8")
         (self.root / "done.json").write_text(json.dumps({
-            "version": 1, "id": "done", "script": "done.rhai", "required": ["ui-done"]}))
-        (self.root / "done.rhai").write_text("fn update(s,e) { #{state:s} }")
+            "version": 1, "id": "done", "static_scene": True, "required": ["ui-done"]}))
         (self.root / "done.html").write_text(
             '<div style="position:absolute;inset:0;background:#ff00ff"></div>',
             encoding="utf8")
@@ -928,19 +911,19 @@ greeting = "Pret"
 
     def test_m2_11_hardened_player_keeps_sources_private_and_runs(self):
         self.copy_project("fixtures/contracts")
-        script = self.root / "board.rhai"
+        script = self.root / "gameplay/src/lib.rs"
         marker = b"original_source_probe_6729"
         script.write_bytes(b"// " + marker + b"\n" + script.read_bytes())
         original = script.read_bytes()
         out = self.root / ".rgine/builds/protected"
-        self.invoke("export", "--development", "--harden", "--output", out)
+        self.invoke("export", "--development", "--output", out)
         self.assertEqual(script.read_bytes(), original)
         self.assertTrue((out / "NOTICES.txt").is_file())
         for path in out.rglob("*"):
             if path.is_file():
                 blob = path.read_bytes()
                 self.assertNotIn(marker, blob, path.name)
-                self.assertNotIn(b"fn update(state, event)", blob, path.name)
+                self.assertNotIn(b"impl GameModuleV1 for Contracts", blob, path.name)
                 self.assertNotIn(str(self.root).encode(), blob, path.name)
         subprocess.run(["node", "tools/test-web.mjs", out], cwd=ROOT, check=True, timeout=90)
 
@@ -1052,20 +1035,16 @@ greeting = "Pret"
 
     def test_m2_1_native_checkpoint(self):
         self.manifest = 'save_id = "acceptance.native"\n' + self.manifest
-        self.script = '''
-fn update(state, event) {
-    if event.phase == "enter" { state = #{value:0}; }
-    if event.input.saved != () {
-        if event.input.saved.version != 1 { throw "unsupported checkpoint"; }
-        state.value = event.input.saved.value;
-    }
-    if event.phase == "step" {
-        state.value += 1;
-        return #{state:state, checkpoint:#{version:1, value:state.value}};
-    }
-    #{state:state}
+        self.rust('''let mut value = state["value"].as_u64().unwrap_or_default();
+if let Some(saved) = &input.saved_checkpoint {
+    if saved["version"] != 1 { return Err(ModuleErrorV1::new("checkpoint", "unsupported checkpoint")); }
+    value = saved["value"].as_u64().unwrap_or_default();
 }
-'''
+if input.phase == PhaseV1::Step {
+    value += 1;
+    commands.push(CommandV1::CheckpointData(json!({"version":1,"value":value})));
+}
+state["value"] = json!(value);''')
         self.write()
         output = self.root / ".rgine/builds/native.app"
         report = self.invoke("export", "--development", "--target", "macos", "--output", output)
@@ -1081,7 +1060,7 @@ fn update(state, event) {
         with sqlite3.connect(databases[0]) as db:
             version, payload = db.execute("SELECT version,payload FROM slots WHERE name='checkpoint'").fetchone()
             self.assertEqual(version, 1)
-            self.assertEqual(json.loads(payload), {"version": 1, "value": 4})
+            self.assertEqual({k:v for k,v in json.loads(payload).items() if k != "modules"}, {"version": 1, "value": 4})
             db.execute("UPDATE slots SET version=2 WHERE name='checkpoint'")
         rejected = subprocess.run(launch, capture_output=True, timeout=30)
         self.assertNotEqual(rejected.returncode, 0)
@@ -1096,14 +1075,8 @@ keyboard = ["KeyB"]
 [input.bindings."move.left"]
 keyboard = ["KeyJ"]
 '''
-        self.script = '''
-fn update(state, event) {
-    if event.phase == "enter" { state = #{pressed:0, position:0}; }
-    if "begin" in event.input.actions { state.pressed += 1; }
-    if event.phase == "step" { state.position += event.input.movement[0]; }
-    #{state:state}
-}
-'''
+        self.rust('''state["pressed"] = json!(state["pressed"].as_u64().unwrap_or_default() + u64::from(input.action("begin")));
+state["position"] = json!(state["position"].as_f64().unwrap_or_default() + f64::from(input.controls.movement[0]));''')
         self.write()
         output = self.root / ".rgine/builds/keys.app"
         report = self.invoke("export", "--development", "--target", "macos", "--output", output)
@@ -1144,14 +1117,10 @@ fn update(state, event) {
 
     def test_m2_2_native_spatial_playback(self):
         self.copy_project("fixtures/contracts")
-        (self.root / "board.rhai").write_text('''
-fn update(state, event) {
-    if event.phase == "enter" { state = #{started:false}; }
-    if event.phase == "step" && !state.started {
-        state.started = true;
-        return #{state:state, spatial_sound:#{asset:"spatial-tone", position:[2,0,-1]}};
-    }
-    #{state:state}
+        self.replace_gameplay("fixture-contracts", '''
+if input.phase == PhaseV1::Step && state["started"] != true {
+    state["started"] = json!(true);
+    commands.push(CommandV1::SpatialSound { asset:"spatial-tone".into(), position:[2.,0.,-1.] });
 }
 ''')
         output = self.root / ".rgine/builds/audio.app"
@@ -1227,18 +1196,8 @@ targets = ["ios"]
         self.assertEqual(len(simulator_apps), 2)
         self.assertTrue(all(not item["compatible"] and "simctl" in item["reason"]
                             for item in simulator_apps))
-        script = self.root / "board.rhai"
-        source = script.read_bytes() + b"\n// An authored script note.\n"
-        script.write_bytes(source)
-        hardened = self.root / ".rgine/builds/hardened-ios.app"
-        hardened_report = self.invoke("export", "--development", "--target", "ios",
-                                      "--harden", "--output", hardened)
-        hardened_index = json.loads((hardened / "project.json").read_text())
-        packed = (hardened / hardened_index["files"]["board.rhai"]).read_bytes()
-        self.assertEqual(hardened_index["protection"], hardened_report["protection"])
-        self.assertEqual(hardened_index["protection"]["scripts"], "rhai-compact")
-        self.assertNotIn(b"An authored script note", packed)
-        self.assertEqual(script.read_bytes(), source)
+        self.assertNotIn("gameplay/src/lib.rs", index["files"])
+        self.assertNotIn("rgine.modules.lock", index["files"])
         manifest.write_text(manifest.read_text() + """
 [budgets.ios]
 max_uncompressed_bytes = 1
@@ -1251,11 +1210,7 @@ max_uncompressed_bytes = 1
     def test_m1_4_ios_safe_area_viewport(self):
         self.manifest = f'save_id = "rgine.safe-area-{uuid.uuid4().hex}"\n' + self.manifest
         self.manifest += '\n[assets.ui-stage]\npath = "hud.html"\n'
-        self.script = '''fn update(state, event) {
-    if state.pressed == () { state.pressed = 0; }
-    if "begin" in event.input.actions { state.pressed += 1; }
-    #{state: state}
-}'''
+        self.rust('''state["pressed"] = json!(state["pressed"].as_u64().unwrap_or_default() + u64::from(input.action("begin")));''')
         self.write()
         (self.root / "hud.html").write_text(
             '<style>.bleed{background:#0000ff}.panel{background:#00ff00}'
@@ -1323,12 +1278,8 @@ max_uncompressed_bytes = 1
                           '[pixel]\nwidth = 320\nheight = 180\nlock = "fit"\n')
         self.scene["required"] = ["ui-stage"]
         self.scene["sky"] = [[0, 1, 1], [0, 1, 1]]
-        self.script = '''fn update(state, event) {
-    if state.pressed == () { state.pressed = 0; }
-    if state.show == () { state.show = true; }
-    if "begin" in event.input.actions { state.pressed += 1; state.show = false; }
-    #{state: state}
-}'''
+        self.rust('''state["pressed"] = json!(state["pressed"].as_u64().unwrap_or_default() + u64::from(input.action("begin")));
+state["show"] = json!(state["pressed"] == 0);''')
         self.write()
         (self.root / "hud.html").write_text(
             '<div style="position:absolute;inset:0"></div>'
@@ -1372,20 +1323,16 @@ max_uncompressed_bytes = 1
 
     def test_m2_1_ios_installed_checkpoint(self):
         self.manifest = f'save_id = "rgine.ios-{uuid.uuid4().hex}"\n' + self.manifest
-        self.script = '''
-fn update(state, event) {
-    if event.phase == "enter" { state = #{value:0}; }
-    if event.input.saved != () {
-        if event.input.saved.version != 1 { throw "unsupported checkpoint"; }
-        state.value = event.input.saved.value;
-    }
-    if event.phase == "step" {
-        state.value += 1;
-        return #{state:state, checkpoint:#{version:1, value:state.value}};
-    }
-    #{state:state}
+        self.rust('''let mut value = state["value"].as_u64().unwrap_or_default();
+if let Some(saved) = &input.saved_checkpoint {
+    if saved["version"] != 1 { return Err(ModuleErrorV1::new("checkpoint", "unsupported checkpoint")); }
+    value = saved["value"].as_u64().unwrap_or_default();
 }
-'''
+if input.phase == PhaseV1::Step {
+    value += 1;
+    commands.push(CommandV1::CheckpointData(json!({"version":1,"value":value})));
+}
+state["value"] = json!(value);''')
         self.write()
         output = self.root / ".rgine/builds/installed.app"
         self.invoke("export", "--development", "--target", "ios", "--output", output)
@@ -1410,7 +1357,8 @@ fn update(state, event) {
                              if line.startswith('{"revision":')]
                 self.assertEqual(len(snapshots), 1, output_text)
                 self.assertEqual(snapshots[0]["state"]["value"], value)
-                self.assertEqual(snapshots[0]["checkpoint"], {"version": 1, "value": value})
+                self.assertEqual({k:v for k,v in snapshots[0]["checkpoint"].items() if k != "modules"},
+                                 {"version": 1, "value": value})
             container = command("get_app_container", device, bundle, "data")
             self.assertEqual(container.returncode, 0, container.stderr)
             databases = list((Path(container.stdout.strip()) / "Documents/Rgine").glob("*.sqlite"))
@@ -1418,21 +1366,18 @@ fn update(state, event) {
             with sqlite3.connect(databases[0]) as db:
                 self.assertEqual(db.execute("SELECT version FROM slots WHERE name='checkpoint'").fetchone()[0], 1)
 
-            self.script = '''
-fn update(state, event) {
-    if event.phase == "enter" { state = #{value:0, upgraded:false}; }
-    if event.input.saved != () {
-        if event.input.saved.version > 2 { throw "unsupported checkpoint"; }
-        state.value = event.input.saved.value;
-        state.upgraded = event.input.saved.version == 1;
-    }
-    if event.phase == "step" {
-        state.value += 1;
-        return #{state:state, checkpoint:#{version:2, value:state.value}};
-    }
-    #{state:state}
+            self.rust('''if input.phase == PhaseV1::Enter { state["upgraded"] = json!(false); }
+let mut value = state["value"].as_u64().unwrap_or_default();
+if let Some(saved) = &input.saved_checkpoint {
+    if saved["version"].as_u64().unwrap_or(u64::MAX) > 2 { return Err(ModuleErrorV1::new("checkpoint", "unsupported checkpoint")); }
+    state["upgraded"] = json!(saved["version"] == 1);
+    value = saved["value"].as_u64().unwrap_or_default();
 }
-'''
+if input.phase == PhaseV1::Step {
+    value += 1;
+    commands.push(CommandV1::CheckpointData(json!({"version":2,"value":value})));
+}
+state["value"] = json!(value);''')
             self.write()
             upgrade = self.root / ".rgine/builds/upgrade.app"
             self.invoke("export", "--development", "--target", "ios", "--output", upgrade)
@@ -1444,7 +1389,8 @@ fn update(state, event) {
                              if line.startswith('{"revision":')]
                 self.assertEqual(len(snapshots), 1, output_text)
                 self.assertEqual(snapshots[0]["state"], {"value": value, "upgraded": migrated})
-                self.assertEqual(snapshots[0]["checkpoint"], {"version": 2, "value": value})
+                self.assertEqual({k:v for k,v in snapshots[0]["checkpoint"].items() if k != "modules"},
+                                 {"version": 2, "value": value})
             container = command("get_app_container", device, bundle, "data")
             self.assertEqual(container.returncode, 0, container.stderr)
             databases = list((Path(container.stdout.strip()) / "Documents/Rgine").glob("*.sqlite"))
@@ -1507,100 +1453,42 @@ targets = ["android"]
         self.assertFalse(oversized.exists())
 
     def test_m2_11_android_hardened_scripts(self):
-        self.script = """fn update(state, event) {
-    // A distinct authored comment for the packaging probe.
-    if event.phase == "enter" { state.count = 0; }
-    if "begin" in event.input.actions { state.count += 1; }
-    if "retry" in event.input.actions { broken_rule(); }
-    #{state: state}
-}
-"""
+        self.rust('''
+if input.action("retry") { return Err(ModuleErrorV1::new("rule", "broken_rule failed")); }
+state["count"] = json!(state["count"].as_u64().unwrap_or_default() + u64::from(input.action("begin")));
+''')
+        self.gameplay += "\n// A distinct authored comment for the packaging probe.\n"
         self.steps = [
             dict(input={"actions": ["begin"]}, expect={"/state/count": 1}),
             dict(input={"actions": ["begin"]}, expect={"/state/count": 2}),
         ]
         authored = self.replay()["state"]
-
-        def package(name, *options):
-            output = self.root / ".rgine/builds" / name
-            report = self.invoke("export", "--development", "--target", "android",
-                                 "--output", output, *options)
-            with zipfile.ZipFile(output / report["entrypoint"]) as apk:
-                index = json.loads(apk.read("assets/rgine/project.json"))
-                script = apk.read("assets/rgine/" + index["files"]["stage.rhai"])
-                self.assertNotIn("probe.json", index["files"])
-            return report, index, script
-
-        plain, plain_index, plain_script = package("plain")
-        self.assertNotIn("protection", plain_index)
-        self.assertEqual(plain_script.decode(), self.script)
-        archive = self.root / ".rgine/symbols"
-        compact, index, packed_script = package("compact", "--harden", "--symbols", archive)
-        self.assertNotEqual(plain["buildId"], compact["buildId"])
-        self.assertEqual(index["protection"], compact["protection"])
-        self.assertEqual(index["protection"], dict(
-            scripts="rhai-compact", scriptCount=1, originalScriptBytes=len(plain_script),
-            packagedScriptBytes=len(packed_script)))
-        self.assertLess(len(packed_script), len(plain_script))
-        self.assertNotIn(b"A distinct authored comment", packed_script)
-        self.assertEqual((archive / compact["buildId"] / "scripts/stage.rhai").read_bytes(),
-                         plain_script)
-        path = self.root / "stage.rhai"
-        self.assertEqual(path.read_bytes(), plain_script)
-        path.write_bytes(packed_script)
+        output = self.root / ".rgine/builds/android-rust"
+        archives = self.root / ".rgine/symbols"
+        report = self.invoke("export", "--development", "--target", "android",
+                             "--output", output, "--symbols", archives)
+        with zipfile.ZipFile(output / report["entrypoint"]) as apk:
+            index = json.loads(apk.read("assets/rgine/project.json"))
+            self.assertEqual(index["buildId"], report["buildId"])
+            for file in ("probe.json", "gameplay/src/lib.rs", "rgine.modules.lock"):
+                self.assertNotIn(file, index["files"])
+            self.assertTrue(any(name.startswith("lib/") and name.endswith(".so") for name in apk.namelist()))
+            self.assertFalse(any(name.endswith(("archive.json", "lib.rs", ".map")) for name in apk.namelist()))
+            self.assertTrue(all(b"A distinct authored comment" not in apk.read(name) for name in apk.namelist()))
         self.assertEqual(self.invoke("test", "--scenario", "probe", "--target", "android")
                          ["snapshot"]["state"], authored)
-        path.write_bytes(plain_script)
-
-        # Release requires the exact clean engine and a host receipt from it.
-        self.invoke("link")
-        output = self.root / ".rgine/builds/release"
-        released = self.invoke("export", "--target", "android", "--output", output)
-        self.assertEqual((released["buildProfile"], released["signature"]),
-                         ("release", "unsigned"))
-        self.assertEqual(released["protection"]["scripts"], "rhai-compact")
-        with zipfile.ZipFile(output / "Game.apk") as apk:
-            names = set(apk.namelist())
-            release_index = json.loads(apk.read("assets/rgine/project.json"))
-            release_script = apk.read("assets/rgine/" + release_index["files"]["stage.rhai"])
-            self.assertEqual(release_index["buildProfile"], "release")
-            self.assertEqual(release_index["signature"], "unsigned")
-            self.assertEqual(release_index["protection"], released["protection"])
-            self.assertFalse(any(name.endswith(("archive.json", "stage.rhai", ".map"))
-                                 for name in names))
-            self.assertNotIn(plain_script, [apk.read(name) for name in names])
-        self.assertLess(len(release_script), len(plain_script))
-        self.assertNotIn(b"A distinct authored comment", release_script)
-        self.assertEqual(path.read_bytes(), plain_script)
-        release_archive = Path(released["symbols"])
-        self.assertFalse(str(release_archive).startswith(str(output)))
-        self.assertEqual((release_archive / "scripts/stage.rhai").read_bytes(), plain_script)
-        self.assertTrue((release_archive / "librgine_render.so").is_file())
-        self.assertTrue(json.loads((release_archive / "archive.json").read_text())
-                        ["scripts"]["stage.rhai"])
-        signer = max((Path(os.environ["ANDROID_HOME"]) / "build-tools").iterdir()) / "apksigner"
-        self.assertNotEqual(subprocess.run([signer, "verify", output / "Game.apk"],
-                                           capture_output=True).returncode, 0)
-
-        # The test runner executes the exact compact script bytes from the APK.
-        path.write_bytes(release_script)
-        (self.root / "probe.json").write_text(json.dumps({"seed":17,"steps":[
-            {"input":{"actions":["retry"]},"expect":{"/tick":1}}]}))
-        failed = subprocess.run([CLI, "--project", self.root, "test", "--scenario", "probe",
-                                 "--target", "android"], cwd=ROOT, text=True,
-                                capture_output=True, timeout=180)
-        self.assertNotEqual(failed.returncode, 0)
-        self.assertIn("broken_rule", failed.stderr)
-        position = re.search(r"stage\.rhai:(\d+):(\d+)", failed.stderr)
-        self.assertIsNotNone(position, failed.stderr)
-        copied = (f"RG-SCRIPT: {position.group(0)}: broken_rule failed\n"
-                  f"Build: {released['buildId']} (release)\n")
+        archive = Path(report["symbols"])
+        self.assertFalse(archive.is_relative_to(output))
+        self.assertIn("modules", json.loads((archive / "archive.json").read_text()))
+        self.steps = [dict(input={"actions":["retry"]}, expect={"/tick":1})]
+        self.write()
+        self.invoke("test", "--scenario", "probe", "--target", "android", reject="broken_rule failed")
+        copied = (f"RG-MODULE: module acceptance failed in step: rule: broken_rule failed\n"
+                  f"Build: {report['buildId']} (development)\n")
         explained = subprocess.run([CLI, "--project", self.root, "explain-error",
-                                    "--symbols", release_archive], input=copied, text=True,
+                                    "--symbols", archive], input=copied, text=True,
                                    capture_output=True, timeout=30, check=True)
-        script = json.loads(explained.stdout)["script"]
-        self.assertEqual((script["path"], script["line"], script["function"]),
-                         ("stage.rhai", 5, "update"))
+        self.assertEqual(json.loads(explained.stdout)["code"], "RG-MODULE")
 
     def test_m2_1_mobile_export_interfaces(self):
         self.manifest += '''

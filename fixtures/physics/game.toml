@@ -17,3 +17,11 @@ path = "drop.html"
 
 [tests]
 crossing = "crossing.json"
+
+[[modules]]
+id = "fixture-physics"
+crate = "gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["gate", "drop"]
+capabilities = ["presentation", "scene-state", "checkpoint", "physics"]

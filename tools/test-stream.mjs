@@ -6,9 +6,9 @@ import assert from "node:assert/strict";
 
 const directory=process.argv[2];
 assert(directory,"usage: node tools/test-stream.mjs GALLERY_DIRECTORY");
-const arcade="game/pocket-arcade/", models=arcade+"assets/models/";
+const models="game/mesa-karts/assets/models/";
 const track="ridge-0.rgm";
-const art=arcade+"assets/textures/push.png";
+const art="game/cargo-cove/assets/textures/push.png";
 const index=JSON.parse(await readFile(join(directory,"project.json")));
 const expected=new Set(index.stream.bootstrap.map(path=>index.files[path]));
 const all=new Set(Object.values(index.files));
@@ -78,8 +78,8 @@ try {
             assert.deepEqual(index.stream.bootstrap.filter(path=>path.endsWith(".wav")).sort(),menuAudio.sort());
             assert.deepEqual(new Set(requests),expected);
             assert.equal(requests.length,expected.size,"duplicate startup fetches");
-            for(const path of [models+track,models+"racer-0-0.rgm",art,arcade+"assets/textures/jump.png",
-                arcade+"ui/play.html",arcade+"assets/audio/pop.wav",arcade+"assets/audio/clear.wav"]){
+            for(const path of [models+track,models+"racer-0-0.rgm",art,"game/cloudstep/assets/textures/jump.png",
+                "game/shared/ui/play.html","game/shared/assets/audio/pop.wav","game/shared/assets/audio/clear.wav"]){
                 assert(!requests.includes(index.files[path]),"eager fetch of "+path);
             }
             const startup=await bytes(requests);

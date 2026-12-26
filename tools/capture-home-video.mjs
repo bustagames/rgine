@@ -18,7 +18,7 @@ const shots = [
     {id:"ember", scenario:"game/ember-depths/tests/escape.json", windows:[[3475, 300]]},
     {id:"rush", scenario:"game/crosswalk-city/tests/traffic.json", windows:[[700, 300]]},
     {id:"lantern", scenario:"game/lantern-isles/tests/finish.json", windows:[[1350, 180], [1885, 120]]},
-    {id:"ridge", scenario:"game/pocket-arcade/tests/kart.json", windows:[[520, 300]]},
+    {id:"ridge", scenario:"game/mesa-karts/tests/kart.json", windows:[[520, 300]]},
 ];
 const chosen = process.argv[2] ? shots.filter(shot => shot.id === process.argv[2]) : shots;
 if (!chosen.length) throw new Error(`Unknown shot: ${process.argv[2]}`);

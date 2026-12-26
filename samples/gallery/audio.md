@@ -13,7 +13,7 @@ asset so a scene change keeps the playhead moving.
 
 | Game and scenes | Track · duration · gain | Music | Effects at the controls |
 | --- | --- | --- | --- |
-| [Menu and settings](game/menu/scripts/menu.rhai) · `menu`, `settings` | [music-menu](game/menu/assets/audio/music-menu.wav) · 16 s · 0.17 | Sparse piano and soft mallets | Move the selection for a wooden click. Open settings for a ratchet and return for a lower double tap. |
+| [Menu and settings](game/menu/README.md) · `menu`, `settings` | [music-menu](game/menu/assets/audio/music-menu.wav) · 16 s · 0.17 | Sparse piano and soft mallets | Move the selection for a wooden click. Open settings for a ratchet and return for a lower double tap. |
 | [Sunwake](game/sunwake/README.md) · `sunwake-title`, `hall`, `court`, `sunrise` | [music-sunwake](game/sunwake/assets/audio/music-sunwake.wav) · 48 s · 0.21 | Slow harp figures and warm sustained chords | Ratchet as a mirror turns, glass when a beam connects, chime on pickup and a plucked flourish at sunrise. |
 | [Target Run](game/target-run/README.md) · `range` | [music-range](game/target-run/assets/audio/music-range.wav) · 32 s · 0.14 | Clarinet-led fairground swing | Cork on a miss. A plank, pad, brass bell or wing flutter identifies cover, a hit, a bullseye or an owl. |
 | [Lantern Isles](game/lantern-isles/README.md) · `isles` | [music-isles](game/lantern-isles/assets/audio/music-isles.wav) · 40 s · 0.14 | Lilting flute over picked strings | Paw push-off, varied landings, spring twang and shell tap. Each lantern has a higher bell. |
@@ -21,20 +21,15 @@ asset so a scene change keeps the playhead moving.
 | [Verdant Reach](game/verdant-walk/README.md) · `meadow` | [music-meadow](game/verdant-walk/assets/audio/music-meadow.wav) · 64 s · 0.31 | Quiet, widely spaced piano with long decays | Grass footsteps follow distance travelled. Interact at the overlook for five seconds of close water. |
 | [Pocket Orchard](game/pocket-orchard/README.md) · `orchard` | [music-orchard](game/pocket-orchard/assets/audio/music-orchard.wav) · 48 s · 0.2 | Gentle fingerpicked acoustic folk | Soil scrape, two watering takes, three harvests, crow call, till coins and a fair flourish. |
 | [Ember Depths](game/ember-depths/README.md) · `depths` | [music-depths](game/ember-depths/assets/audio/music-depths.wav) · 40 s · 0.18 | Low strings and driving percussion | Bolt variations, scatter blast, air launch and delayed explosion. Keys, gate and lift each have a different sound. |
-
-### Pocket Arcade
-
-| Game and scenes | Track · duration · gain | Music | Effects at the controls |
-| --- | --- | --- | --- |
-| [Cloudstep](game/pocket-arcade/scripts/cloudstep.rhai) · `jump` | [music-jump](game/pocket-arcade/assets/audio/music-jump.wav) · 24 s · 0.17 | Skipping bass and handclaps | Soft jump, metallic bounce, padded stomp and distinct coin, star and checkpoint sounds. |
-| [Cargo Cove](game/pocket-arcade/scripts/cargo.rhai) · `push` | [music-push](game/pocket-arcade/assets/audio/music-push.wav) · 32 s · 0.17 | Muted plucks with a low reed melody | Crate drag, gap splash, pad chime and double tick to undo. |
-| [Prism Rush](game/pocket-arcade/scripts/prism.rhai) · `aim`, `aim-2`, `aim-3` | [music-aim](game/pocket-arcade/assets/audio/music-aim.wav) · 32 s · 0.17 | Rapid, cascading mallets | Air burst, enemy snap, brittle prism break, stone gate and boss impact. |
-| [Twin Posts](game/pocket-arcade/scripts/posts.rhai) · `command` | [music-command](game/pocket-arcade/assets/audio/music-command.wav) · 32 s · 0.17 | Snare march with short bassoon calls | Marker taps, marching boots, tower shots, post capture and loss. |
-| [Pine Circuit](game/pocket-arcade/scripts/circuit.rhai) · `drive` | [music-drive](game/pocket-arcade/assets/audio/music-drive.wav) · 32 s · 0.17 | Rolling bass and muted surf guitar | Starter click, engine launch, boost, puddle splash, tire skid and lap bell. |
-| [Foxglove](game/pocket-arcade/scripts/foxglove.rhai) · `quest` | [music-quest](game/pocket-arcade/assets/audio/music-quest.wav) · 40 s · 0.17 | Woodland flute and lute | Blade swing, wood knock, slime hit, key ring, gate and boss landing. |
-| [Sky Steps](game/pocket-arcade/scripts/steps.rhai) · `leap`, `leap-2`, `leap-3` | [music-leap](game/pocket-arcade/assets/audio/music-leap.wav) · 24 s · 0.17 | Bright kalimba and airy flute | Paw lift, hard landing, crumbling stone, springboard and checkpoint. |
-| [Mesa Karts](game/pocket-arcade/scripts/ridge.rhai) · `kart` | [music-kart](game/pocket-arcade/assets/audio/music-kart.wav) · 32 s · 0.17 | Wide guitar chords over floor toms | Shared start and lap cues, rev, suspension impact, coins and skids. |
-| [Grove Quest](game/pocket-arcade/scripts/grove.rhai) · `grove`, `grove-2`, `grove-3` | [music-grove](game/pocket-arcade/assets/audio/music-grove.wav) · 32 s · 0.17 | Quick mandolin strokes and fiddle | Two short swings, a wide third strike, slime hits, guardian impact, keys, gate and shrine chime. |
+| [Cloudstep](game/cloudstep/README.md) · `jump` | [music-jump](game/cloudstep/assets/audio/music-jump.wav) · 24 s · 0.17 | Skipping bass and handclaps | Soft jump, metallic bounce, padded stomp and distinct coin, star and checkpoint sounds. |
+| [Cargo Cove](game/cargo-cove/README.md) · `push` | [music-push](game/cargo-cove/assets/audio/music-push.wav) · 32 s · 0.17 | Muted plucks with a low reed melody | Crate drag, gap splash, pad chime and double tick to undo. |
+| [Prism Rush](game/prism-rush/README.md) · `aim`, `aim-2`, `aim-3` | [music-aim](game/prism-rush/assets/audio/music-aim.wav) · 32 s · 0.17 | Rapid, cascading mallets | Air burst, enemy snap, brittle prism break, stone gate and boss impact. |
+| [Twin Posts](game/twin-posts/README.md) · `command` | [music-command](game/twin-posts/assets/audio/music-command.wav) · 32 s · 0.17 | Snare march with short bassoon calls | Marker taps, marching boots, tower shots, post capture and loss. |
+| [Pine Circuit](game/pine-circuit/README.md) · `drive` | [music-drive](game/pine-circuit/assets/audio/music-drive.wav) · 32 s · 0.17 | Rolling bass and muted surf guitar | Starter click, engine launch, boost, puddle splash, tire skid and lap bell. |
+| [Foxglove](game/foxglove/README.md) · `quest` | [music-quest](game/foxglove/assets/audio/music-quest.wav) · 40 s · 0.17 | Woodland flute and lute | Blade swing, wood knock, slime hit, key ring, gate and boss landing. |
+| [Sky Steps](game/sky-steps/README.md) · `leap`, `leap-2`, `leap-3` | [music-leap](game/sky-steps/assets/audio/music-leap.wav) · 24 s · 0.17 | Bright kalimba and airy flute | Paw lift, hard landing, crumbling stone, springboard and checkpoint. |
+| [Mesa Karts](game/mesa-karts/README.md) · `kart` | [music-kart](game/mesa-karts/assets/audio/music-kart.wav) · 32 s · 0.17 | Wide guitar chords over floor toms | Shared start and lap cues, rev, suspension impact, coins and skids. |
+| [Grove Quest](game/grove-quest/README.md) · `grove`, `grove-2`, `grove-3` | [music-grove](game/grove-quest/assets/audio/music-grove.wav) · 32 s · 0.17 | Quick mandolin strokes and fiddle | Two short swings, a wide third strike, slime hits, guardian impact, keys, gate and shrine chime. |
 
 ## Mix and playback
 

@@ -34,8 +34,6 @@ def discover():
     assert not minimum.keys() - roots.keys(), f"missing projects: {minimum.keys() - roots.keys()}"
     for folder, manifest in roots.items():
         game = tomllib.loads(manifest.read_text(encoding="utf8"))
-        if "modules" in game:
-            continue  # tools/test-modules.py builds the program that can run it.
         tests = game.get("tests", {})
         required = minimum.get(folder, {})
         assert tests and required.keys() <= tests.keys(), (folder, "missing routes", required.keys() - tests.keys())
@@ -85,13 +83,17 @@ def main():
               if not args.project or route[0] == Path(args.project).as_posix()]
     assert routes, "no matching routes"
     for folder in dict.fromkeys(folder for folder, _, _ in routes):
-        result = json.loads(subprocess.check_output([cli, "--project", folder, "validate"], timeout=180))
         manifest = tomllib.loads((Path(folder) / "game.toml").read_text(encoding="utf8"))
+        if manifest.get("modules"):
+            options = [] if args.quick else ["--release"]
+            subprocess.run([cli, "--project", folder, "modules", "build", *options],
+                           check=True, timeout=900, stdout=subprocess.DEVNULL)
+        result = json.loads(subprocess.check_output([cli, "--project", folder, "validate"], timeout=180))
         assert set(result["scenarios"]) == set(manifest["tests"]), folder
     cooked = 0
     # Each route is its own process. The complete games take a minute in a debug
     # build, so every core plays one.
-    with ThreadPoolExecutor(os.cpu_count()) as pool:
+    with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
         jobs = [pool.submit(check, cli, *route, args.quick) for route in routes]
         try:
             for (folder, name, count), job in zip(routes, jobs):

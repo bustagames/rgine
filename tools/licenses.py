@@ -77,10 +77,6 @@ def inventory(platform=None, features="", root_package="rgine-render"):
                        "Copyright 2014-2021 Adobe (http://www.adobe.com/)\n"
                        "https://github.com/notofonts/noto-cjk")
     notices.append((ROOT / "assets/fonts/OFL.txt").read_text(encoding="utf8"))
-    rhai = ROOT / "vendor/rhai"
-    notices.append("Rhai 1.27.0 (MIT OR Apache-2.0)")
-    notices.extend((rhai / name).read_text(encoding="utf8")
-                   for name in ("LICENSE-MIT.txt", "LICENSE-APACHE.txt"))
     for key in sorted(seen, key=lambda k: (packages[k]["name"], packages[k]["version"])):
         p = packages[key]
         if not p["source"]:

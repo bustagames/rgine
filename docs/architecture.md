@@ -106,10 +106,21 @@ pinned commit or inside its folder. The `use` of each engine in the file is:
 | `inactive` | Only inactive projects use it, including those whose folder is gone |
 | `none` | No known project uses it |
 
-When a project changes its engine version, the command names the engines left without
-an active project. Once a day, the first command in a project also measures the old
-build files of the running engine for up to three seconds, and warns above 20 GB.
+When a project changes its engine version, or first runs on a newly recorded checkout,
+the command names engines left without an active project. Once a day, the first
+command in a project also measures the old build files of the running engine for
+up to three seconds, and warns above 20 GB.
 Rgine never removes engines or builds on its own.
+
+The repository's `tools/cargo` disables incremental compilation and uses line-table
+debug information for development and test builds by default. These settings
+reduce repeated compiler output while keeping useful backtraces; set
+`CARGO_INCREMENTAL`, `CARGO_PROFILE_DEV_DEBUG` or `CARGO_PROFILE_TEST_DEBUG`
+explicitly to override them. Once a day, the wrapper measures the ignored `target`
+tree and recommends `rgine engines clean` above 30 GiB. This is a reminder, not a
+cleanup action. `clean` includes nested Cargo output from copied test projects and
+game module builds under the engine's `target` tree. Run `rgine engines clean`
+to review the exact reclaimable amount, then `rgine engines clean --apply` to free it.
 
 | Command | Result |
 | --- | --- |
@@ -134,9 +145,10 @@ commands are only in the CLI, because an MCP session is limited to one project.
 ### Gallery on GitHub Pages
 
 `tools/publish-gallery.py` makes a release export of the [Rgine Gallery](../samples/gallery/README.md)
-from a clean checkout, with the version label. The result goes to the ignored
-`target/pages/site`, so trial builds never grow the repository. Test it under the
-published subpath with `node tools/test-pages.mjs`.
+from a clean checkout, with the version label. It pins a copy of the gallery
+to the engine commit and builds the Rust modules into its web player. The
+result goes to the ignored `target/pages/site`. Test it under the published
+subpath with `node tools/test-pages.mjs`.
 
 The root `index.html` is the engine's home page. Keep it short: details belong in
 the pages in `site/`, which also holds the shared style and images. These are
@@ -298,17 +310,18 @@ by authored project files.
 
 ## Simulation, scripting, and reload
 
-**Migration planned.** The [Rust-only gameplay decision](interview.md#rust-only-gameplay-decision)
-sets the target for this section and all script examples below. They describe
-the current runtime. [M2.40](rust-gameplay.md) replaces interpreted gameplay
-with statically linked Rust in every host. Rebuilding and restarting after a
-code change is a supported workflow. Compatible scene and HUD edits stay live.
+The engine loads scenes with a declared Rust `gameplay` owner. A scene that
+only presents authored data can explicitly set `"static_scene": true`.
+Use the [Rust module contract](native-game-modules.md) for gameplay code.
+The Rhai examples in this document describe the earlier runtime and serve
+as migration references. Rust edits require a rebuild and restart.
+Compatible scene and HUD edits stay live.
 
 - Platform input becomes timestamped actions. Each fixed tick consumes its input, dispatches scripted behavior in stable order, applies system and physics updates, and commits queued changes. Rendering reads the committed frame and [blends 3D motion between ticks](#motion-between-ticks). Scene activation and script reload happen at a safe tick boundary. Asynchronous I/O and GPU work hand results back explicitly.
 - Expose fixed simulation time, monotonic elapsed time, and calendar time separately. Test sessions can advance the simulation at arbitrary speed and supply a controlled calendar for suspend/resume and offline progression. Use monotonic time for timing and calendar time for saved timestamps. Games own elapsed-time limits and economy policy.
 - Pausing gameplay stops its ticks and timers while the UI can continue to handle input. Real-time scenarios can check ordered trigger and overlap events, scheduled waves, and cooldowns through game commands. When a pooled gameplay object is reused, reset its state and issue a fresh handle generation so stale callbacks cannot affect the new object.
-- A script scheduler is proposed for tick-based timers and resumable sequences. Resume gameplay work at a stable tick boundary; asynchronous asset completions enter through ordered, generation-checked results. Waiting for several assets does not block the frame and does not imply a thread per script. The API, state persistence and reload behavior remain open design work.
-- For a required asset set, enqueue every independent request before waiting at the scene synchronization point. The platform runtime chooses execution concurrency without a worker count in game content; the OS schedules native threads, while browser workers use the reported hardware concurrency. Admit staging against memory budgets, collect all required results or a failure, and commit at a safe tick boundary. Script-facing awaits remain proposed.
+- The 0.3 scheduler will offer scene-owned tick timers and resumable sequences to Rust modules. Games currently track gameplay timing in their own fixed-tick state. The scheduler will resume work in a stable order at tick boundaries and cancel pending waits that belong to an exited scene. The API, state persistence and reload behavior remain open design work.
+- For a required asset set, enqueue every independent request before waiting at the scene synchronization point. The platform runtime chooses execution concurrency without a worker count in game content. The OS schedules native threads, and browser workers use the reported hardware concurrency. The runtime admits staging against memory budgets, collects the required results or a failure, and commits at a safe tick boundary. Gameplay-facing asset waits remain planned for 0.3.
 - Game scripts compose interaction conditions and ordered actions using stable
   entity IDs, inventory state, and fixed ticks. The [Signal Vault fixture](../fixtures/signal-vault/README.md)
   uses an animated panel and a separately controlled blocker for its gate.
@@ -324,6 +337,10 @@ code change is a supported workflow. Compatible scene and HUD edits stay live.
   or an independent optional physics body.
 - Support relative pointer motion for camera controls and absolute pointer positions with stable IDs for UI and board controls. The host reports coordinate transforms, focus changes, and cancellation. UI capture routes a drag to its owner through release or cancellation. Replays record the input actions and viewport or lifecycle changes needed to reproduce the route.
 - For the first 3D sample, the physics module exposes static collision, kinematic capsule movement and ray queries. Scripts own movement rules, inventory, interaction outcomes and progression. Record normalized movement, look, jump, inspect and interact actions for replay. Hosts translate pointer capture, focus and platform input into those actions.
+  A movable scene camera may set `jump: {"speed": 5.3, "gravity": 16}`.
+  The `jump` action lifts it only while grounded, applies gravity at fixed ticks,
+  and lands on the scene's spawn-height plane. A scene transition resets the
+  vertical speed. Elevated platforms need a later ground-height contract.
 - Scenes can opt into a [2D or 3D physics world](#physics-module-contract). The CLI supports both. Web players include the dimensions used across the project's registered scenes.
 - The first working runtime uses interpreted **Rhai** because the candidate Luau/mlua build did not compile with the installed WebAssembly toolchain. The host limits operations, recursion, string, array, map and serialized-state size. JSON state crosses the runtime boundary. The same scripts compile in native and browser hosts. The [Rust-only decision](interview.md#rust-only-gameplay-decision) retires this prototype once the ports pass.
 - Hot reload compiles and validates the candidate script, UI, or data revision before activation. Transfer versioned, serializable script instance state at a safe boundary. A failed validation or state migration keeps the previous live revision and reports the failing location. Structural changes can request a scene restart with a clear diagnostic. Keep per-session applied revisions and distinguish the last valid preview from current source files.
@@ -370,11 +387,13 @@ Dismissing the window resumes the game in development and release builds. This i
 
 The window does not depend on game scripts, assets or the HUD. Native players fall back to a system dialog if the renderer failed. A crash that kills the process cannot show a window, so the next launch offers the saved log. An error never overwrites the last valid save.
 
+A game can set `report_email = "reports@example.test"` at the top level of `game.toml`. When set, the error window offers **Email report** on web and **Email** on native players. Choosing it opens a draft in the player's mail application with the copyable report as its body. The player can review, edit or discard the draft; the engine never sends it directly. Without the setting, the email choice is absent. Copy stays available when no mail application can open a draft. Reports may include script errors, recent log lines and build details, so games should make this clear to players before asking them to send one. A process that ends before showing its window offers its saved log on the next native launch.
+
 The first line of the copied text is the error code and message:
 
 | Code | Failure |
 | --- | --- |
-| `RG-SCRIPT` | Script error, with its file, line and column |
+| `RG-MODULE` | A Rust module returned an error or requested an invalid command |
 | `RG-HUD` | HUD key that the committed state lacks |
 | `RG-ASSET` | Missing or invalid content |
 | `RG-POOL` | Full pool in a development build. List the pool in `allow_overflow` in `game.toml` when dropping entries is intended, for example `allow_overflow = ["particles"]` |
@@ -458,7 +477,7 @@ uses the system library, and scripts cannot read its joints.
 
 ### Native game modules
 
-Status **Implemented v1** · Games can write performance-critical systems as Rust modules compiled into the player. The current runtime still requires a scene script. Modules live in the game repository and run inside the fixed tick. `rgine modules build` compiles them into the test runner and the players of one game. [Native game modules](native-game-modules.md) explains the current interface. [M2.40](rust-gameplay.md) will extend this path to all gameplay.
+Status **Implemented v1** · Game modules live in the game repository and run inside the fixed tick. A playable scene declares its Rust gameplay owner. `rgine modules build` compiles the game's modules into its test runner and exported players. [Native game modules](native-game-modules.md) explains the interface, and [M2.40](rust-gameplay.md) tracks the remaining platform verification.
 
 ### Physics module contract
 
@@ -1083,6 +1102,12 @@ Without other settings the line is white and two pixels wide. The optional scene
 The highlighted entities draw again into a one-byte mask against the finished depth. Two passes measure the exact distance to the mask, along rows and then columns, and process only the part of the screen that the entities cover. A frame without a visible highlight runs none of these passes. The two mask images take two bytes per pixel, are created by the first highlight and stay until the scene changes. A scene with `outline` compiles the shaders as it loads. Without it, the first highlight compiles them.
 
 #### Game material shaders
+
+A game's custom WGSL files, parameter defaults and per-entity overrides live
+in its project. The engine's `material.rs`, `materials.rs` and `material.wgsl`
+implement the schema, renderer and shared shader inputs; they are not a catalog
+of game materials. Built-in solid, water, sky and outline shaders remain engine
+defaults and are packaged only when a shipped scene uses them.
 
 A game can draw a static mesh with its own WGSL shader. The file belongs to the project, like a script. The engine supplies the inputs and keeps ownership of passes, depth, draw order and colour encoding. Register the material in `game.toml`:
 
@@ -1746,7 +1771,7 @@ another device of that player also ends the state.
 
 ## Pixel grid, touch controls and scripted 3D
 
-[**Pocket Arcade**](../samples/gallery/game/pocket-arcade/README.md) runs all nine scenarios through the same runtime. Each of its scenes sets a pixel-perfect [view style](#view-styles). A game that uses one grid everywhere can set it once in `game.toml`. [Verdant Reach](../samples/gallery/game/verdant-walk/README.md) demonstrates filtered material atlases, foliage wind, planar water reflections, an animated cascade, directional shadows, metal/roughness lighting, atmospheric scattering and distance fog.
+Nine individual [gallery samples](../samples/gallery/README.md) run through the same runtime. Each scene sets a pixel-perfect [view style](#view-styles). A game that uses one grid everywhere can set it once in `game.toml`. [Verdant Reach](../samples/gallery/game/verdant-walk/README.md) demonstrates filtered material atlases, foliage wind, planar water reflections, an animated cascade, directional shadows, metal/roughness lighting, atmospheric scattering and distance fog.
 
 ```toml
 [pixel]

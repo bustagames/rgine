@@ -67,15 +67,15 @@ fn tool<T: JsonSchema>(name: &str, description: &str) -> Value {
 fn tools() -> Value {
     json!({"tools":[
         tool::<Inspect>("project_inspect","Read project, guide, schemas, manifest, capabilities, prefabs, assets, tests, scenes/ID (resolved), source-scenes/ID (local), prefabs/ID, assets/ID, or tests/ID."),
-        tool::<Batch>("project_plan_batch","Validate ordered entity, hierarchy, lighting, field and source changes together, or create and move scenes, scripts, prefabs, HUDs and assets. Use source-scenes/ID for local coordinates. Returns diffs and both revisions."),
+        tool::<Batch>("project_plan_batch","Validate ordered entity, hierarchy, lighting, field and source changes together, or create and move scenes, prefabs, HUDs and assets. Use source-scenes/ID for local coordinates. Returns diffs and both revisions."),
         tool::<BatchCommit>("project_apply_batch","Apply exactly the planned batch using revision, nextRevision and a fresh operation ID. Retry the same request after interruption."),
         tool::<Edit>("project_plan_edit","Validate an edit to an existing JSON pointer in a named scene. Returns a diff and expected revision."),
         tool::<Commit>("project_apply_edit","Commit one planned scene edit using its original revision and a unique operation ID. Call preview_reload to activate."),
         tool::<PrefabEdit>("project_plan_prefab_edit","Validate an edit to an existing JSON pointer in a named prefab. Returns a diff and expected revision."),
         tool::<PrefabCommit>("project_apply_prefab_edit","Commit one planned prefab edit using its original revision and a unique operation ID. Call preview_reload to activate."),
-        tool::<SourceRead>("project_read_source","Read a registered Rhai scene script or ui-* HTML asset and its current source revision."),
-        tool::<SourceEdit>("project_plan_source","Validate a complete edit to a registered Rhai scene script or ui-* HTML file. Returns hashes, changed content and expected revision."),
-        tool::<SourceCommit>("project_apply_source","Atomically write a planned Rhai or HTML edit using its original revision and a unique operation ID. Call preview_reload to activate."),
+        tool::<SourceRead>("project_read_source","Read a registered Rust, HTML or WGSL source and its current revision."),
+        tool::<SourceEdit>("project_plan_source","Plan a complete edit to a registered Rust, HTML or WGSL source. Rust changes require a separate build before restart. Returns hashes, changed content and expected revision."),
+        tool::<SourceCommit>("project_apply_source","Atomically write a planned HTML or WGSL edit using its original revision and a unique operation ID. Call preview_reload to activate."),
         tool::<Start>("preview_start","Start a headless preview at the project entry scene with an optional seed."),
         tool::<Empty>("preview_reload","Validate the working copy and apply it to the current preview, keeping compatible state."),
         tool::<Input>("preview_input","Advance one tick with input. Movement is [right,forward], look is [yaw,pitch] in degrees. Pointers are applied in order. Players holds input by player number in projects with several players."),
@@ -85,7 +85,7 @@ fn tools() -> Value {
         tool::<Run>("test_run","Replay a scenario in the native simulation. Set target to verify cooked content loaded on demand and inspect bundleReads and bundleStreaming for worker timings and staging bytes. Uses the scenario seed unless overridden."),
         tool::<crate::cook::Request>("asset_cook","Prepare target variants in the project's ignored cache. Return the bundle index, byte counts and reuse statistics."),
         tool::<crate::android_device::Request>("android_device","List ADB devices or inspect a running Android package with recent process logs, CPU, memory, and Android UI frame statistics."),
-        tool::<ExplainError>("error_explain","Find the script line and engine functions behind error text copied from an exported game. Uses the symbols that the export kept for the same build ID."),
+        tool::<ExplainError>("error_explain","Find engine functions behind error text copied from an exported game. Uses the symbols that the export kept for the same build ID."),
         tool::<jobs::Build>("build_export","Queue web-static, itch-html5-zip, macos, linux, windows, android or ios under .rgine/builds. Native exports require a player built for that target. Android exports signed development APKs or unsigned release APKs. On macOS, ios supports development builds for the iOS Simulator. Poll job_status."),
         tool::<jobs::NamedBuild>("build_export_profile","Queue one target from a named project build profile at the given project revision. Inspect build-profiles to discover mode, targets and options."),
         tool::<jobs::Request>("job_start","Queue an asynchronous test, profile, cook or native module build for one project revision. Reuse operation only for an identical retry within this session."),
@@ -166,7 +166,7 @@ impl Server {
                     "targetMaximums":rgine_runtime::ExportTarget::ALL.into_iter()
                         .map(|target| (target, target.cook_target().tier()))
                         .collect::<std::collections::BTreeMap<_, _>>()},
-                "scripts":"rhai",
+                "gameplay":"rust",
                 "entityActivation":{"scriptField":"active","snapshotField":"inactiveEntities"},
                 "animationClips":{"sceneField":"skeletons.ID.clips","scriptField":"animations",
                     "eventField":"animations","snapshotField":"animations"},
@@ -176,7 +176,7 @@ impl Server {
                 "nativeModules":{
                     "manifestField":"modules", "interface":"v1", "language":"rust",
                     "capabilities":rgine_runtime::MODULE_CAPABILITIES,
-                    "scriptField":"event.modules", "snapshotFields":["modules","moduleDigest"],
+                    "sceneField":"gameplay", "snapshotFields":["modules","moduleDigest"],
                     "build":{"job":"build_modules","command":"rgine modules build"},
                     "declared":project.module_set()
                 },

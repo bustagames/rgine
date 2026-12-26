@@ -1,28 +1,86 @@
 //! Leases that outlive a scene, eviction under pressure and preloading.
 use anyhow::{Result, bail};
-use rgine_runtime::{BundlePlayer, Input, Project, Session, StreamIndex};
+use rgine_module_api::{
+    CommandV1, GameModuleV1, ModuleErrorV1, ModuleV1, PhaseV1, StateV1, TickInputV1, TickOutputV1,
+};
+use rgine_runtime::{BundlePlayer, Input, LinkedModule, Project, Session, StreamIndex};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
     time::{Duration, Instant},
 };
 
-const SCRIPT: &str = r##"
-    fn update(s, e) {
-        let a = e.input.actions;
-        if "keep" in a { return #{state:s, retain:#{one:#{asset:"p", scenes:1}, two:#{asset:"q", scenes:2}}}; }
-        if "cache-p" in a { return #{state:s, retain:#{p:#{asset:"p", evictable:true}}}; }
-        if "cache-q" in a { return #{state:s, retain:#{q:#{asset:"q", evictable:true}}}; }
-        if "hold" in a { return #{state:s, retain:#{r:"r"}}; }
-        if "forget" in a { return #{state:s, release:["q"]}; }
-        if "zero" in a { return #{state:s, retain:#{p:#{asset:"p", scenes:0}}}; }
-        if "typo" in a { return #{state:s, retain:#{p:#{asset:"p", evictible:true}}}; }
-        if "next" in a { return #{state:s, scene:e.data_next}; }
-        if "big" in a { return #{state:s, scene:"big"}; }
-        if "huge" in a { return #{state:s, scene:"huge"}; }
-        #{state:s}
+struct RetentionGame;
+
+impl GameModuleV1 for RetentionGame {
+    fn update(
+        &self,
+        input: TickInputV1,
+        state: StateV1,
+    ) -> std::result::Result<TickOutputV1, ModuleErrorV1> {
+        let mut state = state.into_value();
+        if input.phase != PhaseV1::Step
+            && let Some(data) = input.data.as_deref()
+        {
+            state["next"] = data["next"].clone();
+        }
+        let mut output = TickOutputV1::state(state.clone());
+        let retain = |key: &str, asset: &str, scenes, evictable| CommandV1::Retain {
+            key: key.into(),
+            asset: asset.into(),
+            scenes,
+            evictable,
+        };
+        if input.action("keep") {
+            output.request(retain("one", "p", Some(1), false))?;
+            output.request(retain("two", "q", Some(2), false))?;
+        }
+        if input.action("cache-p") {
+            output.request(retain("p", "p", None, true))?;
+        }
+        if input.action("cache-q") {
+            output.request(retain("q", "q", None, true))?;
+        }
+        if input.action("hold") {
+            output.request(retain("r", "r", None, false))?;
+        }
+        if input.action("forget") {
+            output.request(CommandV1::Release("q".into()))?;
+        }
+        if input.action("zero") {
+            output.request(retain("p", "p", Some(0), false))?;
+        }
+        if input.action("typo") {
+            output.request(retain("p", "missing", None, false))?;
+        }
+        if input.action("next") {
+            output.request(CommandV1::Transition(
+                state["next"].as_str().unwrap_or("a").into(),
+            ))?;
+        }
+        if input.action("big") {
+            output.request(CommandV1::Transition("big".into()))?;
+        }
+        if input.action("huge") {
+            output.request(CommandV1::Transition("huge".into()))?;
+        }
+        Ok(output)
     }
-"##;
+}
+
+static RETENTION: ModuleV1 = ModuleV1 {
+    id: "retention",
+    state_version: 1,
+    create: || Box::new(RetentionGame),
+};
+static LINKED: [LinkedModule; 1] = [LinkedModule {
+    module: &RETENTION,
+    source: "retention-test",
+}];
+#[unsafe(no_mangle)]
+fn rgine_game_modules() -> &'static [LinkedModule] {
+    &LINKED
+}
 
 /// Scenes `a` and `b` need 10 bytes each. `p`, `q` and `r` have 30 each,
 /// `big` needs 60 and `huge` 200.
@@ -37,11 +95,9 @@ fn sources(budget: u64, preload: &[&str]) -> BTreeMap<String, Vec<u8>> {
     for (id, next) in scenes {
         manifest += &format!("{id}=\"{id}.json\"\n");
         let listed: &[&str] = if id == "a" { preload } else { &[] };
-        let scene = json!({"id":id, "version":1, "script":format!("{id}.rhai"),
+        let scene = json!({"id":id, "version":1, "gameplay":"retention", "data":{"next":next},
             "required":[format!("{id}-data")], "streamed":["p", "q", "r"], "preload":listed});
         files.insert(format!("{id}.json"), scene.to_string().into_bytes());
-        let script = SCRIPT.replace("e.data_next", &format!("\"{next}\""));
-        files.insert(format!("{id}.rhai"), script.into_bytes());
     }
     manifest += "[assets]\n";
     for (id, bytes) in [
@@ -57,6 +113,7 @@ fn sources(budget: u64, preload: &[&str]) -> BTreeMap<String, Vec<u8>> {
         files.insert(format!("{id}.bin"), vec![bytes; bytes.into()]);
     }
     manifest += "broken={path=\"broken.png\"}\n";
+    manifest += "[[modules]]\nid=\"retention\"\ninterface=\"v1\"\nstate_version=1\nscenes=[\"a\",\"b\",\"big\",\"huge\"]\ncapabilities=[\"presentation\"]\n";
     files.insert("broken.png".into(), vec![0; 8]);
     files.insert("game.toml".into(), manifest.into_bytes());
     files
@@ -103,7 +160,7 @@ fn a_scene_count_ends_a_retained_asset() -> Result<()> {
     assert_eq!(report(&game), Value::Null);
     assert_eq!(game.assets.resident_bytes(), 10);
 
-    for (action, message) in [("zero", "at least 1"), ("typo", "evictible")] {
+    for (action, message) in [("zero", "at least 1"), ("typo", "missing")] {
         let error = act(&mut game, action).unwrap_err();
         assert!(format!("{error:#}").contains(message), "{error:#}");
     }

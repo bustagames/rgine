@@ -86,6 +86,8 @@ failure brings it back. Keep release logs on the device unless sending is
 enabled by the game and accepted by the player. Limit logging to 1% of frame
 time. [Contract](architecture.md#failure-handling).
 
+**Crash report email.** A game opts in with a `report_email` mailbox in its manifest. The error window opens a mail draft only when the player chooses the email action. Its body is the same copyable report, including recent log lines, and the player reviews it in the mail application before sending. No engine mail service or credentials are needed. Composer availability and URL length can vary by device; Copy remains the fallback.
+
 **Memory, sprite, material and itch.io decisions.** Adopt the
 [memory rules](architecture.md#memory-rules), [sprite contract](architecture.md#sprite-contract)
 and [realistic materials](architecture.md#realistic-materials). Complete the
@@ -270,6 +272,21 @@ needs to verify binary downloads and the live Pages URL.
 
 ## Rust-only gameplay decision
 
+The owner requested a detailed public roadmap assigning feature packages to
+each minor version through 1.0. The planned sequence has no dates. It uses the
+existing checklist as the acceptance source; features may move between minor
+versions as pilot measurements and device results come in. Game-driven features
+remain outside the numbered 1.0 gate until a concrete game requires them.
+
+For the gallery port, the owner subsequently requested that old gameplay and
+all 31 replay routes be preserved exactly. Stage each Rust game separately and
+switch the gallery only when every original route passes.
+
+On 2026-12-26 the owner prioritized removing Rhai from the engine before
+porting the gallery and legacy games. They may stop running on the new engine
+revision while their Rust implementations are written. Keep their old pinned
+revisions available and report the open validation gates.
+
 The owner chose Rust for the engine and all executable gameplay. Remove Rhai
 entirely, including its use in development, examples and tests. One gameplay
 implementation must run in preview, headless tests and shipped players. The
@@ -288,6 +305,12 @@ The [M2.40 plan](rust-gameplay.md) proposes the API and migration sequence.
 The exact Rust types, build times and performance gains remain unverified.
 No speedup is assumed. The authoring and release contracts change as their
 replacement tests pass.
+
+The 0.3 roadmap review found that the Rust port added rebuild and restart
+guidance and preserved versioned checkpoint restoration. Games still own
+their cooldowns and other tick counters. The runtime joins required asset
+batches at scene activation. Rust modules have no scheduler or asset-batch
+completion API. Keep the 0.3 package and its native and browser replay gate.
 
 ## Native game module decisions
 
@@ -326,3 +349,26 @@ banks and permit a crossing. They chose to keep the fox protagonists for this
 pass and to plan Ember Depths' second level and boss separately. The immediate
 work covers the specific visual and control feedback recorded in each game's
 README, with open items kept unchecked until verified.
+
+The first-person jump follow-up uses an optional scene camera jump with a
+fixed spawn-height landing plane for the current flat Ember Depths level.
+That keeps the input and motion reusable in other games. Landing on elevated
+platforms remains open for the separately planned second level. Verdant
+Reach keeps its procedural sky and gains a higher cloud layer and stronger
+atmosphere; the shared reflective water shader receives a softer close view.
+
+**Unified gallery samples.** The owner retired the Pocket Arcade grouping.
+Cloudstep, Cargo Cove, Prism Rush, Twin Posts, Pine Circuit, Foxglove, Sky
+Steps, Mesa Karts and Grove Quest are individual gallery samples alongside the
+others. The gallery uses tags for optional filtering; a Pocket tag is optional.
+Keep old checkpoint records readable while moving their content and Rust scene
+owners out of the former grouped layout.
+
+**Development storage.** Repeated engine and isolated module builds filled the
+current checkout while both installed engine versions were still used by active
+projects. Keep the checkouts and saved build products; trim intermediate Cargo
+output deliberately with `rgine engines clean --apply` when its dry run shows a
+useful saving. Default the repository Cargo wrapper to non-incremental builds and
+line-table debug information, and prompt when the ignored build tree passes
+30 GiB. Notify on first use of a newly recorded checkout if earlier engines have
+become unused. No automatic deletion or game-pin changes.

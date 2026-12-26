@@ -1,7 +1,7 @@
 // Play two streamed cue recordings through the shipped Web Audio host.
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
-import {cp, mkdtemp, readFile, rm, writeFile} from "node:fs/promises";
+import {cp, mkdir, mkdtemp, readFile, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {hostBuild, launchChrome, patience} from "./browser-host.mjs";
@@ -29,17 +29,42 @@ volume = [0.4, 0.8]
 pitch = [0.9, 1.1]
 [tests]
 probe = "probe.json"
+[[modules]]
+id = "fixture-audio-variation"
+crate = "gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["stage"]
+capabilities = ["presentation"]
 `);
     await writeFile(join(root,"stage.json"),JSON.stringify({version:1,id:"stage",
-        script:"stage.rhai",streamed:["soft","hard"]}));
-    await writeFile(join(root,"stage.rhai"),`fn update(state, event) {
-    if event.phase == "step" && "p" in event.input.actions {
-        return #{state:state, sound:"step"};
+        gameplay:"fixture-audio-variation",streamed:["soft","hard"]}));
+    await mkdir(join(root,"gameplay/src"),{recursive:true});
+    await writeFile(join(root,"gameplay/Cargo.toml"),`[package]
+name = "fixture-audio-variation"
+version = "0.1.0"
+edition = "2024"
+publish = false
+[dependencies]
+rgine-module-api = "1"
+[workspace]
+`);
+    await writeFile(join(root,"gameplay/src/lib.rs"),`use rgine_module_api::{CommandV1, GameModuleV1, ModuleErrorV1, PhaseV1, StateV1, TickInputV1, TickOutputV1, export_module};
+#[derive(Default)] struct Audio;
+impl GameModuleV1 for Audio {
+    fn update(&self, input:TickInputV1, state:StateV1) -> Result<TickOutputV1, ModuleErrorV1> {
+        let mut out = TickOutputV1::state(state.into_value());
+        if input.phase == PhaseV1::Step && input.action("p") {
+            out.request(CommandV1::Sound("step".into()))?;
+        }
+        Ok(out)
     }
-    #{state:state}
-}`);
+}
+export_module!("fixture-audio-variation", state_version = 1, Audio);
+`);
     const cli = (...args) => JSON.parse(execFileSync("target/debug/rgine",
         ["--project",root,...args],{encoding:"utf8"}));
+    cli("modules","build");
     const expected = [];
     for (let count=1;count<=8;count++) {
         const steps = Array.from({length:count},(_,i)=>({input:{actions:["p"]},
@@ -51,6 +76,7 @@ probe = "probe.json"
         expected.push({sound:snapshot.sound,...snapshot.soundPlayback});
     }
     assert.deepEqual(new Set(expected.map(event=>event.sound)),new Set(["soft","hard"]));
+    cli("modules","build","--target","web");
     cli("export","--development","--output",build);
     const index=JSON.parse(await readFile(join(build,"project.json"),"utf8"));
     const hashes=Object.fromEntries(["soft","hard"].map(id=>[id,index.files[index.assets[id].path]]));

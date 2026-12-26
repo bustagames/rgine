@@ -127,13 +127,19 @@ impl Workspace {
         Ok(path)
     }
 
-    fn editable_source<'a>(&self, project: &'a Project, path: &str) -> Result<&'a [u8]> {
-        let used_by_game = project.scenes.values().any(|scene| scene.script == path)
-            || project
-                .manifest
-                .assets
+    fn editable_source(&self, project: &Project, path: &str) -> Result<std::sync::Arc<[u8]>> {
+        if path.ends_with(".rs")
+            && crate::modules::watched(self, project)?
                 .iter()
-                .any(|(id, asset)| asset.path == path && id.starts_with("ui-"))
+                .any(|name| name == path)
+        {
+            return Ok(fs::read(self.source(path)?)?.into());
+        }
+        let used_by_game = project
+            .manifest
+            .assets
+            .iter()
+            .any(|(id, asset)| asset.path == path && id.starts_with("ui-"))
             || project
                 .manifest
                 .materials
@@ -142,31 +148,33 @@ impl Workspace {
                 .any(|(_, shader)| shader == path);
         ensure!(
             used_by_game,
-            "source path is not an editable script, material shader or UI asset"
+            "source path is not an editable Rust source, material shader or UI asset"
         );
         ensure!(
-            path.ends_with(".rhai") || path.ends_with(".html") || path.ends_with(".wgsl"),
-            "only Rhai scripts, WGSL shaders and HTML UI assets can be edited through this tool"
+            path.ends_with(".html") || path.ends_with(".wgsl"),
+            "only WGSL shaders and HTML UI assets can be edited through this tool"
         );
         project
             .sources
             .get(path)
-            .map(|bytes| bytes.as_ref())
+            .cloned()
             .context("source path is not registered in the project")
     }
 
     pub fn read_source(&self, request: SourceRead) -> Result<Value> {
-        let project = self.load()?;
-        let bytes = self.editable_source(&project, &request.path)?;
-        ensure!(bytes.len() <= 1_048_576, "source exceeds 1 MiB");
-        let content = std::str::from_utf8(bytes).context("source must be UTF-8")?;
-        Ok(json!({
+        self.snapshot(|| {
+            let project = self.read_project(None)?;
+            let bytes = self.editable_source(&project, &request.path)?;
+            ensure!(bytes.len() <= 1_048_576, "source exceeds 1 MiB");
+            let content = std::str::from_utf8(&bytes).context("source must be UTF-8")?;
+            Ok(json!({
             "path":request.path,
             "content":content,
             "bytes":bytes.len(),
-            "hash":blake3::hash(bytes).to_hex().to_string(),
+            "hash":blake3::hash(&bytes).to_hex().to_string(),
             "revision":project.revision
-        }))
+            }))
+        })
     }
 
     fn plan_one(&self, change: Change) -> Result<Value> {
@@ -177,6 +185,7 @@ impl Workspace {
                     changes: vec![change],
                 },
                 true,
+                &Default::default(),
             )?
             .report)
     }

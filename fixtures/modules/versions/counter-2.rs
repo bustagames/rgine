@@ -2,7 +2,8 @@
 //! how often the player saved. `tools/test-modules.py` builds it to test the
 //! saves of version 1.
 use rgine_module_api::{
-    GameModuleV1, ModuleErrorV1, StateV1, TickInputV1, TickOutputV1, export_module, json,
+    CommandV1, GameModuleV1, ModuleErrorV1, StateV1, TickInputV1, TickOutputV1, export_module,
+    json,
 };
 
 #[derive(Default)]
@@ -10,11 +11,18 @@ struct Counter;
 
 impl GameModuleV1 for Counter {
     fn update(&self, input: TickInputV1, state: StateV1) -> Result<TickOutputV1, ModuleErrorV1> {
+        let before = state.whole("count").unwrap_or(0);
         let total = state.whole("total").unwrap_or(0) + u64::from(input.action("increment"));
         let saves = state.whole("saves").unwrap_or(0) + u64::from(input.action("save"));
-        // The script and the HUD still read `count`.
         let mut output =
             TickOutputV1::state(json!({"total": total, "saves": saves, "count": total}));
+        let restored = input.saved || input.scene_state.as_ref()
+            .and_then(|state| state.get("restored"))
+            .and_then(|value| value.as_bool()).unwrap_or(false);
+        output.request(CommandV1::SceneState(json!({"count":before,"restored":restored})))?;
+        if input.action("travel") {
+            output.request(CommandV1::Transition("lab".into()))?;
+        }
         if input.action("save") {
             output.request_checkpoint()?;
         }

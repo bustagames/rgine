@@ -1,6 +1,6 @@
 version = 1
 name = "Rgine module probes"
-description = "Two Rust modules count, compute and fail beside their scene scripts."
+description = "Two Rust scene owners count, compute and fail across scene transitions."
 entry = "room"
 save_id = "rgine.module-probes"
 actions = ["increment", "save", "travel", "spin", "fail", "invalid", "panic"]
@@ -30,7 +30,7 @@ crate = "modules/counter"
 interface = "v1"
 state_version = 1
 scenes = ["room"]
-capabilities = ["checkpoint"]
+capabilities = ["checkpoint", "scene-state"]
 
 [[modules]]
 id = "probe"
@@ -38,7 +38,7 @@ crate = "modules/probe"
 interface = "v1"
 state_version = 1
 scenes = ["lab"]
-capabilities = ["poses", "presentation", "scene-state"]
+capabilities = ["module-states", "poses", "presentation", "scene-state"]
 
 [tests]
 replay = "replay.json"

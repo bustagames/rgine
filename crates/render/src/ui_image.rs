@@ -246,7 +246,7 @@ pub(crate) fn texture(
     ))
 }
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(all(test, not(target_arch = "wasm32"), feature = "game-modules"))]
 mod tests {
     use crate::capture;
     use anyhow::{Result, bail};
@@ -276,10 +276,15 @@ room="room.json"
 ui-room={path="room.html"}
 icon={path="icon.png"}
 title={path="title.ttf"}
+[[modules]]
+id="render-test"
+interface="v1"
+state_version=1
+scenes=["room"]
+capabilities=["scene-state"]
 "#
                 .to_vec(),
-                "room.json" => br#"{"id":"room","version":1,"script":"room.rhai","required":["icon","title"],"entities":[]}"#.to_vec(),
-                "room.rhai" => br##"fn update(state,event) { #{state:#{half:0.5, words:[#{text:"MM", color:"#00ff00"}, #{text:"MM", color:"#0000ff"}]}} }"##.to_vec(),
+                "room.json" => br#"{"id":"room","version":1,"gameplay":"render-test","data":{"probe":"hud-image"},"required":["icon","title"],"entities":[]}"#.to_vec(),
                 "room.html" => br#"<style>div{position:absolute;top:0;height:20px}p{position:absolute;font-family:"title";left:0;top:20px;width:80px;height:40px;font-size:20px}</style><section data-reference="80x60" style="position:absolute;inset:0"><div style="left:0;width:80px;background:#fff"></div><div style="left:0;width:40px;image-rendering:pixelated" data-image="icon"></div><div style="left:40px;width:40px;image-rendering:pixelated" data-image="icon" data-opacity="half"></div><p data-bind="words"></p></section>"#.to_vec(),
                 "icon.png" => icon.clone(),
                 "title.ttf" => include_bytes!("../../../assets/fonts/NotoSans-Regular.ttf").to_vec(),

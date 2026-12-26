@@ -1,7 +1,7 @@
 {
   "version": 1,
   "id": "drop",
-  "script": "drop.rhai",
+  "gameplay": "fixture-physics",
   "required": ["ui-drop"],
   "physics": {
     "dimension": "3d",

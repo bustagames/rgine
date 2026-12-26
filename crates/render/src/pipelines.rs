@@ -13,78 +13,131 @@ pub(super) struct Solid {
 impl Solid {
     fn new(device: &wgpu::Device, format: wgpu::TextureFormat, shader: wgpu::ShaderModule) -> Self {
         let targets = [Some(format.into())];
-        let make_geometry =
-            |depth_only: bool, smooth: bool, layout: Option<&wgpu::PipelineLayout>| {
-                let legacy_layout = geometry_layout();
-                let basis_layout = geometry_basis_layout();
-                let buffers: &[wgpu::VertexBufferLayout<'_>] = if smooth {
-                    &basis_layout
-                } else {
-                    &legacy_layout
-                };
-                device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                    label: Some(if depth_only {
-                        "shadow casters"
-                    } else if smooth {
-                        "smooth solid geometry"
-                    } else {
-                        "solid geometry"
-                    }),
-                    layout,
-                    vertex: wgpu::VertexState {
-                        module: &shader,
-                        entry_point: Some(if smooth { "vertex_smooth" } else { "vertex" }),
-                        compilation_options: Default::default(),
-                        buffers,
-                    },
-                    primitive: Default::default(),
-                    multisample: Default::default(),
-                    cache: None,
-                    multiview: None,
-                    depth_stencil: Some(wgpu::DepthStencilState {
-                        format: wgpu::TextureFormat::Depth24Plus,
-                        depth_write_enabled: true,
-                        depth_compare: wgpu::CompareFunction::Less,
-                        stencil: Default::default(),
-                        bias: if depth_only {
-                            wgpu::DepthBiasState {
-                                constant: 2,
-                                slope_scale: 1.7,
-                                clamp: 0.,
-                            }
-                        } else {
-                            Default::default()
-                        },
-                    }),
-                    fragment: Some(wgpu::FragmentState {
-                        module: &shader,
-                        entry_point: Some(if depth_only {
-                            "shadow_fragment"
-                        } else if format.is_srgb() {
-                            "fragment"
-                        } else {
-                            "encode_srgb"
-                        }),
-                        compilation_options: Default::default(),
-                        targets: if depth_only { &[] } else { &targets },
-                    }),
+        let uniform = wgpu::BindingType::Buffer {
+            ty: wgpu::BufferBindingType::Uniform,
+            has_dynamic_offset: false,
+            min_binding_size: None,
+        };
+        let image = wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        };
+        let depth = wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Depth,
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        };
+        let filtering = wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering);
+        let comparison = wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison);
+        let group = |label, entries: &[(wgpu::ShaderStages, wgpu::BindingType)]| {
+            let entries: Vec<_> = entries
+                .iter()
+                .enumerate()
+                .map(|(binding, &(visibility, ty))| wgpu::BindGroupLayoutEntry {
+                    binding: binding as u32,
+                    visibility,
+                    ty,
+                    count: None,
                 })
-            };
-        let pipeline = make_geometry(false, false, None);
-        let groups = [
-            pipeline.get_bind_group_layout(0),
-            pipeline.get_bind_group_layout(1),
-            pipeline.get_bind_group_layout(2),
-        ];
-        let smooth_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("smooth solid bindings"),
-            bind_group_layouts: &[&groups[0], &groups[1], &groups[2]],
+                .collect();
+            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some(label),
+                entries: &entries,
+            })
+        };
+        let scene = group(
+            "solid scene",
+            &[
+                (wgpu::ShaderStages::VERTEX_FRAGMENT, uniform),
+                (wgpu::ShaderStages::FRAGMENT, image),
+                (wgpu::ShaderStages::FRAGMENT, filtering),
+            ],
+        );
+        let sun = group(
+            "solid sun",
+            &[
+                (wgpu::ShaderStages::FRAGMENT, uniform),
+                (wgpu::ShaderStages::FRAGMENT, depth),
+                (wgpu::ShaderStages::FRAGMENT, comparison),
+            ],
+        );
+        let local = group(
+            "solid local lights",
+            &[(wgpu::ShaderStages::FRAGMENT, uniform)],
+        );
+        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("solid geometry bindings"),
+            bind_group_layouts: &[&scene, &sun, &local],
             push_constant_ranges: &[],
         });
+        // The depth pass samples the atlas for cutouts, but does not read lighting.
+        let shadow_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("shadow caster bindings"),
+            bind_group_layouts: &[&scene],
+            push_constant_ranges: &[],
+        });
+        let make_geometry = |depth_only: bool, smooth: bool| {
+            let legacy_layout = geometry_layout();
+            let basis_layout = geometry_basis_layout();
+            let buffers: &[wgpu::VertexBufferLayout<'_>] = if smooth {
+                &basis_layout
+            } else {
+                &legacy_layout
+            };
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(if depth_only {
+                    "shadow casters"
+                } else if smooth {
+                    "smooth solid geometry"
+                } else {
+                    "solid geometry"
+                }),
+                layout: Some(if depth_only { &shadow_layout } else { &layout }),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some(if smooth { "vertex_smooth" } else { "vertex" }),
+                    compilation_options: Default::default(),
+                    buffers,
+                },
+                primitive: Default::default(),
+                multisample: Default::default(),
+                cache: None,
+                multiview: None,
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: wgpu::TextureFormat::Depth24Plus,
+                    depth_write_enabled: true,
+                    depth_compare: wgpu::CompareFunction::Less,
+                    stencil: Default::default(),
+                    bias: if depth_only {
+                        wgpu::DepthBiasState {
+                            constant: 2,
+                            slope_scale: 1.7,
+                            clamp: 0.,
+                        }
+                    } else {
+                        Default::default()
+                    },
+                }),
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some(if depth_only {
+                        "shadow_fragment"
+                    } else if format.is_srgb() {
+                        "fragment"
+                    } else {
+                        "encode_srgb"
+                    }),
+                    compilation_options: Default::default(),
+                    targets: if depth_only { &[] } else { &targets },
+                }),
+            })
+        };
+        let pipeline = make_geometry(false, false);
         Self {
             local_lights: local_lights::LocalLights::new(device, &pipeline),
-            smooth: make_geometry(false, true, Some(&smooth_layout)),
-            shadow: make_geometry(true, false, None),
+            smooth: make_geometry(false, true),
+            shadow: make_geometry(true, false),
             pipeline,
             shader,
         }

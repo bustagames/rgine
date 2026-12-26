@@ -1,5 +1,7 @@
 //! Native modules of a game: their declaration, and their part of a tick.
-use crate::{CookTarget, Defect, Manifest, Project, Snapshot, controls::Controls, script::Changes};
+use crate::{
+    CookTarget, Defect, Manifest, Project, Snapshot, controls::Controls, scene_state::Changes,
+};
 use anyhow::{Context, Result, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -7,12 +9,28 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Requests and observations that a module can ask for in `capabilities`.
-pub const MODULE_CAPABILITIES: [&str; 4] = ["checkpoint", "poses", "presentation", "scene-state"];
+pub const MODULE_CAPABILITIES: [&str; 7] = [
+    "checkpoint",
+    "module-states",
+    "poses",
+    "physics",
+    "presentation",
+    "scene-state",
+    "services",
+];
 const INTERFACE: &str = "v1";
 const MAX_MODULES: usize = 32;
 /// Part of a checkpoint that belongs to the engine in games with modules.
 const SAVED: &str = "modules";
 const REBUILD: &str = "Run `rgine modules build`, then start the command again";
+
+pub(crate) struct ModuleEvents<'a> {
+    pub input: &'a crate::Input,
+    pub services: &'a [crate::ServiceResult],
+    pub physics: Option<Value>,
+    #[cfg(feature = "game-modules")]
+    pub animations: Option<Value>,
+}
 
 /// A Rust crate of the game that takes part in the ticks of some scenes.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -124,8 +142,8 @@ fn failure(message: String) -> anyhow::Error {
     Defect::new(Defect::MODULE, message).into()
 }
 
-/// The save as the scene script wrote it.
-pub(crate) fn script_part(manifest: &Manifest, saved: &Value) -> Value {
+/// The scene-owned portion of a save, without module records.
+pub(crate) fn scene_part(manifest: &Manifest, saved: &Value) -> Value {
     let mut saved = saved.clone();
     if !manifest.modules.is_empty()
         && let Some(fields) = saved.as_object_mut()
@@ -136,20 +154,44 @@ pub(crate) fn script_part(manifest: &Manifest, saved: &Value) -> Value {
 }
 
 /// The results of all modules in one tick. The session commits them together
-/// with the results of the script, or drops them.
+/// with engine changes, or drops them.
 #[derive(Default)]
 pub(crate) struct ModuleTick {
     pub states: BTreeMap<String, Value>,
     pub digest: Option<String>,
+    pub logs: Vec<(String, String)>,
     checkpoint: bool,
+    checkpoint_data: Option<Value>,
     poses: BTreeMap<String, [f64; 4]>,
+    frames: BTreeMap<String, u32>,
+    active: BTreeMap<String, bool>,
+    sprites: Option<Vec<crate::Sprite>>,
+    sprite_camera: Option<[i32; 2]>,
+    tilemap_offset: Option<[i32; 2]>,
+    tiles: Option<Vec<crate::TileEdit>>,
+    crowds: Option<BTreeMap<String, crate::CrowdControl>>,
+    cameras: Option<BTreeMap<String, [f64; 5]>>,
+    animations: BTreeMap<String, crate::ClipPlay>,
+    highlight: Option<Vec<String>>,
+    retain: BTreeMap<String, crate::scene_state::Retained>,
+    release: Vec<String>,
+    stream: Option<Vec<String>>,
+    present: Option<Vec<crate::presentation_pool::PresentationCue>>,
+    spatial_sound: Option<Value>,
+    emit_particles: Option<Vec<crate::ParticleBurst>>,
+    physics: Option<Value>,
+    save_physics: bool,
+    restore_physics: Option<Value>,
+    service: Option<crate::ServiceRequest>,
     camera: Option<[f64; 5]>,
     sound: Option<String>,
+    scene_state: Option<Value>,
+    view_state: Option<Value>,
+    transition: Option<String>,
 }
 
 impl ModuleTick {
-    /// Join the requests with those of the script. Two participants cannot
-    /// decide the same thing, so the order of the participants never matters.
+    /// Join module requests with the pending engine changes.
     pub fn merge(
         &mut self,
         project: &Project,
@@ -157,18 +199,140 @@ impl ModuleTick {
         changes: &mut Changes,
         has_view: bool,
     ) -> Result<()> {
+        if let Some(state) = self.scene_state.take() {
+            changes.state = state.into();
+        }
+        if let Some(state) = self.view_state.take() {
+            ensure!(
+                changes.view_state.is_none(),
+                "two participants set view state in one tick"
+            );
+            changes.view_state = Some(state.into());
+        }
+        if let Some(scene) = self.transition.take() {
+            ensure!(
+                changes.scene.is_none(),
+                "two participants changed scenes in one tick"
+            );
+            changes.scene = Some(scene);
+        }
         // A scene that ends in this tick has no more presentation.
         if changes.scene.is_none() {
-            let conflict = |what: &str| {
-                failure(format!(
-                    "the script and a module both set {what} in one tick"
-                ))
-            };
+            let conflict = |what: &str| failure(format!("two participants set {what} in one tick"));
             for (id, pose) in std::mem::take(&mut self.poses) {
                 if changes.poses.insert(id.clone(), pose).is_some() {
                     return Err(conflict(&format!("the pose of {id}")));
                 }
             }
+            for (id, frame) in std::mem::take(&mut self.frames) {
+                if changes.frames.insert(id.clone(), frame).is_some() {
+                    return Err(conflict(&format!("the frame of {id}")));
+                }
+            }
+            for (id, active) in std::mem::take(&mut self.active) {
+                if changes.active.insert(id.clone(), active).is_some() {
+                    return Err(conflict(&format!("the activation of {id}")));
+                }
+            }
+            if let Some(sprites) = self.sprites.take() {
+                ensure!(
+                    changes.sprites.is_empty(),
+                    "two participants set sprites in one tick"
+                );
+                changes.sprites = sprites;
+            }
+            changes.sprite_camera = changes.sprite_camera.or(self.sprite_camera);
+            if let Some(offset) = self.tilemap_offset.take() {
+                ensure!(
+                    changes.tilemap_offset.is_none(),
+                    "two participants set the tilemap offset in one tick"
+                );
+                changes.tilemap_offset = Some(offset);
+            }
+            if let Some(tiles) = self.tiles.take() {
+                ensure!(
+                    changes.tiles.is_empty(),
+                    "two participants edited tiles in one tick"
+                );
+                changes.tiles = tiles;
+            }
+            if let Some(crowds) = self.crowds.take() {
+                for (id, control) in crowds {
+                    ensure!(
+                        changes.crowds.insert(id.clone(), control).is_none(),
+                        "two participants drove crowd {id} in one tick"
+                    );
+                }
+            }
+            if let Some(cameras) = self.cameras.take() {
+                for (id, pose) in cameras {
+                    ensure!(
+                        changes.cameras.insert(id.clone(), pose).is_none(),
+                        "two participants set camera {id} in one tick"
+                    );
+                }
+            }
+            for (id, play) in std::mem::take(&mut self.animations) {
+                ensure!(
+                    changes.animations.insert(id.clone(), play).is_none(),
+                    "two participants selected the animation of {id} in one tick"
+                );
+            }
+            if let Some(highlight) = self.highlight.take() {
+                ensure!(
+                    changes.highlight.is_empty(),
+                    "two participants set highlights in one tick"
+                );
+                changes.highlight = highlight;
+            }
+            for (key, retained) in std::mem::take(&mut self.retain) {
+                ensure!(
+                    changes.retain.insert(key.clone(), retained).is_none(),
+                    "two participants retained {key} in one tick"
+                );
+            }
+            changes.release.extend(std::mem::take(&mut self.release));
+            changes.stream = changes.stream.take().or(self.stream.take());
+            if let Some(cues) = self.present.take() {
+                changes.present.extend(cues);
+            }
+            if let Some(sound) = self.spatial_sound.take() {
+                ensure!(
+                    changes.spatial_sound.is_none(),
+                    "two participants set spatial sound in one tick"
+                );
+                changes.spatial_sound = Some(sound);
+            }
+            if let Some(bursts) = self.emit_particles.take() {
+                ensure!(
+                    changes.emit_particles.is_empty(),
+                    "two participants emitted particles in one tick"
+                );
+                changes.emit_particles = bursts;
+            }
+            #[cfg(any(feature = "physics-2d", feature = "physics-3d"))]
+            {
+                if let Some(physics) = self.physics.take() {
+                    ensure!(
+                        changes.physics.is_empty(),
+                        "two participants changed physics in one tick"
+                    );
+                    changes.physics = serde_json::from_value(physics)?;
+                }
+                changes.save_physics |= self.save_physics;
+                if let Some(physics) = self.restore_physics.take() {
+                    ensure!(
+                        changes.restore_physics.is_none(),
+                        "two participants restored physics in one tick"
+                    );
+                    changes.restore_physics = Some(physics);
+                }
+            }
+            #[cfg(not(any(feature = "physics-2d", feature = "physics-3d")))]
+            ensure!(
+                self.physics.is_none() && !self.save_physics && self.restore_physics.is_none(),
+                "physics is unavailable in this player"
+            );
             if self.camera.is_some() || self.sound.is_some() {
                 if has_view {
                     return Err(failure(
@@ -185,13 +349,23 @@ impl ModuleTick {
                 changes.sound = changes.sound.take().or(self.sound.take());
             }
         }
+        if let Some(service) = self.service.take() {
+            ensure!(
+                changes.services.is_empty(),
+                "two participants requested a service in one tick"
+            );
+            changes.services.push(service);
+        }
         if project.manifest.modules.is_empty() || !(self.checkpoint || changes.checkpoint.is_some())
         {
             return Ok(());
         }
-        let script = changes.checkpoint.take();
-        let mut payload = script
-            .or_else(|| frame.script_save.clone())
+        let scene = self
+            .checkpoint_data
+            .take()
+            .or_else(|| changes.checkpoint.take());
+        let mut payload = scene
+            .or_else(|| frame.scene_save.clone())
             .unwrap_or_else(|| json!({}));
         let fields = payload
             .as_object_mut()
@@ -258,7 +432,16 @@ mod unlinked {
             Ok(())
         }
 
-        pub fn run(&self, _: &Project, _: &Snapshot, _: &str, _: &Controls) -> Result<ModuleTick> {
+        pub fn run(
+            &self,
+            _: &Project,
+            _: &Snapshot,
+            _: &str,
+            _: &Controls,
+            _: Option<&Value>,
+            events: ModuleEvents<'_>,
+        ) -> Result<ModuleTick> {
+            let _ = (events.input, events.services, events.physics);
             Ok(ModuleTick::default())
         }
 
@@ -273,12 +456,13 @@ mod linked {
     use super::*;
     use crate::controls::ControlView;
     use rgine_module_api::{
-        CommandV1, ControlsV1, GameModuleV1, ModuleErrorV1, ModuleV1, PhaseV1, PoseV1, RandomV1,
-        StateV1, TickInputV1,
+        CommandV1, ControlsV1, GameModuleV1, LifecycleV1, ModuleErrorV1, ModuleV1, PhaseV1,
+        PointerPhaseV1, PointerV1, PoseV1, RandomV1, ServiceResultV1, StateV1, TickInputV1,
     };
     use std::{
         cell::{Cell, RefCell},
         panic::{AssertUnwindSafe, catch_unwind},
+        sync::Arc,
     };
 
     /// A module crate that was compiled into this program.
@@ -390,7 +574,7 @@ mod linked {
             if manifest.modules.is_empty() {
                 return Ok(());
             }
-            frame.script_save = Some(script_part(manifest, saved));
+            frame.scene_save = Some(scene_part(manifest, saved));
             let records: BTreeMap<String, Record> = saved
                 .get(SAVED)
                 .map(BTreeMap::deserialize)
@@ -434,7 +618,10 @@ mod linked {
             frame: &Snapshot,
             phase: &str,
             controls: &Controls,
+            saved: Option<&Value>,
+            events: ModuleEvents<'_>,
         ) -> Result<ModuleTick> {
+            let raw = events.input;
             self.costs.borrow_mut().clear();
             let scene = &project.scenes[&frame.scene];
             let mut tick = ModuleTick {
@@ -442,7 +629,9 @@ mod linked {
                 digest: frame.module_digest.clone(),
                 ..Default::default()
             };
-            if scene.modules.is_empty() || frame.suspended {
+            if scene.modules.is_empty()
+                || (frame.suspended && !matches!(raw.lifecycle, Some(crate::Lifecycle::Suspend)))
+            {
                 return Ok(tick);
             }
             let kind = match phase {
@@ -450,19 +639,102 @@ mod linked {
                 "reload" => PhaseV1::Reload,
                 _ => PhaseV1::Step,
             };
+            let service_results = events
+                .services
+                .iter()
+                .map(|event| {
+                    let value = serde_json::to_value(event).expect("service result serializes");
+                    ServiceResultV1 {
+                        capability: value["capability"].as_str().unwrap_or_default().into(),
+                        attempt: event.attempt.clone(),
+                        status: value["status"].as_str().unwrap_or_default().into(),
+                    }
+                })
+                .collect();
             let input = TickInputV1 {
                 tick: frame.tick,
+                seed: frame.seed,
                 phase: kind,
                 scene: frame.scene.clone(),
+                viewport: [frame.viewport.width, frame.viewport.height],
+                viewport_insets: frame.viewport.insets,
+                view_origin: frame.view().0.to_array(),
+                view_direction: frame.view().1.to_array(),
+                target: frame.target.clone(),
+                target_properties: frame.target.as_ref().and_then(|id| {
+                    scene
+                        .entities
+                        .iter()
+                        .find(|entity| &entity.id == id)
+                        .map(|entity| entity.components.properties.clone())
+                }),
+                calendar: frame.calendar,
+                lifecycle: raw.lifecycle.map(|event| match event {
+                    crate::Lifecycle::Suspend => LifecycleV1::Suspend,
+                    crate::Lifecycle::Resume => LifecycleV1::Resume,
+                }),
+                touch: raw.touch,
+                pointers: raw
+                    .pointers
+                    .iter()
+                    .map(|pointer| PointerV1 {
+                        id: pointer.id,
+                        phase: match pointer.phase {
+                            crate::PointerPhase::Down => PointerPhaseV1::Down,
+                            crate::PointerPhase::Move => PointerPhaseV1::Move,
+                            crate::PointerPhase::Up => PointerPhaseV1::Up,
+                            crate::PointerPhase::Cancel => PointerPhaseV1::Cancel,
+                        },
+                        x: pointer.x,
+                        y: pointer.y,
+                    })
+                    .collect(),
+                services: service_results,
+                data: (kind != PhaseV1::Step).then(|| scene.module_data.clone()),
                 controls: view(&controls.all),
                 players: controls.players.iter().map(|p| view(&p.view)).collect(),
+                player_status: controls
+                    .players
+                    .iter()
+                    .map(|p| format!("{:?}", p.status).to_lowercase())
+                    .collect(),
+                sources: controls
+                    .sources
+                    .iter()
+                    .map(|source| rgine_module_api::ActionSourceV1 {
+                        action: source.action.clone(),
+                        device: source.device.clone(),
+                        player: source.player,
+                    })
+                    .collect(),
+                locale: frame.locale.clone(),
+                local_player: frame.local_player,
+                view_state: frame.view_state.as_ref().map(|state| (**state).clone()),
                 entities: scene.entity_ids.clone(),
+                saved: saved.is_some(),
+                saved_checkpoint: saved
+                    .map(|payload| Arc::new(scene_part(&project.manifest, payload))),
+                physics: events.physics.as_ref().map(|value| Arc::new(value.clone())),
+                animations: events
+                    .animations
+                    .as_ref()
+                    .map(|value| Arc::new(value.clone())),
+                modules: Arc::new(BTreeMap::new()),
                 scene_state: None,
                 poses: None,
                 random: RandomV1::new(0),
             };
             let mut digest = blake3::Hasher::new();
             digest.update(tick.digest.as_deref().unwrap_or_default().as_bytes());
+            let module_states = scene
+                .modules
+                .iter()
+                .any(|&index| {
+                    project.manifest.modules[index]
+                        .capabilities
+                        .contains("module-states")
+                })
+                .then(|| Arc::new(frame.modules.clone()));
             for &index in &scene.modules {
                 let declared = &project.manifest.modules[index];
                 let id = &declared.id;
@@ -471,6 +743,12 @@ mod linked {
                 input.random = RandomV1::new(seed(frame, id, kind));
                 if allowed("scene-state") {
                     input.scene_state = Some(Value::clone(&frame.state));
+                }
+                if allowed("module-states") {
+                    input.modules = module_states
+                        .as_ref()
+                        .expect("requested module states")
+                        .clone();
                 }
                 if allowed("poses") {
                     input.poses = Some(poses(scene, frame));
@@ -499,8 +777,14 @@ mod linked {
                 let mut record = Vec::with_capacity(commands.len());
                 for command in commands {
                     record.push(
-                        tick.request(&allowed, command)
-                            .map_err(|message| failure(format!("module {id}: {message}")))?,
+                        tick.request(
+                            id,
+                            phase,
+                            &allowed,
+                            scene.gameplay.as_deref() == Some(id),
+                            command,
+                        )
+                        .map_err(|message| failure(format!("module {id}: {message}")))?,
                     );
                 }
                 let entry = json!([frame.tick, phase, id, state, record]);
@@ -518,25 +802,96 @@ mod linked {
 
     impl ModuleTick {
         /// Take one request, or say why it is invalid. The session checks the
-        /// values together with those of the script. Returns the replay record.
+        /// values together with engine changes. Returns the replay record.
         fn request(
             &mut self,
+            id: &str,
+            phase: &str,
             allowed: &dyn Fn(&str) -> bool,
+            owner: bool,
             command: CommandV1,
         ) -> std::result::Result<Value, String> {
-            let capability = match command {
-                CommandV1::Checkpoint => "checkpoint",
-                _ => "presentation",
-            };
-            if !allowed(capability) {
-                return Err(format!(
-                    "the request needs the capability {capability} in game.toml"
-                ));
+            match &command {
+                CommandV1::SceneState(_)
+                | CommandV1::ViewState(_)
+                | CommandV1::Transition(_)
+                | CommandV1::CheckpointData(_)
+                    if !owner =>
+                {
+                    return Err("only the scene's gameplay owner can request this".into());
+                }
+                CommandV1::Checkpoint | CommandV1::CheckpointData(_) if !allowed("checkpoint") => {
+                    return Err("the request needs the capability checkpoint in game.toml".into());
+                }
+                CommandV1::Pose { .. }
+                | CommandV1::Camera(_)
+                | CommandV1::Sound(_)
+                | CommandV1::Frame { .. }
+                | CommandV1::Active { .. }
+                | CommandV1::Sprites(_)
+                | CommandV1::DrawSprites(_)
+                | CommandV1::SpriteCamera(_)
+                | CommandV1::TilemapOffset(_)
+                | CommandV1::Tiles(_)
+                | CommandV1::Crowds(_)
+                | CommandV1::Cameras(_)
+                | CommandV1::Animation { .. }
+                | CommandV1::Highlight(_)
+                | CommandV1::Retain { .. }
+                | CommandV1::Release(_)
+                | CommandV1::Stream(_)
+                | CommandV1::Poses(_)
+                | CommandV1::Present(_)
+                | CommandV1::SpatialSound { .. }
+                | CommandV1::EmitParticles(_)
+                    if !allowed("presentation") =>
+                {
+                    return Err("the request needs the capability presentation in game.toml".into());
+                }
+                CommandV1::Service(_) if !allowed("services") => {
+                    return Err("the request needs the capability services in game.toml".into());
+                }
+                CommandV1::Physics(_) | CommandV1::SavePhysics | CommandV1::RestorePhysics(_)
+                    if !allowed("physics") =>
+                {
+                    return Err("the request needs the capability physics in game.toml".into());
+                }
+                CommandV1::SavePhysics if !allowed("checkpoint") => {
+                    return Err("saving physics needs checkpoint in game.toml".into());
+                }
+                _ => {}
             }
             let (record, repeated) = match command {
+                CommandV1::SceneState(state) => {
+                    if !state.is_object() || !crate::scene_state::json_fits(&state, 256 * 1024) {
+                        return Err("scene state must be an object up to 256 KiB".into());
+                    }
+                    let repeated = self.scene_state.replace(state.clone()).is_some();
+                    (json!(["scene-state", state]), repeated)
+                }
+                CommandV1::ViewState(state) => {
+                    if !state.is_object() || !crate::scene_state::json_fits(&state, 64 * 1024) {
+                        return Err("view state must be an object up to 64 KiB".into());
+                    }
+                    let repeated = self.view_state.replace(state.clone()).is_some();
+                    (json!(["view-state", state]), repeated)
+                }
+                CommandV1::Transition(scene) => {
+                    let repeated = self.transition.replace(scene.clone()).is_some();
+                    (json!(["transition", scene]), repeated)
+                }
                 CommandV1::Checkpoint => {
                     self.checkpoint = true;
                     (json!(["checkpoint"]), false)
+                }
+                CommandV1::CheckpointData(payload) => {
+                    if !payload.is_object() || !crate::scene_state::json_fits(&payload, 256 * 1024)
+                    {
+                        return Err("checkpoint data must be an object up to 256 KiB".into());
+                    }
+                    self.checkpoint = true;
+                    let repeated = self.checkpoint_data.replace(payload.clone()).is_some();
+                    (json!(["checkpoint-data", payload]), repeated)
                 }
                 CommandV1::Pose { entity, pose } => {
                     let [x, y, z] = pose.position;
@@ -549,6 +904,256 @@ mod linked {
                     self.camera.replace(camera).is_some(),
                 ),
                 CommandV1::Sound(id) => (json!(["sound", id]), self.sound.replace(id).is_some()),
+                CommandV1::Frame { entity, index } => {
+                    let record = json!(["frame", entity, index]);
+                    let before = self.frames.insert(entity, index);
+                    (record, before.is_some())
+                }
+                CommandV1::Active { entity, active } => {
+                    let record = json!(["active", entity, active]);
+                    let before = self.active.insert(entity, active);
+                    (record, before.is_some())
+                }
+                CommandV1::Sprites(rects) => {
+                    let record = json!(["sprites", rects]);
+                    let before = self
+                        .sprites
+                        .replace(rects.into_iter().map(crate::Sprite::Rect).collect());
+                    (record, before.is_some())
+                }
+                CommandV1::DrawSprites(sprites) => {
+                    let sprites = sprites
+                        .into_iter()
+                        .map(|sprite| match sprite {
+                            rgine_module_api::SpriteV1::Rect(rect) => crate::Sprite::Rect(rect),
+                            rgine_module_api::SpriteV1::Styled(style) => {
+                                crate::Sprite::Styled(crate::sprite::StyledSprite {
+                                    rect: style.rect,
+                                    atlas: style.atlas,
+                                    rotation: style.rotation,
+                                    pivot: style.pivot,
+                                    scale: style.scale,
+                                    flip: style.flip,
+                                    tint: style.tint,
+                                    opacity: style.opacity,
+                                })
+                            }
+                        })
+                        .collect::<Vec<_>>();
+                    let record = json!(["sprites", sprites]);
+                    (record, self.sprites.replace(sprites).is_some())
+                }
+                CommandV1::SpriteCamera(camera) => (
+                    json!(["sprite-camera", camera]),
+                    self.sprite_camera.replace(camera).is_some(),
+                ),
+                CommandV1::TilemapOffset(offset) => {
+                    let record = json!(["tilemap-offset", offset]);
+                    let before = self.tilemap_offset.replace(offset);
+                    (record, before.is_some())
+                }
+                CommandV1::Tiles(tiles) => {
+                    let record = json!([
+                        "tiles",
+                        tiles
+                            .iter()
+                            .map(|tile| json!([tile.layer, tile.cell, tile.tile]))
+                            .collect::<Vec<_>>()
+                    ]);
+                    let tiles = tiles
+                        .into_iter()
+                        .map(|tile| {
+                            serde_json::from_value(json!({
+                                "layer":tile.layer,"cell":tile.cell,"tile":tile.tile
+                            }))
+                            .map_err(|error| format!("invalid tile edit: {error}"))
+                        })
+                        .collect::<std::result::Result<Vec<_>, _>>()?;
+                    let before = self.tiles.replace(tiles);
+                    (record, before.is_some())
+                }
+                CommandV1::Crowds(crowds) => {
+                    let record = json!([
+                        "crowds",
+                        crowds
+                            .iter()
+                            .map(|(id, control)| (id.clone(), json!([control.count, control.tick])))
+                            .collect::<BTreeMap<_, _>>()
+                    ]);
+                    let crowds = crowds
+                        .into_iter()
+                        .map(|(id, control)| {
+                            (
+                                id,
+                                crate::CrowdControl {
+                                    count: control.count,
+                                    tick: control.tick,
+                                },
+                            )
+                        })
+                        .collect();
+                    let before = self.crowds.replace(crowds);
+                    (record, before.is_some())
+                }
+                CommandV1::Cameras(cameras) => {
+                    let record = json!(["cameras", cameras]);
+                    let before = self.cameras.replace(cameras);
+                    (record, before.is_some())
+                }
+                CommandV1::Animation { entity, play } => {
+                    let record = json!([
+                        "animation",
+                        entity,
+                        play.clip,
+                        play.blend_ticks,
+                        play.start_tick,
+                        play.restart
+                    ]);
+                    let before = self.animations.insert(
+                        entity,
+                        crate::ClipPlay {
+                            clip: play.clip,
+                            blend_ticks: play.blend_ticks,
+                            start_tick: play.start_tick,
+                            restart: play.restart,
+                        },
+                    );
+                    (record, before.is_some())
+                }
+                CommandV1::Highlight(ids) => {
+                    let record = json!(["highlight", ids]);
+                    let before = self.highlight.replace(ids);
+                    (record, before.is_some())
+                }
+                CommandV1::Retain {
+                    key,
+                    asset,
+                    scenes,
+                    evictable,
+                } => {
+                    let record = json!(["retain", key, asset, scenes, evictable]);
+                    let retained = serde_json::from_value(
+                        json!({"asset":asset,"scenes":scenes,"evictable":evictable}),
+                    )
+                    .map_err(|error| format!("invalid retention: {error}"))?;
+                    let before = self.retain.insert(key, retained);
+                    (record, before.is_some())
+                }
+                CommandV1::Release(key) => {
+                    let repeated = self.release.contains(&key);
+                    self.release.push(key.clone());
+                    (json!(["release", key]), repeated)
+                }
+                CommandV1::Stream(ids) => {
+                    let record = json!(["stream", ids]);
+                    (record, self.stream.replace(ids).is_some())
+                }
+                CommandV1::Poses(poses) => {
+                    if poses.len() > 4096 {
+                        return Err("one pose batch may contain at most 4096 entities".into());
+                    }
+                    let record = json!([
+                        "poses",
+                        poses
+                            .iter()
+                            .map(|(id, pose)| (
+                                id.clone(),
+                                [
+                                    pose.position[0],
+                                    pose.position[1],
+                                    pose.position[2],
+                                    pose.yaw
+                                ]
+                            ))
+                            .collect::<BTreeMap<_, _>>()
+                    ]);
+                    let mut repeated = false;
+                    for (entity, pose) in poses {
+                        let [x, y, z] = pose.position;
+                        repeated |= self.poses.insert(entity, [x, y, z, pose.yaw]).is_some();
+                    }
+                    (record, repeated)
+                }
+                CommandV1::Present(cues) => {
+                    let record = json!([
+                        "present",
+                        cues.iter()
+                            .map(|cue| json!({"text":cue.text,"ticks":cue.ticks}))
+                            .collect::<Vec<_>>()
+                    ]);
+                    let cues = cues
+                        .into_iter()
+                        .map(|cue| {
+                            serde_json::from_value(json!({"text":cue.text,"ticks":cue.ticks}))
+                                .map_err(|error| format!("invalid presentation cue: {error}"))
+                        })
+                        .collect::<std::result::Result<Vec<_>, _>>()?;
+                    let before = self.present.replace(cues);
+                    (record, before.is_some())
+                }
+                CommandV1::SpatialSound { asset, position } => {
+                    let sound = json!({"asset":asset,"position":position});
+                    let record = json!(["spatial-sound", sound]);
+                    let before = self.spatial_sound.replace(sound);
+                    (record, before.is_some())
+                }
+                CommandV1::EmitParticles(bursts) => {
+                    let values = bursts.iter().map(|burst| json!({
+                        "emitter":burst.emitter, "position":burst.position, "count":burst.count
+                    })).collect::<Vec<_>>();
+                    let parsed = values
+                        .iter()
+                        .cloned()
+                        .map(serde_json::from_value)
+                        .collect::<std::result::Result<Vec<_>, _>>()
+                        .map_err(|error| format!("invalid particle burst: {error}"))?;
+                    let repeated = self.emit_particles.replace(parsed).is_some();
+                    (json!(["emit-particles", values]), repeated)
+                }
+                CommandV1::Log(message) => {
+                    if phase != "step" {
+                        return Err("log entries are supported only in step updates".into());
+                    }
+                    if message.len() > 4096 {
+                        return Err("a log entry exceeds 4096 bytes".into());
+                    }
+                    self.logs.push((id.into(), message.clone()));
+                    (json!(["log", message]), false)
+                }
+                CommandV1::Physics(commands) => {
+                    let mut map = serde_json::Map::new();
+                    for (id, command) in commands {
+                        let op = match command.op {
+                            rgine_module_api::PhysicsOpV1::Move => "move",
+                            rgine_module_api::PhysicsOpV1::Velocity => "velocity",
+                            rgine_module_api::PhysicsOpV1::Impulse => "impulse",
+                        };
+                        map.insert(id, json!({"op":op,"vector":command.vector}));
+                    }
+                    let value = Value::Object(map);
+                    let record = json!(["physics", value]);
+                    let before = self.physics.replace(value);
+                    (record, before.is_some())
+                }
+                CommandV1::SavePhysics => {
+                    let repeated = self.save_physics;
+                    self.save_physics = true;
+                    (json!(["save-physics"]), repeated)
+                }
+                CommandV1::RestorePhysics(physics) => {
+                    let record = json!(["restore-physics", physics]);
+                    let before = self.restore_physics.replace(physics);
+                    (record, before.is_some())
+                }
+                CommandV1::Service(service) => {
+                    let record = json!(["service", service.capability, service.attempt]);
+                    let service = serde_json::from_value(json!({
+                        "capability":service.capability,"attempt":service.attempt
+                    }))
+                    .map_err(|error| format!("invalid service request: {error}"))?;
+                    let before = self.service.replace(service);
+                    (record, before.is_some())
+                }
                 _ => return Err("unknown request".into()),
             };
             if repeated {
@@ -603,5 +1208,208 @@ mod linked {
                 (entity.id.clone(), pose)
             })
             .collect()
+    }
+
+    #[cfg(test)]
+    mod request_tests {
+        use super::*;
+        use rgine_module_api::{ClipPlayV1, CrowdControlV1, ServiceRequestV1, TileEditV1};
+
+        #[test]
+        fn clip_and_highlight_requests_check_capabilities_and_repetitions() {
+            let mut tick = ModuleTick::default();
+            let play = ClipPlayV1 {
+                clip: "lean".into(),
+                blend_ticks: 10,
+                start_tick: 0,
+                restart: false,
+            };
+            let none = |_name: &str| false;
+            assert!(
+                tick.request(
+                    "probe",
+                    "step",
+                    &none,
+                    true,
+                    CommandV1::Animation {
+                        entity: "flag".into(),
+                        play: play.clone(),
+                    }
+                )
+                .unwrap_err()
+                .contains("capability presentation")
+            );
+            assert!(tick.animations.is_empty());
+            let present = |name: &str| name == "presentation";
+            tick.request(
+                "probe",
+                "step",
+                &present,
+                true,
+                CommandV1::Animation {
+                    entity: "flag".into(),
+                    play: play.clone(),
+                },
+            )
+            .unwrap();
+            assert!(
+                tick.request(
+                    "probe",
+                    "step",
+                    &present,
+                    true,
+                    CommandV1::Animation {
+                        entity: "flag".into(),
+                        play,
+                    }
+                )
+                .unwrap_err()
+                .contains("repeats")
+            );
+            tick.request(
+                "probe",
+                "step",
+                &present,
+                true,
+                CommandV1::Highlight(vec!["crate".into()]),
+            )
+            .unwrap();
+            assert!(
+                tick.request(
+                    "probe",
+                    "step",
+                    &present,
+                    true,
+                    CommandV1::Highlight(vec![])
+                )
+                .unwrap_err()
+                .contains("repeats")
+            );
+        }
+
+        #[test]
+        fn presentation_and_service_requests_are_bounded_and_capability_checked() {
+            let mut tick = ModuleTick::default();
+            let present = |name: &str| name == "presentation";
+            let missing = tick.request(
+                "probe",
+                "step",
+                &present,
+                true,
+                CommandV1::Service(ServiceRequestV1 {
+                    capability: "rewarded_ads".into(),
+                    attempt: "reward-7".into(),
+                }),
+            );
+            assert!(missing.unwrap_err().contains("capability services"));
+            assert_eq!(
+                tick.request(
+                    "probe",
+                    "step",
+                    &present,
+                    true,
+                    CommandV1::Frame {
+                        entity: "hero".into(),
+                        index: 2,
+                    }
+                )
+                .unwrap(),
+                json!(["frame", "hero", 2])
+            );
+            assert!(
+                tick.request(
+                    "probe",
+                    "step",
+                    &present,
+                    true,
+                    CommandV1::Frame {
+                        entity: "hero".into(),
+                        index: 3,
+                    }
+                )
+                .unwrap_err()
+                .contains("repeats")
+            );
+            tick.request(
+                "probe",
+                "step",
+                &present,
+                true,
+                CommandV1::Active {
+                    entity: "door".into(),
+                    active: false,
+                },
+            )
+            .unwrap();
+            tick.request(
+                "probe",
+                "step",
+                &present,
+                true,
+                CommandV1::Sprites(vec![[0, 0, 16, 16, 20, 30]]),
+            )
+            .unwrap();
+            tick.request(
+                "probe",
+                "step",
+                &present,
+                true,
+                CommandV1::TilemapOffset([-20, -30]),
+            )
+            .unwrap();
+            tick.request(
+                "probe",
+                "step",
+                &present,
+                true,
+                CommandV1::Tiles(vec![TileEditV1 {
+                    layer: "ground".into(),
+                    cell: [2, 3],
+                    tile: 4,
+                }]),
+            )
+            .unwrap();
+            tick.request(
+                "probe",
+                "step",
+                &present,
+                true,
+                CommandV1::Crowds(BTreeMap::from([(
+                    "people".into(),
+                    CrowdControlV1 {
+                        count: Some(2),
+                        tick: Some(7.),
+                    },
+                )])),
+            )
+            .unwrap();
+            tick.request(
+                "probe",
+                "step",
+                &present,
+                true,
+                CommandV1::Cameras(BTreeMap::from([("map".into(), [0., 10., 0., 0., -90.])])),
+            )
+            .unwrap();
+            assert_eq!(tick.frames["hero"], 3);
+            assert!(!tick.active["door"]);
+            assert_eq!(
+                tick.sprites.as_ref().unwrap()[0],
+                crate::Sprite::Rect([0, 0, 16, 16, 20, 30])
+            );
+            let service = |name: &str| name == "services";
+            tick.request(
+                "probe",
+                "step",
+                &service,
+                true,
+                CommandV1::Service(ServiceRequestV1 {
+                    capability: "rewarded_ads".into(),
+                    attempt: "reward-7".into(),
+                }),
+            )
+            .unwrap();
+            assert_eq!(tick.service.unwrap().attempt, "reward-7");
+        }
     }
 }

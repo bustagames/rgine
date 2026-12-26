@@ -44,7 +44,7 @@ Status **Draft for interview** · A requirement comes from the project brief. A 
 - **Material shaders.** Games can supply their own material shaders. The engine still owns render passes, and user-scriptable render pipelines stay out of scope.
 - **Rust-only gameplay.** Compile the same Rust game crates into development tools and release players. Remove Rhai entirely. See the [migration plan](rust-gameplay.md) and [current module contract](native-game-modules.md).
 - **Players and match state.** Key input by player and separate shared match state from what belongs to each screen. [Contract](architecture.md#players-and-online-readiness).
-- **Failures and logs.** Follow the [failure handling contract](architecture.md#failure-handling). Rejected live edits show the error window and keep the last working version. Release logs stay on the device unless the game enables sending and the player consents.
+- **Failures and logs.** Follow the [failure handling contract](architecture.md#failure-handling). Rejected live edits show the error window and keep the last working version. A game may configure a report email address; the player opens and sends a draft explicitly. Release logs stay on the device unless the player chooses to send a report.
 - **Memory.** Set asset limits per platform, end conditions for retained assets and protection from reference cycles, and run a 30-minute leak test. [Rules](architecture.md#memory-rules).
 - **Sprites.** Support rotation, scale, flip, tint, opacity and multiple atlases per scene. [Contract](architecture.md#sprite-contract).
 - **Realistic materials.** Support smooth normals, normal maps, multiple PBR materials per scene, HDR with tone mapping and shadows for local lights. [Contract](architecture.md#realistic-materials).

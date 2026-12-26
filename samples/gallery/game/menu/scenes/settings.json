@@ -1,7 +1,7 @@
 {
   "id": "settings",
   "version": 1,
-  "script": "game/menu/scripts/settings.rhai",
+  "gameplay": "gallery-menu",
   "fixed_camera": true,
   "music": {"asset": "music-menu", "gain": 0.17},
   "required": ["ui-settings", "turn"]

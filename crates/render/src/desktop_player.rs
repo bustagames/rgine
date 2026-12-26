@@ -1,7 +1,7 @@
 use crate::{
     DesktopSurface,
     native_gamepads::Gamepads,
-    native_system::{copy_text, system_dialog},
+    native_system::{copy_text, open_email, system_dialog},
     touch,
 };
 use anyhow::{Context, Result, ensure};
@@ -580,6 +580,7 @@ impl Player {
             None => {}
             Some(Choice::Resume) => self.game.failures.close(),
             Some(Choice::Copy) => self.game.failures.copy(copy_text),
+            Some(Choice::Email) => self.game.failures.email(open_email),
             Some(Choice::Quit) => {
                 self.game.failures.close();
                 self.quit(event_loop);

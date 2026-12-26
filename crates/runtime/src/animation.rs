@@ -918,11 +918,6 @@ impl Animation {
         })
     }
 
-    /// Selected clips by entity ID, as scripts read them.
-    pub(crate) fn actors_event(&self, scene: &Scene) -> Value {
-        self.actors_report(scene, |_, _| {})
-    }
-
     /// Selected clips with joint positions in rig space, for snapshots.
     pub(crate) fn actors_snapshot(&self, scene: &Scene) -> Option<Value> {
         (!self.actors.is_empty()).then(|| {
@@ -930,6 +925,11 @@ impl Animation {
                 report["joints"] = joint_positions(skeleton, &actor.world);
             })
         })
+    }
+
+    #[cfg(feature = "game-modules")]
+    pub(crate) fn playback_report(&self, scene: &Scene) -> Option<Value> {
+        (!self.actors.is_empty()).then(|| self.actors_report(scene, |_, _| {}))
     }
 
     fn actors_report(
@@ -1004,7 +1004,7 @@ mod tests {
             "skeleton":"arm","weights":[[{"joint":"tip","weight":0.5},{"joint":"root","weight":0.5}]]
         }))?)?;
         let mut scene: Scene =
-            serde_json::from_value(json!({"version":1,"id":"test","script":"test.rhai"}))?;
+            serde_json::from_value(json!({"version":1,"id":"test","gameplay":"test"}))?;
         scene.skeletons.insert("arm".into(), skeleton.clone());
         scene.rigs.insert("arm".into(), rig);
         let mut animation = Animation::new(&scene, 0);
