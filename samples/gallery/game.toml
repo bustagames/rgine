@@ -123,6 +123,7 @@ filters = "game/menu/tests/filters.json"
 crossing = "game/sunwake/tests/crossing.json"
 resume = "game/sunwake/tests/resume.json"
 first_save = "game/sunwake/tests/first-save.json"
+sunwake_join = "game/sunwake/tests/join.json"
 round = "game/target-run/tests/round.json"
 blocked = "game/target-run/tests/blocked.json"
 pause_retry = "game/target-run/tests/pause-retry.json"
@@ -923,7 +924,7 @@ crate = "game/sunwake/gameplay"
 interface = "v1"
 state_version = 1
 scenes = ["sunwake-title", "hall", "court", "sunrise"]
-capabilities = ["checkpoint", "presentation", "scene-state"]
+capabilities = ["asset-waits", "checkpoint", "presentation", "scene-state", "timers"]
 
 [[modules]]
 id = "gallery-target-run"

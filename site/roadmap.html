@@ -15,32 +15,32 @@
       <a href="features.html">Features</a>
       <a href="roadmap.html" aria-current="page">Roadmap</a>
       <a href="start.html">Get started</a>
-      <a href="https://github.com/ricardobusta/rgine">GitHub</a>
+      <a href="https://github.com/bustagames/rgine">GitHub</a>
     </nav>
   </header>
   <main>
     <div class="wrap title">
       <h1>Road to 1.0</h1>
-      <p>Feature packages planned after 0.2. These version numbers describe intended scope, not dates or a promise that unfinished work already runs. Each minor version ships when its listed checks pass; patches carry fixes within that package. The <a href="features.html">features page</a> describes implemented behavior.</p>
+      <p>The 0.3 gallery release adds gameplay scheduling. Development now targets the project workflow in 0.4. The <a href="features.html">features page</a> describes implemented behavior.</p>
     </div>
     <section>
       <div class="wrap group">
         <h2>Release sequence</h2>
         <ol class="release-map">
-          <li class="release current" id="v02">
-            <div class="release-head"><span class="release-number">0.2</span><span class="release-state">Current development line</span></div>
-            <div><h3>Rust engine foundation</h3><p>The engine has a CLI, fixed tick replay, Rust game modules, local saves, scene editing, and core 2D and 3D rendering. The gallery and engine fixtures use Rust gameplay. The gallery shows every sample in one grid with tag filters.</p><p class="release-gate"><strong>Release gate</strong> Run the original gallery routes, the migrated acceptance suites, and packaged player checks.</p></div>
+          <li class="release" id="v02">
+            <div class="release-head"><span class="release-number">0.2</span><span class="release-state">Gallery release</span></div>
+            <div><h3>Rust engine foundation</h3><p>The engine has a CLI, fixed tick replay, Rust game modules, local saves, scene editing, and core 2D and 3D rendering. The gallery and engine fixtures use Rust gameplay. The gallery shows every sample in one grid with tag filters and preserves the original replays and save migrations.</p></div>
           </li>
           <li class="release" id="v03">
-            <div class="release-head"><span class="release-number">0.3</span><span class="release-state">Planned</span></div>
+            <div class="release-head"><span class="release-number">0.3</span><span class="release-state">Gallery release</span></div>
             <div><h3>Gameplay scheduling and iteration</h3><ul>
-              <li>Add bounded, scene-owned tick timers and resumable sequences that the gallery can use for gameplay timing.</li>
-              <li>Let Rust gameplay await asset batches, resume in a stable order, and cancel pending waits when its scene exits. The runtime already loads required scene assets in parallel before activation.</li>
-              <li>Extend the current Rust rebuild and restart workflow with recovery from failed builds and resuming from compatible saves.</li>
-            </ul><p class="release-gate"><strong>Exit gate</strong> A sample replays scheduled gameplay and asset completion consistently in native and browser players.</p></div>
+              <li>Scene-owned timers fire at fixed ticks and support chained gameplay sequences.</li>
+              <li>Scene asset waits join declared batches at fixed ticks and cancel on scene exit. Sunwake uses both APIs for its altar sequence and keeps the original replay timing.</li>
+              <li>A failed Rust rebuild leaves the running preview usable. A corrected build can resume from a compatible checkpoint.</li>
+            </ul><p class="release-gate"><strong>Exit gate passed.</strong> Sunwake's scheduled sequence matches on macOS and packaged Chrome WebGPU and WebGL2.</p></div>
           </li>
-          <li class="release" id="v04">
-            <div class="release-head"><span class="release-number">0.4</span><span class="release-state">Planned</span></div>
+          <li class="release current" id="v04">
+            <div class="release-head"><span class="release-number">0.4</span><span class="release-state">Current development line</span></div>
             <div><h3>Complete the project workflow</h3><ul>
               <li>Finish create, import, edit, preview, rebuild, replay and export flows through both CLI and MCP, with recoverable failed edits.</li>
               <li>Broaden reproducible cooking and improve versioned Unity, Godot and Unreal import reports.</li>
@@ -88,7 +88,7 @@
           </li>
           <li class="release final-release" id="v10">
             <div class="release-head"><span class="release-number">1.0</span><span class="release-state">Release gate</span></div>
-            <div><h3>Stable engine release</h3><p>Publish 1.0 only when the <a href="https://github.com/ricardobusta/rgine/blob/main/docs/checklist.md">implementation checklist</a> is complete, the high-end pilot and portable sample meet their budgets, and supported targets have verified install, replay, save and export paths. Publish the compatibility policy, platform limits and migration guidance with the release.</p></div>
+            <div><h3>Stable engine release</h3><p>Publish 1.0 only when the <a href="https://github.com/bustagames/rgine/blob/main/docs/checklist.md">implementation checklist</a> is complete, the high-end pilot and portable sample meet their budgets, and supported targets have verified install, replay, save and export paths. Publish the compatibility policy, platform limits and migration guidance with the release.</p></div>
           </li>
         </ol>
       </div>
@@ -96,7 +96,7 @@
     <section>
       <div class="wrap group">
         <h2>Driven by games</h2>
-        <div><p>Online multiplayer, advanced navigation and physics, VR, console SDKs and specialized services remain planned capabilities. Their detailed interfaces and delivery order depend on a game that needs them. They are outside the numbered 1.0 gate unless that gate's pilot requires one.</p><p class="roadmap-source">For task-level progress and acceptance evidence, see the <a href="https://github.com/ricardobusta/rgine/blob/main/docs/checklist.md">checklist</a>, <a href="https://github.com/ricardobusta/rgine/blob/main/docs/rust-gameplay.md">Rust migration plan</a> and <a href="https://github.com/ricardobusta/rgine/blob/main/docs/test-plan.md">test plan</a>.</p></div>
+        <div><p>Online multiplayer, advanced navigation and physics, VR, console SDKs and specialized services remain planned capabilities. Their detailed interfaces and delivery order depend on a game that needs them. They are outside the numbered 1.0 gate unless that gate's pilot requires one.</p><p class="roadmap-source">For task-level progress and acceptance evidence, see the <a href="https://github.com/bustagames/rgine/blob/main/docs/checklist.md">checklist</a>, <a href="https://github.com/bustagames/rgine/blob/main/docs/rust-gameplay.md">Rust migration plan</a> and <a href="https://github.com/bustagames/rgine/blob/main/docs/test-plan.md">test plan</a>.</p></div>
       </div>
     </section>
   </main>

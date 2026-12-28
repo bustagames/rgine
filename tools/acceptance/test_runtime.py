@@ -10,6 +10,112 @@ from project import CLI, ProjectCase, ROOT
 
 
 class Runtime(ProjectCase):
+    def prepare_scene_asset_waits(self):
+        self.manifest = (self.manifest
+                         .replace('stage = "stage.json"', 'stage = "stage.json"\nhall = "hall.json"')
+                         .replace('scenes = ["stage"]', 'scenes = ["stage", "hall"]')
+                         .replace('"services"]', '"services", "asset-waits"]'))
+        self.manifest += ('\n[assets.first]\npath = "first.rgm"\n'
+                          '[assets.second]\npath = "second.rgm"\n'
+                          '[assets.late]\npath = "late.bin"\n')
+        self.scene["streamed"] = ["first", "second", "late"]
+        (self.root / "first.rgm").write_bytes((ROOT / "fixtures/lod/coarse.rgm").read_bytes())
+        (self.root / "second.rgm").write_bytes((ROOT / "fixtures/lod/detail.rgm").read_bytes())
+        (self.root / "late.bin").write_bytes(b"unused in this route")
+        (self.root / "hall.json").write_text(json.dumps(dict(version=1, id="hall", gameplay="acceptance")))
+        self.rust('''
+let batch = |id: &str, ticks, assets: &[&str]| CommandV1::WaitForAssets {
+    id: id.into(), ticks, assets: assets.iter().map(|asset| (*asset).into()).collect(),
+};
+if input.phase == PhaseV1::Enter && input.scene == "stage" {
+    commands.extend([
+        batch("z-first", 2, &["first", "second"]),
+        batch("a-second", 2, &["first"]),
+        batch("cancelled", 2, &["late"]),
+        CommandV1::CancelAssetBatch("cancelled".into()),
+        batch("old-scene", 5, &["late"]),
+    ]);
+}
+if input.action("retry") {
+    commands.push(CommandV1::CancelAssetBatch("z-first".into()));
+}
+if input.action("begin") {
+    commands.push(CommandV1::Transition("hall".into()));
+}
+state["ready"] = json!(input.ready_asset_batches);
+''')
+        self.steps = [
+            dict(expect={"/tick": 1, "/state/ready": [], "/assets/live": 0}),
+            dict(expect={"/tick": 2, "/state/ready": ["z-first", "a-second"],
+                         "/assets/owners/asset-waits": ["first", "second"]}),
+            dict(input={"actions": ["retry"]}, expect={"/state/ready": [],
+                         "/assets/owners/asset-waits": ["first"]}),
+            dict(input={"actions": ["begin"]}, expect={"/scene": "hall", "/assets/live": 0}),
+            dict(expect={"/tick": 5, "/state/ready": [], "/assets/live": 0}),
+        ]
+        self.write()
+
+    def test_v0_3_scene_asset_waits(self):
+        self.prepare_scene_asset_waits()
+        authored = self.invoke("test", "--scenario", "probe")
+        cooked = self.invoke("test", "--scenario", "probe", "--target", "web")
+        self.assertEqual(authored["snapshot"]["moduleDigest"], cooked["snapshot"]["moduleDigest"])
+        self.assertEqual(cooked["bundleStreaming"]["decodedFiles"], 2)
+
+    def test_v0_3_scene_asset_waits_browser(self):
+        self.prepare_scene_asset_waits()
+        self.build_modules()
+        self.build_modules("web")
+        output = self.root.parent / "web"
+        self.invoke("export", "--development", "--output", output)
+        subprocess.run([sys.executable, "tools/test-parity.py", self.root, "--package", output],
+                       cwd=ROOT, check=True, timeout=600)
+
+    def test_v0_3_scene_tick_timers(self):
+        self.manifest = (self.manifest
+                         .replace('stage = "stage.json"', 'stage = "stage.json"\nhall = "hall.json"')
+                         .replace('scenes = ["stage"]', 'scenes = ["stage", "hall"]')
+                         .replace('"services"]', '"services", "timers"]'))
+        (self.root / "hall.json").write_text(json.dumps(dict(version=1, id="hall", gameplay="acceptance")))
+        self.rust('''
+let timer = |id: &str, ticks| CommandV1::ScheduleTimer { id: id.into(), ticks };
+if input.phase == PhaseV1::Enter && input.scene == "stage" && input.tick == 0 {
+    commands.extend([
+        timer("first", 2), timer("earlier-name", 2), timer("cancelled", 2),
+        CommandV1::CancelTimer("cancelled".into()),
+        timer("replaced", 1), timer("replaced", 4), timer("old-scene", 6),
+    ]);
+}
+if input.phase == PhaseV1::Enter && input.scene == "hall" {
+    commands.push(timer("new-scene", 1));
+}
+if input.fired_timers.iter().any(|id| id == "first") {
+    commands.push(timer("next-segment", 1));
+}
+if input.action("begin") {
+    commands.push(CommandV1::Transition("hall".into()));
+}
+if input.action("retry") {
+    commands.push(CommandV1::Transition("stage".into()));
+}
+state["events"] = json!(input.fired_timers);
+''')
+        self.steps = [
+            dict(expect={"/tick": 1, "/state/events": []}),
+            dict(input={"lifecycle": "suspend"}, ticks=4, expect={"/tick": 1, "/state/events": []}),
+            dict(input={"lifecycle": "resume"}, expect={"/tick": 2, "/state/events": ["first", "earlier-name"]}),
+            dict(expect={"/tick": 3, "/state/events": ["next-segment"]}),
+            dict(expect={"/tick": 4, "/state/events": ["replaced"]}),
+            dict(input={"actions": ["begin"]}, expect={"/scene": "hall", "/state/events": []}),
+            dict(expect={"/tick": 6, "/state/events": ["new-scene"]}),
+            dict(input={"actions": ["retry"]}, expect={"/scene": "stage", "/state/events": []}),
+            dict(expect={"/tick": 8, "/state/events": []}),
+        ]
+        self.write()
+        authored = self.invoke("test", "--scenario", "probe")
+        cooked = self.invoke("test", "--scenario", "probe", "--target", "web")
+        self.assertEqual(authored["snapshot"]["moduleDigest"], cooked["snapshot"]["moduleDigest"])
+
     def test_m1_3_parallel_required_assets_join_before_commit(self):
         self.manifest += ('\n[assets.first]\npath = "first.rgm"\n'
                           '[assets.second]\npath = "second.rgm"\n')

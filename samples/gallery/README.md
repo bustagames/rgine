@@ -12,7 +12,7 @@ From the engine checkout, build once and open the URL printed by preview.
 
 ```sh
 tools/cargo build --locked -p rgine
-tools/build-web
+target/debug/rgine --project samples/gallery modules build --target web
 target/debug/rgine --project samples/gallery preview --port 8731
 ```
 
@@ -28,7 +28,7 @@ stays after a restart.
 
 | Key | Game | Scenes | Replays |
 | --- | --- | --- | --- |
-| 1 | [Sunwake](game/sunwake/README.md), light puzzles, exploration and a saved crossing | `sunwake-title`, `hall`, `court`, `sunrise` | `crossing`, `resume`, `first_save` |
+| 1 | [Sunwake](game/sunwake/README.md), light puzzles, exploration and a saved crossing | `sunwake-title`, `hall`, `court`, `sunrise` | `crossing`, `resume`, `first_save`, `sunwake_join` |
 | 2 | [Target Run](game/target-run/README.md), a shooting stall with moving monsters | `range` | `round`, `blocked`, `pause_retry`, `save_restore` |
 | 3 | [Lantern Isles](game/lantern-isles/README.md), a 3D platformer with a pixel-perfect map | `isles` | `finish` |
 | 4 | [Crosswalk City](game/crosswalk-city/README.md), run the lights of a crossing with up to 4,232 people | `city`, `city-noon`, `city-evening` | `traffic`, `evening`, `gridlock` |

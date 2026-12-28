@@ -5,6 +5,7 @@ players. The builds stay in target/test-modules, so a second run is short.
 """
 import argparse
 import copy
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -218,6 +219,40 @@ def check_second_release():
     replay(restore(SAVED | {"state": {"wrong": 1}}), reject="module counter failed in migrate: bad-save")
 
 
+def check_failed_rebuild():
+    release(1)
+    report = rgine("modules", "build")
+    runner = Path(report["path"]) / CLI.name
+
+    def runner_digest():
+        with runner.open("rb") as file:
+            return hashlib.file_digest(file, "sha256").digest()
+
+    digest = runner_digest()
+    name = "modules/counter/src/lib.rs"
+    source = (GAME / name).read_text(encoding="utf8")
+    server = Server()
+    try:
+        server("preview_start", seed=3)
+        saved = server("preview_input", actions=["increment", "save"])["checkpoint"]
+        assert saved["modules"]["counter"]["state"] == {"count": 1}
+        write(name, source + "\nfn broken(\n")
+        rgine("modules", "build", reject="unclosed delimiter")
+        assert runner_digest() == digest, "failed build replaced the runner"
+        rgine("validate", reject="Run `rgine modules build`")
+        active = server("preview_input", actions=["increment"])
+        assert active["modules"]["counter"] == {"count": 2}
+    finally:
+        server.close()
+
+    corrected = source.replace("before + u64::from", "before + 2 * u64::from")
+    assert corrected != source
+    write(name, corrected)
+    rgine("modules", "build")
+    resumed = replay(dict(input=dict(saved=saved, actions=["increment", "save"])))
+    assert resumed["checkpoint"]["modules"]["counter"]["state"] == {"count": 3}
+
+
 def export(target, name, **options):
     release(options.get("version", 1), options.get("manifest", lambda text: text))
     rgine("modules", "build", "--target", target)
@@ -344,6 +379,7 @@ def main():
     check_first_release()
     check_failures()
     check_second_release()
+    check_failed_rebuild()
     release(1)
     print("native modules passed")
 

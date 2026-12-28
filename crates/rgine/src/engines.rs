@@ -1110,6 +1110,7 @@ mod tests {
         let done = fixture.run(command(true)).unwrap();
         // The linked programs stay, so only the incremental data counts.
         assert!(plan["frees"]["bytes"].as_u64().unwrap() >= 200_000);
+        assert!(done["frees"]["bytes"].as_u64().unwrap() >= 200_000);
         #[cfg(unix)]
         assert_eq!(plan["frees"], done["frees"]);
         for kept in ["debug", "wasm32-unknown-unknown/release"] {

@@ -43,6 +43,10 @@ footer {border-top:1px solid var(--line); padding-block:24px; color:var(--soft);
 .pitch {align-self:center; padding-block:24px 64px}
 .pitch h1 {font-size:clamp(56px,9vw,104px); line-height:1; letter-spacing:-.045em}
 .pitch p {max-width:23em; margin:16px 0 28px; font-size:clamp(18px,2vw,21px); line-height:1.5; color:#efeaf6}
+.hero-releases, .hero-releases dl {display:flex; flex-wrap:wrap; gap:6px 22px; align-items:baseline}
+.hero-releases {margin-top:18px; font-size:14px; color:#efeaf6}
+.hero-releases dl div {display:flex; flex-wrap:wrap; gap:0 7px}
+.hero-releases dd, .hero-releases a {color:inherit}
 
 .brief {grid-template-columns:repeat(4,1fr); gap:24px 32px}
 .covers {display:grid; grid-template-columns:repeat(6,1fr); gap:18px; margin-top:24px; padding:0; list-style:none; font-size:15px}

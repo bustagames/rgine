@@ -154,6 +154,7 @@ def scene(solids):
         "fixed_camera": False, "min_horizontal_fov": 64, "move_speed": 4.5,
         "music": {"asset": "music-sunwake", "gain": 0.21},
         "required": ["ui-court", "chime", "turn", "light-sound"],
+        "streamed": ["terrace", "sun", "ui-sunrise", "awaken"],
         "data": {
             "source": {"at": [float(v) for v in SOURCE], "way": [0, -1], "yaw": 0.0},
             "mirrors": [{"at": [float(x), float(z)], "turn": turn} for x, z, turn in MIRRORS],

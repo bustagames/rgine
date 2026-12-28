@@ -20,6 +20,12 @@
   "turn",
   "light-sound"
  ],
+ "streamed": [
+  "terrace",
+  "sun",
+  "ui-sunrise",
+  "awaken"
+ ],
  "data": {
   "source": {
    "at": [

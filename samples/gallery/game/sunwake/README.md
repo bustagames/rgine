@@ -1,15 +1,15 @@
 # Sunwake
 
-A first-person puzzle game built entirely from original assets and scripts. Turn mirrors to guide a beam of light, open the hall, free the three parts of an artifact and wake the sun.
+A first-person puzzle game built from original assets and Rust gameplay. Turn mirrors to guide a beam of light, open the hall, free the three parts of an artifact and wake the sun.
 
 ## Play
 
 From the engine root, run the following commands and open the local URL.
 
 ```sh
-tools/build-web
-tools/cargo build --release --locked -p rgine
-target/release/rgine --project samples/gallery preview --port 8731
+tools/cargo build --locked -p rgine
+target/debug/rgine --project samples/gallery modules build --target web
+target/debug/rgine --project samples/gallery preview --port 8731
 ```
 
 Choose **Sunwake** in the menu, then select **Begin crossing** or press Enter. Use WASD to walk and E or a click to turn a mirror, take a part or use the altar. Click the canvas for mouse look and press Escape to release it. Press R to start over. Press Escape again to return to the menu. On a touch screen, put a finger anywhere on the left half to move with a stick that starts there, and drag on the right half to look around. Tap **Use** to interact. The save is local to the browser origin. Keep the same port between sessions to continue a crossing.
@@ -22,7 +22,9 @@ Choose **Sunwake** in the menu, then select **Begin crossing** or press Enter. U
 
 ## How it works
 
-[sanctuary.rhai](scripts/sanctuary.rhai) runs both places. The `data` of [hall.json](scenes/hall.json) and [court.json](scenes/court.json) puts the light source, mirrors and targets on a grid of two metres. The script follows the beam from cell to cell, turns it at mirrors and shows one mesh for each two metres. Walls, mirrors and parts are separate solid entities, so targeting and collision use the engine's own checks.
+The [Sunwake module](gameplay/src/lib.rs) runs both places. The `data` of [hall.json](scenes/hall.json) and [court.json](scenes/court.json) puts the light source, mirrors and targets on a grid of two metres. The module follows the beam from cell to cell, turns it at mirrors and shows one mesh for each two metres. Walls, mirrors and parts are separate solid entities, so targeting and collision use the engine's own checks.
+
+A scene timer starts the sunrise asset batch partway through the altar animation. Batch completion schedules a second timer to finish the sequence at its original tick. A compatible reload uses the current animation counter to resume preparation.
 
 The `sunwake` record has version 2 with `hall`, `parts` and `complete`. The title upgrades version 1, which had two prisms and no hall. A started version 1 crossing continues in the court.
 
@@ -35,11 +37,14 @@ Read `rgine://project/guide` or run `rgine --project samples/gallery guide`. Sta
 The checked-in meshes and chimes are ready to use. Run `python3 samples/gallery/game/sunwake/source/generate.py` to regenerate the terrace, its sky and the PCM WAV files using the standard library. `source/placeholders.py` writes the meshes of the hall, the mirrors and the artifact. `source/court.py` writes the mesh and the scene of the court from one list of mirrors, parts and lanes. Use an unused output path for each export.
 
 ```sh
-target/release/rgine --project samples/gallery test --scenario crossing
-target/release/rgine --project samples/gallery test --scenario resume
-target/release/rgine --project samples/gallery test --scenario first_save
-target/release/rgine --project samples/gallery profile --scenario crossing --warmup 505 --frames 1515 --render
-target/release/rgine --project samples/gallery export --development --itch --output target/gallery.zip
+target/debug/rgine --project samples/gallery modules build
+target/debug/rgine --project samples/gallery test --scenario crossing
+target/debug/rgine --project samples/gallery test --scenario resume
+target/debug/rgine --project samples/gallery test --scenario first_save
+target/debug/rgine --project samples/gallery test --scenario sunwake_join
+target/debug/rgine --project samples/gallery profile --scenario crossing --warmup 505 --frames 1515 --render
+target/debug/rgine --project samples/gallery modules build --target web
+target/debug/rgine --project samples/gallery export --development --itch --output target/gallery.zip
 python3 tools/test-itch-package.py target/gallery.zip
 python3 -m zipfile -e target/gallery.zip target/gallery
 node tools/test-sunwake.mjs target/gallery

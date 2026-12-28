@@ -431,6 +431,32 @@ impl Residency {
         self.lease(project, owner, roots, Retention::default())
     }
 
+    #[cfg(feature = "game-modules")]
+    pub(crate) fn stage_asset_batches(
+        &self,
+        project: &Project,
+        staged: &mut Option<Self>,
+        roots: &[String],
+    ) -> Result<()> {
+        let owner = crate::modules::ASSET_WAITS_OWNER;
+        let active = staged.as_ref().unwrap_or(self);
+        if active
+            .leases
+            .get(owner)
+            .map_or(&[][..], |lease| lease.roots.as_slice())
+            == roots
+        {
+            return Ok(());
+        }
+        let candidate = staged.get_or_insert_with(|| self.stage());
+        if roots.is_empty() {
+            candidate.release(owner);
+            Ok(())
+        } else {
+            candidate.acquire(project, owner, roots)
+        }
+    }
+
     fn lease(
         &mut self,
         project: &Project,
@@ -682,6 +708,10 @@ impl Residency {
 
     pub(crate) fn change_scene(&mut self) {
         self.release("stream");
+        #[cfg(feature = "game-modules")]
+        if self.leases.contains_key(crate::modules::ASSET_WAITS_OWNER) {
+            self.release(crate::modules::ASSET_WAITS_OWNER);
+        }
         let mut ended = Vec::new();
         for (owner, lease) in &mut self.leases {
             match &mut lease.until.scenes {
@@ -830,6 +860,10 @@ impl Residency {
         let mut next = self.stage();
         if next.has_sound() {
             next.release("sound");
+        }
+        #[cfg(feature = "game-modules")]
+        if next.leases.contains_key(crate::modules::ASSET_WAITS_OWNER) {
+            next.release(crate::modules::ASSET_WAITS_OWNER);
         }
         // Preserve decoded resources across parameter changes. Rebuild leases
         // even for unchanged sources because dependency lists can change.

@@ -36,6 +36,12 @@ pub const MAX_STATE_BYTES: usize = 64 * 1024;
 pub const MAX_STATE_DEPTH: usize = 32;
 /// Commands that one module returns from one tick.
 pub const MAX_COMMANDS: usize = 256;
+/// Pending one-shot timers per module in the active scene.
+pub const MAX_PENDING_TIMERS: usize = 64;
+/// Pending and resident asset batches per module in the active scene.
+pub const MAX_ASSET_BATCHES: usize = 8;
+/// Number of declared asset IDs in one asset batch, before resolving dependencies.
+pub const MAX_ASSETS_PER_BATCH: usize = 16;
 /// Largest whole number that a browser save keeps exact.
 pub const MAX_INTEGER: u64 = (1 << 53) - 1;
 
@@ -191,6 +197,10 @@ pub struct TickInputV1 {
     pub pointers: Vec<PointerV1>,
     /// Validated platform service callbacks for this tick.
     pub services: Vec<ServiceResultV1>,
+    /// One-shot timer IDs due this step, in scheduling order for equal deadlines.
+    pub fired_timers: Vec<String>,
+    /// Asset batch IDs that became resident this step, in request order for equal deadlines.
+    pub ready_asset_batches: Vec<String>,
     /// Validated scene data on enter and reload. Read it into game-owned state
     /// when a data edit needs to affect later ticks.
     pub data: Option<Arc<Value>>,

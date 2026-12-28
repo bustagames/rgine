@@ -58,6 +58,22 @@ expanding an interface shared by multiple games.
 | 2 | Live BC3 upload and PNG fallback validation | Run on a WebGPU adapter with BC support, WebGPU without BC support, and WebGL2 |
 | 3 | Hardened browser startup | web lane |
 
+The quick lane runs `v0_3_scene_tick_timers` against authored and cooked scenes.
+The runtime module tests verify timer limits, transactional retry, and timer
+lifetime across compatible reload and checkpoint restore.
+`v0_3_scene_asset_waits` checks the same ordered asset notifications in authored
+and cooked replay, including a shared asset lease, cancellation and scene exit.
+The web lane compares the packaged player with the native MCP replay through
+`v0_3_scene_asset_waits_browser`. The module tests also verify that a failed
+tick can retry the same completion.
+
+The gallery's `sunwake_join` replay covers a timer, a batch of four assets,
+suspension and the original sunrise transition tick. The quick lane runs
+the authored route and the web lane compares it with the packaged player
+on both browser backends. The native module check also breaks a Rust build
+while an MCP preview is active, repairs it, and restores the saved checkpoint
+using the corrected runner.
+
 When handing work back for review, include the exact case name, the failure
 observed before the change, the files changed, the passing commands and any
 untested host or device. Call out changes to the proposed interface and any

@@ -1,0 +1,17 @@
+{
+  "seed": 42,
+  "steps": [
+    {"input":{"saved":{"version":1,"games":{"sunwake":{"version":2,"hall":true,"parts":[true,true,true],"complete":false}}}}},
+    {"input":{"actions":["1"]},"expect":{"/state/label":"Continue crossing"}},
+    {"input":{"actions":["start"]},"expect":{"/scene":"court","/state/count":3}},
+    {"ticks":22,"input":{"movement":[1,0]}},
+    {"ticks":320,"input":{"movement":[0,1]}},
+    {"ticks":22,"input":{"movement":[-1,0]},"expect":{"/target":"altar"}},
+    {"input":{"actions":["interact"]},"expect":{"/state/joining":2}},
+    {"ticks":79,"expect":{"/scene":"court","/state/joining":81}},
+    {"input":{"lifecycle":"suspend"},"ticks":4,"expect":{"/state/joining":81}},
+    {"input":{"lifecycle":"resume"},"expect":{"/state/joining":82,"/assets/owners/asset-waits":["awaken","sun","terrace","ui-sunrise"]}},
+    {"ticks":68,"expect":{"/scene":"court","/state/joining":150}},
+    {"expect":{"/scene":"sunrise","/sound":"awaken","/checkpoint/games/sunwake/complete":true,"/assets/live":5}}
+  ]
+}

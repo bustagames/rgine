@@ -312,6 +312,24 @@ their cooldowns and other tick counters. The runtime joins required asset
 batches at scene activation. Rust modules have no scheduler or asset-batch
 completion API. Keep the 0.3 package and its native and browser replay gate.
 
+The first 0.3 scheduler increment uses module-local IDs for one-shot scene
+timers. A rejected tick leaves its pending timers in place, and a compatible
+reload preserves timers for modules that remain active. Checkpoint restore and
+scene exit clear pending timers. Games keep durable sequence progress in their
+versioned module state and can schedule the next step on restore.
+
+The asset wait API joins a bounded set of declared scene assets at a requested
+future tick. A late load pauses simulation at that tick while the host keeps
+rendering. This gives authored and cooked replays the same result timing.
+Batch residency ends on cancellation or when the scene ends. Compatible reload,
+checkpoint restore, and restart also clear asset waits so the module can request
+the assets for its current state again.
+
+Use the Sunwake altar for the 0.3 gallery check. Start the asset batch halfway
+through the animation and keep the original transition tick and version 2
+save format. Recover a compatible scene reload from its animation counter.
+Exercise a failed Rust rebuild separately with the small counter fixture.
+
 ## Native game module decisions
 
 The project owner accepted the eight recommendations for M2.30 on 2026-12-24.

@@ -3,6 +3,9 @@ quick m2_40_rust_scene_binding
 quick m2_22_crash_report_email
 quick m2_1_project_icons
 quick m1_3_parallel_required_assets_join_before_commit
+quick v0_3_scene_tick_timers
+quick v0_3_scene_asset_waits
+web v0_3_scene_asset_waits_browser
 quick m3_9_mesh_sections
 gpu m3_9_smooth_normals
 quick m1_3_gpu_texture_and_portable_fallback

@@ -157,10 +157,12 @@ module, phase and tick. It has no wall clock, path, GPU handle or engine referen
 | `checkpoint` | Can request a save or provide scene-owned checkpoint data as the scene owner |
 | `presentation` | Can set entity poses, frames and activation; cameras; sprites, tiles and crowds; and one sound |
 | `services` | Can request an optional service attempt and observe its result |
+| `timers` | Schedules and cancels scene-local one-shot timers and receives due IDs |
+| `asset-waits` | Waits for batches of scene assets and receives their IDs when resident |
 
 A capability is denied unless the module declares it. A build fails with the
 module, the capability and the target when the target does not provide it. In
-version 1 all targets provide the same six.
+version 1 all targets provide the same capabilities.
 
 One tick is one transaction:
 
@@ -175,6 +177,66 @@ When a tick leaves the scene, requests for poses, camera and sound are dropped.
 A module's state outlives the scene, and the module continues with it in the next
 scene that lists it. Modules receive the suspend event, then pause until resume.
 
+### Scene timers
+
+Declare `timers` in the module's `capabilities`. Schedule a one-shot timer
+with a positive delay in simulation ticks. For example, these commands can
+start and continue a sequence in the module's normal `update` method.
+
+```rust
+if input.action("start") {
+    output.request(CommandV1::ScheduleTimer { id: "open-gate".into(), ticks: 60 })?;
+}
+if input.fired_timers.iter().any(|id| id == "open-gate") {
+    output.request(CommandV1::Active { entity: "gate".into(), active: false })?;
+}
+```
+
+This example also needs `presentation` for the entity command. The first
+eligible tick is `input.tick + ticks`. Timers with the same deadline arrive
+in scheduling order. Scheduling the same ID replaces its deadline and puts
+it after other timers with that deadline. `CancelTimer(id)` cancels a pending
+timer owned by the calling module. Cancelling an absent ID has no effect.
+
+Suspension stops the simulation clock. A rejected tick leaves due timers
+available for retry. Compatible reloads preserve timers for modules that
+remain bound to the scene. Scene exit, checkpoint restore, and restart clear
+pending timers. Keep durable sequence progress in versioned module state and
+schedule its next step when restoring a save.
+
+### Scene asset waits
+
+Declare `asset-waits` in the module's `capabilities`. A batch can name up to
+16 distinct assets from the scene's `required` or `streamed` list. Include
+independent assets in the same batch so the host can read and decode them
+together. For example, to continue a sequence once two assets are resident:
+
+```rust
+if input.action("start") {
+    output.request(CommandV1::WaitForAssets {
+        id: "gate-media".into(),
+        ticks: 2,
+        assets: vec!["gate-mesh".into(), "gate-atlas".into()],
+    })?;
+}
+if input.ready_asset_batches.iter().any(|id| id == "gate-media") {
+    // Continue the sequence here.
+}
+```
+
+The engine joins the assets and their dependencies at `input.tick + ticks`,
+where `ticks` is positive. If loading takes longer, the player keeps rendering
+the last committed frame while that simulation tick waits. Equal deadlines
+produce notifications in request order. Failed ticks leave the batch available
+for retry, with the usual runtime load error for unavailable assets.
+
+Each module can own eight pending or resident batches in the active scene.
+Batch IDs belong to the module and stay in use until cancelled. Use
+`CancelAssetBatch(id)` to cancel a pending batch or release a resident one.
+Shared assets stay resident while another owner needs them. Scene exit,
+checkpoint restore, compatible reload, and restart clear pending batches
+and their leases. Games can reissue a batch when resuming their own sequence.
+
 Fixed limits reject a tick the same way on every device:
 
 | Limit | Value |
@@ -182,6 +244,8 @@ Fixed limits reject a tick the same way on every device:
 | Modules in a game | 32 |
 | State of one module | 64 KiB of JSON, 32 nested levels |
 | Commands of one module in a tick | 256 |
+| Pending timers per module in the active scene | 64 |
+| Asset batches per module in the active scene | 8 batches with up to 16 asset IDs each |
 | Whole numbers | up to 2^53 − 1, as a browser save keeps them |
 
 The engine stores a decimal without a fraction, such as `2.0`, as the whole

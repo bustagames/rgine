@@ -8,8 +8,18 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
+#[cfg(feature = "game-modules")]
+mod asset_waits;
+#[cfg(feature = "game-modules")]
+mod timers;
+#[cfg(feature = "game-modules")]
+pub(crate) use asset_waits::{ASSET_WAITS_OWNER, AssetBatches};
+#[cfg(feature = "game-modules")]
+pub(crate) use timers::Timers;
+
 /// Requests and observations that a module can ask for in `capabilities`.
-pub const MODULE_CAPABILITIES: [&str; 7] = [
+pub const MODULE_CAPABILITIES: [&str; 9] = [
+    "asset-waits",
     "checkpoint",
     "module-states",
     "poses",
@@ -17,6 +27,7 @@ pub const MODULE_CAPABILITIES: [&str; 7] = [
     "presentation",
     "scene-state",
     "services",
+    "timers",
 ];
 const INTERFACE: &str = "v1";
 const MAX_MODULES: usize = 32;
@@ -159,6 +170,12 @@ pub(crate) fn scene_part(manifest: &Manifest, saved: &Value) -> Value {
 pub(crate) struct ModuleTick {
     pub states: BTreeMap<String, Value>,
     pub digest: Option<String>,
+    #[cfg(feature = "game-modules")]
+    pub timers: Timers,
+    #[cfg(feature = "game-modules")]
+    pub asset_batches: AssetBatches,
+    #[cfg(feature = "game-modules")]
+    tick: u64,
     pub logs: Vec<(String, String)>,
     checkpoint: bool,
     checkpoint_data: Option<Value>,
@@ -199,6 +216,10 @@ impl ModuleTick {
         changes: &mut Changes,
         has_view: bool,
     ) -> Result<()> {
+        #[cfg(feature = "game-modules")]
+        if !self.asset_batches.same_requests(&frame.asset_batches) {
+            self.asset_batches.validate(&project.scenes[&frame.scene])?;
+        }
         if let Some(state) = self.scene_state.take() {
             changes.state = state.into();
         }
@@ -609,6 +630,8 @@ mod linked {
                 states.insert(id, state.into_value());
             }
             frame.modules = states;
+            frame.module_timers = Timers::default();
+            frame.asset_batches = AssetBatches::default();
             Ok(())
         }
 
@@ -627,8 +650,19 @@ mod linked {
             let mut tick = ModuleTick {
                 states: frame.modules.clone(),
                 digest: frame.module_digest.clone(),
+                timers: frame.module_timers.clone(),
+                asset_batches: frame.asset_batches.clone(),
+                tick: frame.tick,
                 ..Default::default()
             };
+            if phase == "reload" {
+                tick.timers.retain_modules(|id| {
+                    scene
+                        .modules
+                        .iter()
+                        .any(|&index| project.manifest.modules[index].id == id)
+                });
+            }
             if scene.modules.is_empty()
                 || (frame.suspended && !matches!(raw.lifecycle, Some(crate::Lifecycle::Suspend)))
             {
@@ -690,6 +724,8 @@ mod linked {
                     })
                     .collect(),
                 services: service_results,
+                fired_timers: Vec::new(),
+                ready_asset_batches: Vec::new(),
                 data: (kind != PhaseV1::Step).then(|| scene.module_data.clone()),
                 controls: view(&controls.all),
                 players: controls.players.iter().map(|p| view(&p.view)).collect(),
@@ -752,6 +788,26 @@ mod linked {
                 }
                 if allowed("poses") {
                     input.poses = Some(poses(scene, frame));
+                }
+                if allowed("timers") && kind == PhaseV1::Step && !frame.suspended {
+                    input.fired_timers = tick.timers.take_due(id, frame.tick);
+                    if !input.fired_timers.is_empty() {
+                        digest.update(&serde_json::to_vec(&json!([
+                            "timers",
+                            id,
+                            input.fired_timers
+                        ]))?);
+                    }
+                }
+                if allowed("asset-waits") && kind == PhaseV1::Step && !frame.suspended {
+                    input.ready_asset_batches = frame.asset_batches.completed(id, frame.tick);
+                    if !input.ready_asset_batches.is_empty() {
+                        digest.update(&serde_json::to_vec(&json!([
+                            "asset-batches",
+                            id,
+                            input.ready_asset_batches
+                        ]))?);
+                    }
                 }
                 let state = frame.modules.get(id).cloned();
                 let state = state.map(StateV1::new).unwrap_or_default();
@@ -850,6 +906,16 @@ mod linked {
                 }
                 CommandV1::Service(_) if !allowed("services") => {
                     return Err("the request needs the capability services in game.toml".into());
+                }
+                CommandV1::ScheduleTimer { .. } | CommandV1::CancelTimer(_)
+                    if !allowed("timers") =>
+                {
+                    return Err("the request needs the capability timers in game.toml".into());
+                }
+                CommandV1::WaitForAssets { .. } | CommandV1::CancelAssetBatch(_)
+                    if !allowed("asset-waits") =>
+                {
+                    return Err("the request needs the capability asset-waits in game.toml".into());
                 }
                 CommandV1::Physics(_) | CommandV1::SavePhysics | CommandV1::RestorePhysics(_)
                     if !allowed("physics") =>
@@ -1047,6 +1113,29 @@ mod linked {
                 CommandV1::Stream(ids) => {
                     let record = json!(["stream", ids]);
                     (record, self.stream.replace(ids).is_some())
+                }
+                CommandV1::ScheduleTimer { id: timer, ticks } => {
+                    let record = json!(["schedule-timer", timer, ticks]);
+                    self.timers.schedule(id, timer, self.tick, ticks)?;
+                    (record, false)
+                }
+                CommandV1::CancelTimer(timer) => {
+                    self.timers.cancel(id, &timer)?;
+                    (json!(["cancel-timer", timer]), false)
+                }
+                CommandV1::WaitForAssets {
+                    id: batch,
+                    ticks,
+                    assets,
+                } => {
+                    let record = json!(["wait-for-assets", batch, ticks, assets]);
+                    self.asset_batches
+                        .schedule(id, batch, self.tick, ticks, assets)?;
+                    (record, false)
+                }
+                CommandV1::CancelAssetBatch(batch) => {
+                    self.asset_batches.cancel(id, &batch)?;
+                    (json!(["cancel-asset-batch", batch]), false)
                 }
                 CommandV1::Poses(poses) => {
                     if poses.len() > 4096 {

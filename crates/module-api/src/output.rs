@@ -144,6 +144,20 @@ pub enum CommandV1 {
     Release(String),
     /// Replace the current scene's explicitly streamed assets.
     Stream(Vec<String>),
+    /// Fire once after a positive number of simulation ticks. Replaces a
+    /// pending timer with the same ID in this module. Needs `timers`.
+    ScheduleTimer { id: String, ticks: u32 },
+    /// Cancel this module's pending timer by ID. Needs `timers`.
+    CancelTimer(String),
+    /// Join a batch of scene assets at a future simulation tick. Assets stay
+    /// resident until the batch is cancelled or the scene ends. Needs `asset-waits`.
+    WaitForAssets {
+        id: String,
+        ticks: u32,
+        assets: Vec<String>,
+    },
+    /// Cancel this module's pending or resident asset batch. Needs `asset-waits`.
+    CancelAssetBatch(String),
     /// Set many movable poses in one bounded request. Needs `presentation`.
     Poses(Map<String, PoseV1>),
     /// Show temporary text without saving it. Needs `presentation`.

@@ -1496,3 +1496,51 @@ acceptance cases. The browser failure fixture passed its development and
 release error windows on both WebGPU and WebGL2, including email drafts,
 pool overflow, restart and graphics recovery. The full release matrix
 remains open.
+
+The gallery release `0.2.20+eb32df8` was built from a clean engine pin as
+both a Pages site and a standalone HTML5 ZIP. The ZIP passed packaging and
+distribution checks with all 17 Rust modules declared by the gallery,
+including the menu. The version label, navigation, touch input and localization
+passed on Chrome WebGPU and WebGL2 using the packaged release player.
+
+## Scene timer replay
+
+`python3 tools/test-next.py v0_3_scene_tick_timers` passes the same timer replay
+from authored files and web-cooked files. It checks one-shot delivery, order
+for equal deadlines, replacement, cancellation, suspension, chaining and
+scene changes. The packaged Wasm player matched ten native MCP snapshots on
+each of Chrome's WebGPU and WebGL2 backends. The module integration test checks
+that a rejected tick retries due timers, a compatible reload preserves them,
+and checkpoint restore clears them.
+
+## Scene asset batch replay
+
+`v0_3_scene_asset_waits` passes on native authored and web-cooked data. The
+route verifies two batches delivered in request order on the same tick,
+shared residency, explicit cancellation, and cancellation on scene exit.
+The cooked runner decoded both requested meshes and produced the same module
+digest. The packaged Wasm replay matched six native MCP snapshots on each of
+Chrome WebGPU and WebGL2. The runtime tests verify that a rejected tick keeps
+the completion available for retry, and that reload and save restore clear
+the corresponding leases or pending requests.
+
+## Sunwake scheduling and rebuild recovery
+
+The four Sunwake replays passed 71 authored assertions on macOS. The original
+`crossing`, `resume` and `first_save` routes are unchanged. The new
+`sunwake_join` route verifies that suspension holds the pending batch,
+resuming joins the four declared assets, and the original sunrise tick
+still plays the chime and saves the completed crossing. The macOS cooked
+replay passed all 16 assertions. The packaged Wasm player matched 13
+native MCP snapshots on each of Chrome WebGPU and WebGL2, and the
+interactive Sunwake probe passed on both backends. The linked macOS runner
+drew the sequence with Metal at 1280 × 720 and recorded GPU timestamps for
+the last court frame and the first sunrise frame after 519 warmup frames.
+
+`python3 tools/test-modules.py` passed the rebuild recovery probe on macOS.
+The deliberate compiler error left the linked runner byte for byte
+intact and the open MCP preview kept advancing. Fresh sessions detected
+the stale build. The repaired runner restored the checkpoint taken before
+the failure and applied the new gameplay code on the next tick.
+
+The macOS quick lane passed, including 53 authored replays with 826 assertions.

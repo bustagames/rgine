@@ -46,7 +46,7 @@ jobs:
         shell: bash
       - run: python3 tools/check-tree.py --zip target/release-assets/rgine-*.zip
         shell: bash
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: engine-${{ matrix.platform }}
           path: target/release-assets/rgine-*.zip
@@ -68,7 +68,7 @@ jobs:
       - run: npm install --prefix .toolchain --no-save playwright-core@1.66.0
       - run: python3 tools/publish-gallery.py
       - run: node tools/test-pages.mjs
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5.0.1
         with:
           path: target/pages/site
 
@@ -79,7 +79,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v6.0.3
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8.0.2
         with:
           pattern: engine-*
           path: target/release-assets
@@ -124,4 +124,4 @@ jobs:
       - name: Deploy latest gallery
         if: steps.current.outputs.publish == 'true'
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5.0.1

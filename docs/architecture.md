@@ -153,13 +153,18 @@ subpath with `node tools/test-pages.mjs`.
 The root `index.html` is the engine's home page. Keep it short: details belong in
 the pages in `site/`, which also holds the shared style and images. These are
 ordinary source files that the release workflow copies into the Pages artifact.
+The home page reads the latest published engine release from GitHub and the
+samples build label from `play/project.json`. These versions can differ. Add
+each public release to `site/changelog.html` and keep the home page's fallback
+release link in sync with that entry.
 List a feature on
 `site/features.html` once it works, and planned work on `site/roadmap.html`, in
 line with the checklist. The empty `.nojekyll` makes
 Pages serve files as they are.
-The home page and its subpages use `assets/logo.svg` as their favicon. The
-copper artwork is the default; `assets/logo-cyan.svg` and
-`assets/logo-cyan.png` are alternatives.
+The home page, its subpages and the checked-in gallery page use
+`assets/logo.svg` as their favicon. Fresh gallery exports package the copper
+Rgine icon as `favicon.png`. `assets/logo-cyan.svg` and `assets/logo-cyan.png`
+are alternatives.
 
 The `release` branch workflow builds the gallery from its clean source commit,
 checks it under the published subpath, and deploys the generated site to GitHub
@@ -320,8 +325,8 @@ Compatible scene and HUD edits stay live.
 - Platform input becomes timestamped actions. Each fixed tick consumes its input, dispatches scripted behavior in stable order, applies system and physics updates, and commits queued changes. Rendering reads the committed frame and [blends 3D motion between ticks](#motion-between-ticks). Scene activation and script reload happen at a safe tick boundary. Asynchronous I/O and GPU work hand results back explicitly.
 - Expose fixed simulation time, monotonic elapsed time, and calendar time separately. Test sessions can advance the simulation at arbitrary speed and supply a controlled calendar for suspend/resume and offline progression. Use monotonic time for timing and calendar time for saved timestamps. Games own elapsed-time limits and economy policy.
 - Pausing gameplay stops its ticks and timers while the UI can continue to handle input. Real-time scenarios can check ordered trigger and overlap events, scheduled waves, and cooldowns through game commands. When a pooled gameplay object is reused, reset its state and issue a fresh handle generation so stale callbacks cannot affect the new object.
-- The 0.3 scheduler will offer scene-owned tick timers and resumable sequences to Rust modules. Games currently track gameplay timing in their own fixed-tick state. The scheduler will resume work in a stable order at tick boundaries and cancel pending waits that belong to an exited scene. The API, state persistence and reload behavior remain open design work.
-- For a required asset set, enqueue every independent request before waiting at the scene synchronization point. The platform runtime chooses execution concurrency without a worker count in game content. The OS schedules native threads, and browser workers use the reported hardware concurrency. The runtime admits staging against memory budgets, collects the required results or a failure, and commits at a safe tick boundary. Gameplay-facing asset waits remain planned for 0.3.
+- [Scene timers](native-game-modules.md#scene-timers) and [asset waits](native-game-modules.md#scene-asset-waits) let Rust modules resume gameplay at fixed-tick boundaries. Both belong to the active scene and commit with the tick. Games keep durable sequence progress in versioned module state.
+- Before activating a scene or joining an asset batch, enqueue the independent requests together. The platform runtime chooses execution concurrency without a worker count in game content. The OS schedules native threads, and browser workers use the reported hardware concurrency. The runtime admits staging against memory budgets and commits after all required results arrive. Asset wait notifications keep their declared order when load times vary.
 - Game scripts compose interaction conditions and ordered actions using stable
   entity IDs, inventory state, and fixed ticks. The [Signal Vault fixture](../fixtures/signal-vault/README.md)
   uses an animated panel and a separately controlled blocker for its gate.

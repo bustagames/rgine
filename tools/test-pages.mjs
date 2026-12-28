@@ -23,17 +23,31 @@ const server = createServer(async (request, response) => {
 await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 const base = "http://127.0.0.1:" + server.address().port;
 const {versionLabel} = JSON.parse(await readFile(join(site, "play/project.json")));
+const latestTag = "v0.9.1+abc1234";
 let browser;
 try {
     browser = await launchChrome();
     for (const mode of ["default", "webgl2"]) {
         const page = await browser.newPage({viewport:{width:1100,height:700}});
+        await page.route("https://api.github.com/repos/bustagames/rgine/releases/latest", route =>
+            route.fulfill({json:{tag_name:latestTag}, headers:{"access-control-allow-origin":"*"}}));
         const errors = [];
         page.on("pageerror", error => errors.push(String(error)));
         page.on("response", response => {
             if (!response.ok() && !response.url().endsWith("/favicon.ico")) errors.push(response.url());
         });
         await page.goto(base + mount);
+        const release = page.locator("#engine-release");
+        const samples = page.locator("#samples-build");
+        await page.waitForFunction(({engine, gallery}) =>
+            document.querySelector("#engine-release")?.textContent === engine &&
+            document.querySelector("#samples-build")?.textContent === gallery,
+            {engine:latestTag.slice(1), gallery:versionLabel.replace(/^RGine /, "")}, {timeout:5000});
+        assert.equal(await release.getAttribute("href"), `https://github.com/bustagames/rgine/releases/tag/${encodeURIComponent(latestTag)}`);
+        assert.equal(await samples.getAttribute("href"), "play/");
+        const changelog = page.getByRole("link", {name:"Changelog", exact:true});
+        const changelogUrl = await changelog.getAttribute("href");
+        assert.equal(changelogUrl, "site/changelog.html");
         const roadmap = page.locator('.roadmap-home .more');
         const next = page.locator('.roadmap-preview li').first();
         const nextVersion = await next.locator('strong').textContent();
@@ -49,6 +63,7 @@ try {
         const links = await page.locator("nav a").evaluateAll(all => all.map(link => link.href));
         const pages = [page.url(), ...links.filter(link => link.startsWith(base))];
         assert.equal(pages.length, 4, "home page and its sub-pages");
+        pages.push(new URL(changelogUrl, page.url()).href);
         for (const [index, url] of pages.entries()) {
             await page.goto(url);
             const icon = await page.locator('link[rel="icon"]').getAttribute("href");
@@ -62,7 +77,7 @@ try {
                     assert(button.y + button.height < 640, "play button is below the first screen");
                     const github = page.locator(".hero-actions .source");
                     const source = await github.boundingBox();
-                    assert.equal(await github.getAttribute("href"), "https://github.com/ricardobusta/rgine");
+                    assert.equal(await github.getAttribute("href"), "https://github.com/bustagames/rgine");
                     assert(source.y + source.height < 700, "GitHub button is below the first screen");
                     if (width > 640) {
                         assert(Math.abs(source.y - button.y) < 2, "hero buttons are not side by side");
@@ -78,6 +93,23 @@ try {
         await page.locator(".play").click();
         await page.waitForURL(`${base}${mount}play/`);
         if (mode !== "default") await page.goto(`${base}${mount}play/?backend=${mode}`);
+        const galleryIcon = page.locator('link[rel="icon"]');
+        const iconUrl = new URL(await galleryIcon.getAttribute("href", {timeout:5000}), page.url());
+        const logoName = new Map([
+            [`${mount}assets/logo.svg`, "logo.svg"],
+            [`${mount}play/favicon.png`, "logo.png"],
+        ]).get(iconUrl.pathname);
+        assert.equal(iconUrl.origin, base);
+        assert(logoName, "the gallery should link to the default Rgine icon");
+        const icon = await page.request.get(iconUrl.href);
+        assert.equal(icon.status(), 200);
+        assert.equal(icon.headers()["content-type"], types[extname(logoName)]);
+        assert.deepEqual(await icon.body(), await readFile(new URL(`../assets/${logoName}`, import.meta.url)));
+        await galleryIcon.evaluate(async link => {
+            const image = new Image();
+            image.src = link.href;
+            await image.decode();
+        });
         await page.locator("canvas[data-backend]").waitFor({timeout:20000});
         const label = page.locator("#version");
         assert.equal(await label.textContent(), versionLabel);

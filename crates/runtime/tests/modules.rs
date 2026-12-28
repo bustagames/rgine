@@ -1,8 +1,8 @@
 //! Native modules inside a session, without the build tools around them.
 use anyhow::{Result, ensure};
 use rgine_module_api::{
-    CommandV1, GameModuleV1, ModuleErrorV1, ModuleV1, PhaseV1, PoseV1, StateV1, TickInputV1,
-    TickOutputV1, json,
+    CommandV1, GameModuleV1, MAX_PENDING_TIMERS, ModuleErrorV1, ModuleV1, PhaseV1, PoseV1, StateV1,
+    TickInputV1, TickOutputV1, json,
 };
 use rgine_runtime::{Input, LinkedModule, Project, Session, error_code};
 use serde_json::Value;
@@ -43,6 +43,8 @@ impl GameModuleV1 for Probe {
             "at": input.poses.as_ref().map(|poses| poses["box"].position[0]),
             "entities": input.entities.to_vec(),
             "random": input.random.unit(),
+            "timers": input.fired_timers,
+            "batches": input.ready_asset_batches,
         }));
         let pose = |x| CommandV1::Pose {
             entity: "box".into(),
@@ -63,6 +65,33 @@ impl GameModuleV1 for Probe {
         }
         if input.action("save") {
             output.request_checkpoint()?;
+        }
+        if input.action("schedule") {
+            output.request(CommandV1::ScheduleTimer {
+                id: "probe-timer".into(),
+                ticks: 2,
+            })?;
+        }
+        if input.action("wait-for-box") {
+            output.request(CommandV1::WaitForAssets {
+                id: "box-ready".into(),
+                ticks: 2,
+                assets: vec!["box".into()],
+            })?;
+        }
+        if input.action("too-many-timers") {
+            for index in 0..=MAX_PENDING_TIMERS {
+                output.request(CommandV1::ScheduleTimer {
+                    id: format!("timer-{index}"),
+                    ticks: 1,
+                })?;
+            }
+        }
+        if input.action("zero-timer") {
+            output.request(CommandV1::ScheduleTimer {
+                id: "zero".into(),
+                ticks: 0,
+            })?;
         }
         if input.action("invalid") {
             output = TickOutputV1::state(json!([]));
@@ -153,7 +182,7 @@ name = "Modules"
 description = "Modules in a session"
 entry = "room"
 save_id = "modules"
-actions = ["increment", "save", "move", "twice", "sound", "invalid", "fail", "panic", "keep", "both", "leave"]
+actions = ["increment", "save", "move", "twice", "sound", "invalid", "fail", "panic", "keep", "both", "leave", "schedule", "too-many-timers", "zero-timer", "wait-for-box"]
 [scenes]
 room = "room.json"
 hall = "hall.json"
@@ -294,6 +323,91 @@ fn a_request_needs_its_capability() -> Result<()> {
         "RG-MODULE",
         "module counter: the request needs the capability checkpoint",
     )
+}
+
+#[test]
+fn timers_commit_only_with_the_tick() -> Result<()> {
+    rejects(
+        &mut start()?,
+        &press(&["schedule"]),
+        "RG-MODULE",
+        "needs the capability timers",
+    )?;
+    let manifest = MANIFEST.replace(
+        r#""poses", "presentation""#,
+        r#""poses", "presentation", "timers""#,
+    );
+    let mut game = Session::start(project(&manifest, json!([]))?, 7)?;
+    for (action, reason) in [
+        ("zero-timer", "timer delay must be at least one tick"),
+        ("too-many-timers", "pending timers"),
+    ] {
+        rejects(&mut game, &press(&[action]), "RG-MODULE", reason)?;
+    }
+    game.step(&press(&["schedule"]))?;
+    game.reload(project(&manifest, json!([]))?)?;
+    game.step(&press(&[]))?;
+    assert_eq!(game.frame.modules["probe"]["timers"], json!([]));
+    // The timer was due in this tick. Failure after the module returns must
+    // keep the timer for the next attempt at the same simulation tick.
+    rejects(
+        &mut game,
+        &press(&["sound"]),
+        "RG-ENGINE",
+        "undeclared audio asset none",
+    )?;
+    game.step(&press(&[]))?;
+    assert_eq!(
+        game.frame.modules["probe"]["timers"],
+        json!(["probe-timer"])
+    );
+    game.step(&press(&["schedule", "keep"]))?;
+    let checkpoint = game.frame.checkpoint.clone().expect("a checkpoint");
+    game.step(&restore(checkpoint))?;
+    game.step(&press(&[]))?;
+    assert_eq!(game.frame.modules["probe"]["timers"], json!([]));
+    Ok(())
+}
+
+#[test]
+fn asset_batches_commit_only_with_the_tick() -> Result<()> {
+    rejects(
+        &mut start()?,
+        &press(&["wait-for-box"]),
+        "RG-MODULE",
+        "needs the capability asset-waits",
+    )?;
+    let manifest = MANIFEST.replace(
+        r#""poses", "presentation""#,
+        r#""poses", "presentation", "asset-waits""#,
+    );
+    let mut game = Session::start(project(&manifest, json!([]))?, 7)?;
+    game.step(&press(&["wait-for-box"]))?;
+    game.step(&press(&[]))?;
+    rejects(
+        &mut game,
+        &press(&["sound"]),
+        "RG-ENGINE",
+        "undeclared audio asset none",
+    )?;
+    game.step(&press(&[]))?;
+    assert_eq!(game.frame.modules["probe"]["batches"], json!(["box-ready"]));
+    assert_eq!(
+        game.snapshot()["assets"]["owners"]["asset-waits"],
+        json!(["box"])
+    );
+    game.reload(project(&manifest, json!([]))?)?;
+    assert!(
+        game.snapshot()["assets"]["owners"]
+            .get("asset-waits")
+            .is_none()
+    );
+    game.step(&press(&["wait-for-box", "keep"]))?;
+    let checkpoint = game.frame.checkpoint.clone().expect("a checkpoint");
+    game.step(&restore(checkpoint))?;
+    game.step(&press(&[]))?;
+    assert_eq!(game.frame.modules["probe"]["batches"], json!([]));
+    Ok(())
 }
 
 #[test]

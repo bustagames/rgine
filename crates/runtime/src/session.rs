@@ -193,6 +193,12 @@ pub struct Snapshot {
     /// the same one had the same states and requests in every tick.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub module_digest: Option<String>,
+    #[serde(skip)]
+    #[cfg(feature = "game-modules")]
+    pub(crate) module_timers: crate::modules::Timers,
+    #[serde(skip)]
+    #[cfg(feature = "game-modules")]
+    pub(crate) asset_batches: crate::modules::AssetBatches,
     /// The script's part of the last checkpoint, for a module that saves alone.
     #[serde(skip)]
     pub(crate) scene_save: Option<Value>,
@@ -358,6 +364,10 @@ impl Session {
             view_state: None,
             modules: BTreeMap::new(),
             module_digest: None,
+            #[cfg(feature = "game-modules")]
+            module_timers: Default::default(),
+            #[cfg(feature = "game-modules")]
+            asset_batches: Default::default(),
             scene_save: None,
             locale: default_locale(&project.manifest),
             local_player: 0,
@@ -549,6 +559,10 @@ impl Session {
             .get(&self.frame.scene)
             .context("active scene removed, restart required")?;
         let mut frame = self.frame.clone();
+        #[cfg(feature = "game-modules")]
+        {
+            frame.asset_batches = Default::default();
+        }
         #[cfg(feature = "scene-inspector")]
         {
             frame.inspector = Default::default();
@@ -647,8 +661,7 @@ impl Session {
         };
         frame.state = update.state;
         frame.view_state = update.view_state;
-        frame.modules = update.modules.states;
-        frame.module_digest = update.modules.digest;
+        frame.commit_module_tick(update.modules);
         frame.sprites = update.sprites;
         frame.sprite_camera = update.sprite_camera;
         frame.frames = update.frames;
@@ -1100,6 +1113,17 @@ impl Session {
             self.modules
                 .restore(&self.project.manifest, saved, &mut next)?;
         }
+        // Keep the committed scene drawable while a due asset batch waits for
+        // its reads and decodes. Gameplay sees the result only on its due tick.
+        let mut staged = None;
+        #[cfg(feature = "game-modules")]
+        if input.saved.is_some() || (!next.suspended && next.asset_batches.due(next.tick)) {
+            self.assets.stage_asset_batches(
+                &self.project,
+                &mut staged,
+                &next.asset_batches.resident_roots(next.tick),
+            )?;
+        }
         if !next.suspended || input.lifecycle.is_some() {
             let service_step = self.services.process(&input.services);
             let mut update = dispatch(
@@ -1148,7 +1172,6 @@ impl Session {
             let sound = clip.as_ref().or(cue.as_ref().map(|cue| &cue.asset));
             // Stage owner changes and scene activation together. A failed decode,
             // budget check or enter script must leave the old session playable.
-            let mut staged = None;
             if update.scene.is_some()
                 || update.stream.is_some()
                 || !update.retain.is_empty()
@@ -1156,12 +1179,23 @@ impl Session {
                 || self.assets.has_sound()
                 || sound.is_some_and(|id| !scene.required.contains(id))
             {
-                let mut assets = self.assets.stage();
+                let assets = staged.get_or_insert_with(|| self.assets.stage());
                 assets.apply_script(&self.project, &self.project.scenes[&next.scene], &update)?;
                 if update.scene.is_none() {
                     assets.sound(&self.project, &self.project.scenes[&next.scene], sound)?;
                 }
-                staged = Some(assets);
+            }
+            #[cfg(feature = "game-modules")]
+            if !left_scene
+                && !next
+                    .asset_batches
+                    .same_requests(&update.modules.asset_batches)
+            {
+                self.assets.stage_asset_batches(
+                    &self.project,
+                    &mut staged,
+                    &update.modules.asset_batches.resident_roots(next.tick),
+                )?;
             }
             next.state = update.state;
             if update.view_state.is_some() {
@@ -1177,8 +1211,7 @@ impl Session {
             next.highlight = update.highlight;
             next.sound = clip;
             next.sound_playback = playback;
-            next.modules = update.modules.states;
-            next.module_digest = update.modules.digest;
+            next.commit_module_tick(update.modules);
             next.checkpoint = update.checkpoint;
             next.keep_scene_save(&self.project.manifest);
             next.apply_activity(scene, update.active);
@@ -1277,9 +1310,6 @@ impl Session {
                         .saturating_add(pool.stats().rejected_insertions - before);
                 }
             }
-            if let Some(assets) = staged {
-                self.assets = assets.commit();
-            }
             self.services
                 .commit(service_step, service_request, left_scene);
             self.controls = controls;
@@ -1294,6 +1324,9 @@ impl Session {
                     );
                 }
             }
+        }
+        if let Some(assets) = staged {
+            self.assets = assets.commit();
         }
         let last = std::mem::replace(&mut self.frame, next);
         let crowds = !self.project.scenes[&self.frame.scene].crowds.is_empty();
@@ -1328,6 +1361,11 @@ fn activate(
     frame.camera = None;
     frame.cameras.clear();
     frame.highlight.clear();
+    #[cfg(feature = "game-modules")]
+    {
+        frame.module_timers = Default::default();
+        frame.asset_batches = Default::default();
+    }
     if let Some(audio) = &mut frame.audio {
         audio.clear();
     }
@@ -1389,8 +1427,7 @@ fn activate(
     assets.keep_preloads(scene);
     frame.state = change.state;
     frame.view_state = change.view_state;
-    frame.modules = change.modules.states;
-    frame.module_digest = change.modules.digest;
+    frame.commit_module_tick(change.modules);
     frame.sprites = change.sprites;
     frame.sprite_camera = change.sprite_camera;
     frame.poses = change.poses;
@@ -1768,6 +1805,16 @@ impl<'a> From<&'a Value> for HudValues<'a> {
 }
 
 impl Snapshot {
+    fn commit_module_tick(&mut self, tick: crate::modules::ModuleTick) {
+        self.modules = tick.states;
+        self.module_digest = tick.digest;
+        #[cfg(feature = "game-modules")]
+        {
+            self.module_timers = tick.timers;
+            self.asset_batches = tick.asset_batches;
+        }
+    }
+
     fn keep_scene_save(&mut self, manifest: &Manifest) {
         if !manifest.modules.is_empty()
             && let Some(payload) = &self.checkpoint

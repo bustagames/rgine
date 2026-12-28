@@ -6,6 +6,22 @@ use rgine_module_api::{
 #[derive(Default)]
 struct Sunwake;
 
+const JOIN_FINISH: u64 = 151;
+const SUNRISE_PREPARATION_WINDOW: u32 = 70;
+const PREPARE_SUNRISE: &str = "prepare-sunrise";
+const SUNRISE_ASSETS: &str = "sunrise-assets";
+const FINISH_JOIN: &str = "finish-join";
+
+fn wait_for_sunrise(out: &mut TickOutputV1) -> Result<(), ModuleErrorV1> {
+    out.request(CommandV1::WaitForAssets {
+        id: SUNRISE_ASSETS.into(),
+        ticks: 1,
+        assets: ["terrace", "sun", "ui-sunrise", "awaken"]
+            .map(str::to_owned)
+            .to_vec(),
+    })
+}
+
 fn n(value: &Value) -> f64 {
     value.as_f64().unwrap_or(0.)
 }
@@ -237,6 +253,7 @@ fn sanctuary(input: &TickInputV1, mut s: Value) -> Result<TickOutputV1, ModuleEr
     let mut out = TickOutputV1::state(json!({}));
     let mut sound: Option<&str> = None;
     let mut checkpoint = false;
+    let mut started_join = false;
     s["prompt"] = json!("");
     if run && u(&s["joining"]) == 0 {
         if let (Some(_target), Some(properties)) = (&input.target, &input.target_properties) {
@@ -280,6 +297,7 @@ fn sanctuary(input: &TickInputV1, mut s: Value) -> Result<TickOutputV1, ModuleEr
                 });
                 if use_item && u(&s["count"]) == 3 {
                     s["joining"] = json!(1);
+                    started_join = true;
                     s["prompt"] = json!("");
                     sound = Some("chime");
                 }
@@ -448,14 +466,40 @@ fn sanctuary(input: &TickInputV1, mut s: Value) -> Result<TickOutputV1, ModuleEr
                 (u(&s["joining"]) * 3 % 360) as f64,
             ],
         )?;
-        if run && u(&s["joining"]) > 0 {
-            s["joining"] = json!(u(&s["joining"]) + 1);
-            if u(&s["joining"]) > 150 {
+        let joining = u(&s["joining"]);
+        if joining > 0 {
+            let joining = joining + u64::from(run);
+            s["joining"] = json!(joining);
+            let remaining = JOIN_FINISH.saturating_sub(joining) as u32;
+            let ready = input
+                .ready_asset_batches
+                .iter()
+                .any(|id| id == SUNRISE_ASSETS);
+            if input.fired_timers.iter().any(|id| id == FINISH_JOIN)
+                || (remaining == 0 && (ready || (run && input.saved)))
+            {
                 s["saves"]["sunwake"] = record(&s, true);
                 out = TickOutputV1::state(json!({"saves":s["saves"]}));
                 change(&mut out, "sunrise", json!({"saves":s["saves"]}))?;
                 save(&mut out, &s["saves"])?;
                 return Ok(out);
+            }
+            if started_join || input.phase == PhaseV1::Reload || input.saved {
+                if remaining > SUNRISE_PREPARATION_WINDOW {
+                    out.request(CommandV1::ScheduleTimer {
+                        id: PREPARE_SUNRISE.into(),
+                        ticks: remaining - SUNRISE_PREPARATION_WINDOW,
+                    })?;
+                } else {
+                    wait_for_sunrise(&mut out)?;
+                }
+            } else if input.fired_timers.iter().any(|id| id == PREPARE_SUNRISE) {
+                wait_for_sunrise(&mut out)?;
+            } else if ready {
+                out.request(CommandV1::ScheduleTimer {
+                    id: FINISH_JOIN.into(),
+                    ticks: remaining,
+                })?;
             }
         }
     } else {
