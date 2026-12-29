@@ -1,7 +1,5 @@
 use super::*;
-use crate::{ui_html::HudDocument, ui_overlay::UiOverlay};
-use anyhow::Context;
-use rgine_runtime::InputMapper;
+use crate::ui_overlay::UiOverlay;
 use std::sync::mpsc;
 
 pub struct Capture {
@@ -53,23 +51,7 @@ pub fn capture(game: &Session) -> Result<Capture> {
     });
     let view = target.create_view(&Default::default());
     let mut encoder = render.draw(game, &view, [width, height], None)?;
-    let hud_id = format!("ui-{}", game.frame.scene);
-    if game.project.manifest.assets.contains_key(&hud_id) {
-        let bytes = game
-            .assets
-            .payload(&hud_id)
-            .with_context(|| format!("HUD asset {hud_id} is not resident for capture"))?;
-        let fonts = rgine_host::ui_shape::FontSet::of_project(&game.project)?;
-        let hud = HudDocument::parse(bytes, &game.project.manifest.actions)?
-            .with_fonts(fonts)
-            .layout_localized(
-                surface,
-                game.project.manifest.hud_scale(surface, 1.),
-                game.hud_values(),
-                game.project.manifest.localization.as_ref(),
-                Some(&game.frame.locale),
-                Some(&InputMapper::new(&game.project.manifest, None)?),
-            )?;
+    if let Some(hud) = rgine_host::ui_html::session_layout(game)? {
         UiOverlay::new(&render.device, format)?
             .with_plain_views()
             .draw(

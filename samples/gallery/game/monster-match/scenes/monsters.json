@@ -1,0 +1,99 @@
+{
+ "version": 1,
+ "id": "monsters",
+ "gameplay": "gallery-monster-match",
+ "orientation": "portrait",
+ "play_area": {
+  "max_aspect": [9, 16],
+  "pattern": "monster-pattern",
+  "pattern_size": 0.25
+ },
+ "free_mouse": true,
+ "fixed_camera": true,
+ "music": {
+  "asset": "music-monsters",
+  "gain": 0.12
+ },
+ "atlas": "monster-art",
+ "sprite_atlases": ["monster-backdrop"],
+ "required": ["ui-monsters", "monster-match-1", "monster-match-2", "monster-match-3", "monster-match-4", "monster-match-5", "monster-swap", "monster-nope", "monster-win", "monster-lose"],
+ "data": {
+  "levels": [
+   {
+    "name": "Meet the monsters",
+    "monsters": "rgob",
+    "moves": 20,
+    "goals": [["r", 12], ["g", 12]],
+    "board": ["bogborb", "gborgog", "ogrbrbo", "robgogr", "broobrg", "rggbgob", "obrorbo", "gobrogr"],
+    "lesson": [
+     {"text": "Swipe the red dragon down to match three monsters!", "from": [3, 1], "to": [3, 2], "how": "swipe", "refill": "rgb"},
+     {"text": "You can also tap a monster, then tap its neighbour.", "from": [4, 5], "to": [3, 5], "how": "tap", "refill": "rbo"},
+     {"text": "Collect these monsters before you run out of moves."}
+    ]
+   },
+   {
+    "name": "Slime time",
+    "monsters": "rgob",
+    "moves": 18,
+    "goals": [["g", 24]],
+    "board": ["*******", "*******", "*******", "*******", "*******", "*******", "*******", "*******"]
+   },
+   {
+    "name": "Splash and spark",
+    "monsters": "rgoby",
+    "moves": 20,
+    "goals": [["b", 12], ["y", 12]],
+    "board": [".*****.", "*******", "*******", "*******", "*******", "*******", "*******", ".*****."]
+   },
+   {
+    "name": "Hair ball",
+    "monsters": "rgoby",
+    "moves": 18,
+    "goals": [["o", 16], ["r", 16]],
+    "board": ["*******", "*******", "*******", "***.***", "***.***", "*******", "*******", "*******"]
+   },
+   {
+    "name": "Tentacle trio",
+    "monsters": "rgbpy",
+    "moves": 20,
+    "goals": [["p", 18], ["b", 18], ["g", 18]],
+    "board": ["..***..", ".*****.", "*******", "*******", "*******", "*******", ".*****.", "..***.."]
+   },
+   {
+    "name": "Six of a kind",
+    "monsters": "rgobpy",
+    "moves": 23,
+    "goals": [["p", 16], ["y", 16]],
+    "board": ["*******", "*******", "*******", "*******", "*******", "*******", "*******", "*******"]
+   },
+   {
+    "name": "Two caves",
+    "monsters": "rgobp",
+    "moves": 20,
+    "goals": [["r", 18], ["b", 18]],
+    "board": ["***.***", "***.***", "***.***", "*******", "*******", "***.***", "***.***", "***.***"]
+   },
+   {
+    "name": "Slippery steps",
+    "monsters": "rgobpy",
+    "moves": 24,
+    "goals": [["g", 16], ["o", 13], ["b", 13]],
+    "board": ["****...", "*****..", "******.", "*******", "*******", ".******", "..*****", "...****"]
+   },
+   {
+    "name": "Dragon heart",
+    "monsters": "rgobpy",
+    "moves": 26,
+    "goals": [["r", 21]],
+    "board": [".**.**.", "*******", "*******", "*******", "*******", ".*****.", "..***..", "...*..."]
+   },
+   {
+    "name": "Monster party",
+    "monsters": "rgobpy",
+    "moves": 26,
+    "goals": [["r", 17], ["p", 17], ["y", 17]],
+    "board": ["**.*.**", "*******", "*******", ".*****.", ".*****.", "*******", "*******", "**.*.**"]
+   }
+  ]
+ }
+}

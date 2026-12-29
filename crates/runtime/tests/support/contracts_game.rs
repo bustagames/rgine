@@ -68,6 +68,11 @@ impl GameModuleV1 for Probe {
             if let Some(cameras) = data.get("poses") {
                 state["poses"] = cameras.clone();
             }
+            for key in ["fit", "volume", "rect"] {
+                if let Some(value) = data.get(key) {
+                    state[key] = value.clone();
+                }
+            }
             if let Some(ids) = data["highlight"].as_array() {
                 commands.push(CommandV1::Highlight(
                     ids.iter()
@@ -95,6 +100,20 @@ impl GameModuleV1 for Probe {
                 }
                 for pointer in &input.pointers {
                     state["at"] = json!([pointer.x, pointer.y]);
+                    state["sprite"] = json!(pointer.sprite);
+                    state["ray"] = json!(pointer.ray.map(|ray| [ray.origin, ray.direction]));
+                }
+                if input.scene == "grid"
+                    && let Some(camera) = state["fit"].as_str()
+                {
+                    let read = |key: &str| serde_json::from_value(state[key].clone()).ok();
+                    commands.push(CommandV1::FitCamera {
+                        camera: camera.into(),
+                        fit: CameraFitV1 {
+                            volume: read("volume"),
+                            rect: serde_json::from_value(state["rect"].clone()).ok(),
+                        },
+                    });
                 }
                 if input.action("swap") {
                     commands.push(CommandV1::Transition("grid".into()));
@@ -157,6 +176,14 @@ impl GameModuleV1 for Probe {
                 state = movement_probe(&input);
                 state["probe"] = json!("players");
             }
+            "room" if state["probe"] == "parameters" => {
+                let seen = state["seen"].as_u64().unwrap_or(0);
+                state = json!({"probe":"parameters", "level":state["level"],
+                    "seen":seen + input.parameters.len() as u64});
+                if let Some(level) = input.parameters.get("level") {
+                    state["level"] = json!(level);
+                }
+            }
             "room" if state["probe"] == "view" || state["probe"] == "fail-view" => {
                 state["n"] = json!(input.tick);
                 if state["probe"] == "fail-view" && input.tick == 2 {
@@ -190,7 +217,7 @@ impl GameModuleV1 for Probe {
                     state["credits"] = json!(40);
                     state["adClaims"] = json!(1);
                     commands.push(CommandV1::CheckpointData(
-                        json!({"games":{"orchard":{"credits":40}}}),
+                        json!({"games":{"market":{"credits":40}}}),
                     ));
                 }
                 if input.action("upgrade") {

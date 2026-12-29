@@ -3,7 +3,7 @@ use rgine_module_api::{
     export_module, json,
 };
 
-const GAMES: [&str; 16] = [
+const GAMES: [&str; 17] = [
     "sunwake-title",
     "range",
     "isles",
@@ -20,6 +20,27 @@ const GAMES: [&str; 16] = [
     "leap",
     "kart",
     "grove",
+    "monsters",
+];
+/// What `?game=` in the page's address calls each game.
+const LINKS: [&str; 17] = [
+    "sunwake",
+    "target-run",
+    "lantern-isles",
+    "crosswalk-city",
+    "verdant-reach",
+    "pocket-orchard",
+    "ember-depths",
+    "cloudstep",
+    "cargo-cove",
+    "prism-rush",
+    "twin-posts",
+    "pine-circuit",
+    "foxglove",
+    "sky-steps",
+    "mesa-karts",
+    "grove-quest",
+    "monster-match",
 ];
 const FILTERS: [&str; 12] = [
     "all",
@@ -35,11 +56,11 @@ const FILTERS: [&str; 12] = [
     "strategy",
     "pocket",
 ];
-const TAGS: [&[&str]; 16] = [
+const TAGS: [&[&str]; 17] = [
     &["3d", "puzzle", "first_person"],
     &["3d"],
     &["3d", "platformer", "third_person"],
-    &["3d", "strategy"],
+    &["3d"],
     &["3d"],
     &["3d"],
     &["3d", "fps", "first_person"],
@@ -52,11 +73,12 @@ const TAGS: [&[&str]; 16] = [
     &["3d", "platformer", "third_person", "pocket"],
     &["3d", "racing", "third_person", "pocket"],
     &["3d", "rpg", "third_person", "pocket"],
+    &["2d", "puzzle"],
 ];
 const RETRO: [&str; 9] = [
     "jump", "push", "aim", "command", "drive", "quest", "leap", "kart", "grove",
 ];
-const VERSIONS: [(&str, u64); 7] = [
+const VERSIONS: [(&str, u64); 8] = [
     ("sunwake", 2),
     ("target_run", 1),
     ("lantern_isles", 1),
@@ -64,6 +86,7 @@ const VERSIONS: [(&str, u64); 7] = [
     ("crosswalk_city", 1),
     ("orchard", 3),
     ("arcade", 2),
+    ("monster_match", 1),
 ];
 
 #[derive(Default)]
@@ -156,7 +179,7 @@ fn menu(input: TickInputV1, state: StateV1) -> Result<TickOutputV1, ModuleErrorV
         .and_then(|value| value.get("pick"))
         .and_then(Value::as_u64)
         .unwrap_or(0)
-        .min(15) as usize;
+        .min(GAMES.len() as u64 - 1) as usize;
     let mut filter = navigation
         .and_then(|value| value.get("filter"))
         .and_then(Value::as_str)
@@ -192,7 +215,7 @@ fn menu(input: TickInputV1, state: StateV1) -> Result<TickOutputV1, ModuleErrorV
         let columns = if input.viewport[0] <= input.viewport[1] {
             4
         } else {
-            8
+            9
         };
         if x.abs() >= y.abs() {
             at = (at + if x > 0. { 1 } else { visible.len() - 1 }) % visible.len();
@@ -209,14 +232,20 @@ fn menu(input: TickInputV1, state: StateV1) -> Result<TickOutputV1, ModuleErrorV
     for tag in FILTERS {
         shown[format!("active_{tag}")] = json!(filter == tag);
     }
-    let mut open = None;
+    // A link to an unknown game shows the menu.
+    let mut open = input.parameters.get("game").and_then(|name| {
+        let index = LINKS
+            .iter()
+            .position(|link| name.eq_ignore_ascii_case(link))?;
+        Some(GAMES[index])
+    });
     for (index, scene) in GAMES.iter().enumerate() {
         shown[format!("show{index}")] = json!(visible.contains(&index));
         shown[format!("pick{index}")] = json!(pick == index);
-        let action = if index < 7 {
-            (index + 1).to_string()
-        } else {
-            format!("retro_{}", index - 6)
+        let action = match index {
+            0..7 => (index + 1).to_string(),
+            7..16 => format!("retro_{}", index - 6),
+            _ => (*scene).to_owned(),
         };
         if input.action(&action) || (index == pick && input.action("start")) {
             open = Some(*scene);

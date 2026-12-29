@@ -1,5 +1,7 @@
 use super::*;
-use rgine_runtime::{Components, Entity, Lighting, Lighting2d, Particles, Tilemap};
+use rgine_runtime::{
+    Components, CustomMaterial, Entity, Lighting, Lighting2d, Particles, SceneGraphics, Tilemap,
+};
 use std::collections::{BTreeMap, BTreeSet};
 use toml_edit::{DocumentMut, Item, Table};
 
@@ -101,6 +103,16 @@ pub enum Change {
     SetLighting {
         scene: String,
         lighting: Lighting,
+    },
+    SetGraphics {
+        scene: String,
+        graphics: SceneGraphics,
+    },
+    /// Set a mesh's game material or clear its local override with null.
+    SetCustomMaterial {
+        scene: String,
+        id: String,
+        material: Option<CustomMaterial>,
     },
     #[serde(rename = "set_lighting_2d")]
     SetLighting2d {
@@ -455,6 +467,8 @@ impl Change {
             | Self::Reparent { scene, .. }
             | Self::SetPosition { scene, .. }
             | Self::SetLighting { scene, .. }
+            | Self::SetGraphics { scene, .. }
+            | Self::SetCustomMaterial { scene, .. }
             | Self::SetLighting2d { scene, .. }
             | Self::SetParticles { scene, .. }
             | Self::SetTilemap { scene, .. } => scene,
@@ -476,6 +490,10 @@ impl Change {
             Self::SetLighting { lighting, .. } => {
                 let before = std::mem::replace(&mut doc["lighting"], json!(lighting));
                 return Ok(json!({"before":before,"after":lighting}));
+            }
+            Self::SetGraphics { graphics, .. } => {
+                let before = std::mem::replace(&mut doc["graphics"], json!(graphics));
+                return Ok(json!({"before":before,"after":graphics}));
             }
             Self::SetLighting2d { lighting, .. } => {
                 let before = std::mem::replace(&mut doc["lighting_2d"], json!(lighting));
@@ -548,6 +566,12 @@ impl Change {
                 let i = index(entities, id)?;
                 let before = std::mem::replace(&mut entities[i]["position"], json!(position));
                 Ok(json!({"id":id,"before":before,"after":position}))
+            }
+            Self::SetCustomMaterial { id, material, .. } => {
+                let i = index(entities, id)?;
+                let components = &mut entities[i]["components"];
+                let before = std::mem::replace(&mut components["custom_material"], json!(material));
+                Ok(json!({"id":id,"before":before,"after":material}))
             }
             _ => unreachable!(),
         }

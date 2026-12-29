@@ -65,8 +65,8 @@ impl ExportTarget {
             Self::Macos => CookTarget::Macos,
             Self::Linux => CookTarget::Linux,
             Self::Windows => CookTarget::Windows,
-            Self::Android => CookTarget::Android,
-            Self::Ios => CookTarget::Ios,
+            Self::Android | Self::AndroidBundle => CookTarget::Android,
+            Self::Ios | Self::IosDevice => CookTarget::Ios,
         }
     }
 }

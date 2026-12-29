@@ -94,12 +94,14 @@ def exercise(server, root):
         return
     assert "project_read_source" in capabilities["operations"]
     assert capabilities["exportTargets"] == ["web-static", "itch-html5-zip"] + (
-        {"darwin": ["macos", "ios"], "linux": ["linux"], "win32": ["windows"]}.get(sys.platform, [])) + ["android"]
+        {"darwin": ["macos", "ios", "ios-device"], "linux": ["linux"], "win32": ["windows"]}
+        .get(sys.platform, [])) + ["android", "android-bundle"]
     assert set(capabilities["pendingExportTargets"]) == set()
     assert capabilities["renderingTier"] == {
         "manifestField": "tier", "minimum": "portable",
         "targetMaximums": {"web-static": "standard", "itch-html5-zip": "standard",
-                           "android": "standard", "ios": "standard",
+                           "android": "standard", "android-bundle": "standard",
+                           "ios": "standard", "ios-device": "standard",
                            "macos": "advanced", "linux": "advanced", "windows": "advanced"},
     }
     assert set(capabilities["pendingExportTargets"]).isdisjoint(capabilities["exportTargets"])
@@ -115,7 +117,8 @@ def exercise(server, root):
     cooked = tool("asset_cook", dict(target="web"))
     assert cooked["revision"] == revision and cooked["target"] == "web"
     assert cooked["bootstrapBytes"] > 0 and cooked["bootstrapFiles"] > 0
-    assert Path(cooked["index"]).resolve().parent == (root / ".rgine/cache").resolve()
+    # Windows spells the paths of the engine with the prefix \\?\, so compare the folders.
+    assert Path(cooked["index"]).parent.samefile(root / ".rgine/cache")
     assert tool("asset_cook", dict(target="web"))["bundle"] == cooked["bundle"]
     replay = tool("test_run", dict(scenario="offline", target="web"))
     assert replay["cook"]["bundle"] == cooked["bundle"]
@@ -295,6 +298,70 @@ def exercise(server, root):
     print("Stdio discovery, project edits, retry, conflicts, preview, replay and profiling passed.")
 
 
+def create_and_import(server, root):
+    """Start an empty folder as a project, import a scene into it and bake light."""
+    number = 0
+
+    def tool(operation, /, error=None, **arguments):
+        nonlocal number
+        number += 1
+        print(json.dumps(dict(jsonrpc="2.0", id=number, method="tools/call",
+                              params=dict(name=operation, arguments=arguments))), file=server.stdin, flush=True)
+        result = json.loads(server.stdout.readline())["result"]
+        if error is not None:
+            assert result.get("isError") and error in result["content"][0]["text"], result
+            return
+        assert not result.get("isError"), result
+        return result["structuredContent"]
+
+    # An interrupted creation leaves template files without a manifest. A retry finishes it.
+    created = tool("project_create", name="Fresh")
+    manifest = root / "game.toml"
+    authored = manifest.read_bytes()
+    manifest.unlink()
+    (root / "game/ui/main.html").unlink()
+    assert tool("project_create", name="Fresh")["revision"] == created["revision"]
+    assert manifest.read_bytes() == authored
+    tool("project_create", name="Fresh", error="already exists")
+    manifest.unlink()
+    script = root / "game/gameplay/src/lib.rs"
+    template = script.read_text()
+    script.write_text(template + "// mine\n")
+    tool("project_create", name="Fresh", error="already exists")
+    assert script.read_text().endswith("// mine\n") and not manifest.exists()
+    script.write_text(template)
+    tool("project_create", name="Fresh")
+
+    source = root / "originals/stage.tscn"
+    source.parent.mkdir()
+    text = """[gd_scene format=3]
+
+[node name="Anchor" type="Node3D"]
+position = Vector3(1, 2, 0)
+"""
+    source.write_text(text)
+    request = dict(adapter="godot", adapterVersion=1, source="originals/stage.tscn", scene="imported")
+    before = {path: path.read_bytes() for path in root.rglob("*.*") if path.is_file() and ".rgine" not in path.parts}
+    plan = tool("import_plan", **request)
+    assert {path: path.read_bytes() for path in before} == before, "planning changed the project"
+    expected = {key: plan[key] for key in ("sourceHash", "revision", "nextRevision")}
+    source.write_text(text.replace("1, 2, 0", "4, 2, 0"))
+    tool("import_apply", request=request, **expected, error="source changed since plan")
+    source.write_text(text)
+    tool("import_apply", request=request, **dict(expected, nextRevision="0" * 64),
+         error="import result changed since plan")
+    applied = tool("import_apply", request=request, **expected)
+    assert (root / applied["scenePath"]).is_file()
+    assert tool("project_inspect")["revision"] == plan["nextRevision"]
+    # A caller that missed the answer can repeat the request.
+    tool("import_apply", request=request, **expected)
+    tool("import_plan", **dict(request, source="../outside.tscn"), error="project")
+    tool("lightmap_bake", scene="imported", entity="nobody", error="unknown entity")
+    contracts = tool("project_inspect", view="compatibility")["content"]
+    assert contracts["saveContract"]["modules"] == {"main": {"interface": "v1", "stateVersion": 1}}
+    print("Project creation, interrupted creation and planned imports over stdio passed.")
+
+
 with tempfile.TemporaryDirectory() as directory:
     root = copytree("fixtures/contracts", Path(directory) / "game", ignore=ignore_patterns(".rgine"))
     executable = "target/debug/rgine" + (".exe" if sys.platform == "win32" else "")
@@ -303,6 +370,16 @@ with tempfile.TemporaryDirectory() as directory:
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as server:
         try:
             exercise(server, root)
+        finally:
+            server.stdin.close()
+            server.wait(timeout=10)
+        assert server.returncode == 0
+    fresh = Path(directory) / "fresh"
+    fresh.mkdir()
+    with subprocess.Popen([executable, "mcp", "--project", fresh],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as server:
+        try:
+            create_and_import(server, fresh)
         finally:
             server.stdin.close()
             server.wait(timeout=10)

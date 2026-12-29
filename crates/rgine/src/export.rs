@@ -1,4 +1,4 @@
-use crate::{cook, jobs::Progress, package_media::Media, workspace::Workspace};
+use crate::{cook, icons, jobs::Progress, package_media::Media, workspace::Workspace};
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
 use std::{
@@ -6,26 +6,15 @@ use std::{
     fs::{self, File},
     io::{Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
+    process::{Command, Stdio},
 };
 use tempfile::NamedTempFile;
 
 const ITCH_MAX_FILES: usize = 1000;
+const ITCH_MAX_FILE_BYTES: u64 = 200_000_000;
 const ITCH_MAX_PATH_CHARS: usize = 240;
 const ITCH_MAX_UNCOMPRESSED_BYTES: u64 = 500 * 1024 * 1024;
 const HOST_FILES: [&str; 3] = ["rgine_render.js", "rgine_render_bg.wasm", "NOTICES.txt"];
-
-pub(crate) fn icon_png(project: &rgine_runtime::Project) -> &[u8] {
-    project.manifest.icon.as_ref().map_or_else(
-        || include_bytes!("../../../assets/logo.png").as_slice(),
-        |path| {
-            project
-                .sources
-                .get(path)
-                .expect("validated project icon")
-                .as_ref()
-        },
-    )
-}
 
 pub(crate) fn select_host(root: &Path, project: &rgine_runtime::Project) -> Result<PathBuf> {
     let features = project.web_features();
@@ -75,22 +64,29 @@ pub(crate) fn verify_host_contents(
         lines.next() == Some(features),
         "runtime has the wrong modules"
     );
-    let staged = staged
-        .iter()
-        .map(|path| path.canonicalize())
-        .collect::<std::io::Result<Vec<_>>>()?;
-    let hashes = std::process::Command::new("git")
-        .arg("-C")
-        .arg(checkout)
-        .args(["hash-object", "--no-filters", "--"])
-        .args(staged.iter())
-        .output()
-        .context("hash staged runtime")?;
-    let output = std::str::from_utf8(&hashes.stdout)?;
+    for path in staged {
+        let file =
+            File::open(path).with_context(|| format!("open staged runtime {}", path.display()))?;
+        // Git for Windows does not accept all paths that Rust can open.
+        let hash = Command::new("git")
+            .current_dir(checkout)
+            .args(["hash-object", "--stdin", "--no-filters"])
+            .stdin(Stdio::from(file))
+            .output()
+            .context("hash staged runtime")?;
+        ensure!(
+            hash.status.success(),
+            "hash staged runtime {}: {}",
+            path.display(),
+            String::from_utf8_lossy(&hash.stderr).trim()
+        );
+        ensure!(
+            lines.next() == Some(std::str::from_utf8(&hash.stdout)?.trim_end()),
+            "runtime files differ from their build receipt"
+        );
+    }
     ensure!(
-        hashes.status.success()
-            && output.lines().count() == staged.len()
-            && lines.eq(output.lines()),
+        lines.next().is_none(),
         "runtime files differ from their build receipt"
     );
     Ok(())
@@ -205,8 +201,8 @@ impl WebBuild<'_> {
         if !development {
             verify_release_host(&host, root, &engine, project.web_features())?;
         }
-        fs::write(root.join("index.html"), web_page(Some(project)))?;
-        fs::write(root.join("favicon.png"), icon_png(project))?;
+        fs::write(root.join("index.html"), web_page(Some(project))?)?;
+        fs::write(root.join("favicon.png"), icons::favicon(project)?)?;
         let player = include_str!("../../../web/player.js");
         if inspector {
             fs::write(root.join("player.js"), inspector_player(player)?)?;
@@ -236,6 +232,10 @@ impl WebBuild<'_> {
         fs::write(
             root.join("ui-scale.js"),
             include_bytes!("../../../web/ui-scale.js"),
+        )?;
+        fs::write(
+            root.join("turn-hint.js"),
+            include_bytes!("../../../web/turn-hint.js"),
         )?;
         fs::write(
             root.join("errors.js"),
@@ -311,11 +311,21 @@ impl WebBuild<'_> {
             }
         }
         let artifact_engine = artifact_engine(&engine);
-        let mut index = json!({"revision":project.revision,"name":manifest.name,"files":files,"stream":stream,
+        let package_target = if itch { "itch-html5-zip" } else { "web-static" };
+        let mut index = json!({"bundleFormat":rgine_runtime::formats::PACKAGE_FORMAT,
+        "target":package_target,"revision":project.revision,"name":manifest.name,"files":files,"stream":stream,
         "sizes":sizes,"playerBytes":fs::metadata(root.join("rgine_render_bg.wasm"))?.len(),
-        "assets":manifest.assets,"actions":manifest.actions,"engine":artifact_engine,"saveId":manifest.save_id,
+        "assets":manifest.assets,"actions":manifest.actions,"parameters":manifest.parameters,"engine":artifact_engine,"saveId":manifest.save_id,
         "localization":manifest.localization,"reportEmail":manifest.report_email,
         "buildProfile":if development {"development"} else {"release"}});
+        if let Some(distribution) = &project.manifest.distribution {
+            if let Some(version) = &distribution.version {
+                index["applicationVersion"] = json!(version);
+            }
+            if let Some(number) = distribution.build_number {
+                index["buildNumber"] = json!(number);
+            }
+        }
         if let Some(settings) = &manifest.input {
             index["inputBindings"] = json!(settings.resolve(&manifest.actions)?);
         }
@@ -393,22 +403,22 @@ impl WebBuild<'_> {
 }
 
 /// The page of a web build, with the loading indicator of its project.
-pub(crate) fn web_page(project: Option<&rgine_runtime::Project>) -> String {
+pub(crate) fn web_page(project: Option<&rgine_runtime::Project>) -> Result<String> {
     let loading = project.and_then(|project| project.manifest.loading.clone());
     let loading = loading.unwrap_or_default();
     let page = include_str!("../../../web/index.html");
-    let favicon = project.map_or_else(
-        || include_bytes!("../../../assets/logo.png").as_slice(),
-        icon_png,
-    );
-    let favicon_hash = blake3::hash(favicon).to_hex();
+    let favicon = match project {
+        Some(project) => icons::favicon(project)?,
+        None => icons::LOGO_SMALL.into(),
+    };
+    let favicon_hash = blake3::hash(&favicon).to_hex();
     let page = page.replace(
         "href=\"favicon.png\"",
         &format!("href=\"favicon.png?v={}\"", &favicon_hash[..8]),
     );
     let default = r##"data-indicator="spinner" style="--color:#ffffff;--background:#101216""##;
     debug_assert!(page.contains(default), "web/index.html lost its indicator");
-    page.replace(
+    Ok(page.replace(
         default,
         &format!(
             r#"data-indicator="{}" style="--color:{};--background:{}""#,
@@ -416,7 +426,7 @@ pub(crate) fn web_page(project: Option<&rgine_runtime::Project>) -> String {
             loading.color,
             loading.background
         ),
-    )
+    ))
 }
 
 fn inspector_player(player: &str) -> Result<String> {
@@ -511,13 +521,18 @@ fn validate_itch_files(files: &[(String, PathBuf, u64)], total: u64) -> Result<(
         "itch HTML5 package has {} files; the limit is {ITCH_MAX_FILES}",
         files.len()
     );
-    for (name, _, _) in files {
+    for (name, _, size) in files {
+        ensure!(
+            *size <= ITCH_MAX_FILE_BYTES,
+            "itch HTML5 file {name} needs {size} bytes, the per-file limit is {ITCH_MAX_FILE_BYTES}"
+        );
         ensure!(
             name.chars().count() <= ITCH_MAX_PATH_CHARS,
             "itch HTML5 path exceeds {ITCH_MAX_PATH_CHARS} characters: {name}"
         );
         ensure!(
             !name.starts_with('/')
+                && !name.contains(['\\', ':'])
                 && !name
                     .split('/')
                     .any(|part| part.is_empty() || part == "." || part == ".."),
@@ -682,7 +697,8 @@ mod tests {
     #[test]
     fn release_receipt_must_match_the_selected_player() -> Result<()> {
         let temp = tempdir()?;
-        let root = temp.path();
+        let root = temp.path().canonicalize()?;
+        let root = root.as_path();
         let engine = json!({"lockedCommit": "fixture", "sourceRoot": root});
         for name in HOST_FILES {
             fs::write(root.join(name), name)?;
@@ -708,6 +724,9 @@ mod tests {
             let err = verify_release_host(root, root, &engine, mismatch).unwrap_err();
             assert!(err.to_string().contains("wrong modules"));
         }
+        fs::write(root.join(HOST_FILES[0]), "different player")?;
+        let error = verify_release_host(root, root, &engine, "physics-2d,physics-3d").unwrap_err();
+        assert!(error.to_string().contains("runtime files differ"));
         Ok(())
     }
 

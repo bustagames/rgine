@@ -17,18 +17,22 @@
     main {position:fixed; inset:0; pointer-events:none}
     /* Only controls take the pointer. The rest of a HUD lets it through to the game. */
     :where(button,[data-action],[data-move]) {pointer-events:auto}
+    #canvas-controls {position:fixed;inset:0;pointer-events:none}
+    [data-rgine-canvas-button] {position:absolute;pointer-events:none!important;background:transparent;
+      border:0;padding:0;color:transparent;outline:none}
+    :where(main button, [data-rgine-canvas-button]):focus-visible {outline:3px solid #b5e0ff;outline-offset:2px}
     :where([data-selectable]) {pointer-events:auto; cursor:text; user-select:text; -webkit-user-select:text}
     [data-safe-area]{position:fixed!important;box-sizing:border-box;
       top:calc(var(--rgine-safe-top) / var(--rgine-ui-scale))!important;right:calc(var(--rgine-safe-right) / var(--rgine-ui-scale))!important;
       bottom:calc(var(--rgine-safe-bottom) / var(--rgine-ui-scale))!important;left:calc(var(--rgine-safe-left) / var(--rgine-ui-scale))!important}
     [data-stick],[data-button]{position:absolute;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
       box-sizing:border-box;border-radius:50%;border:1px solid #ffffff8c;background:#10122170;color:#fff;
-      bottom:calc(env(safe-area-inset-bottom) / var(--rgine-ui-scale) + 24px)}
-    [data-stick]{width:clamp(96px,calc(25vmin / var(--rgine-ui-scale)),152px);aspect-ratio:1;left:calc(env(safe-area-inset-left) / var(--rgine-ui-scale) + 24px)}
-    [data-stick="look"]{left:auto;right:calc(env(safe-area-inset-right) / var(--rgine-ui-scale) + 24px)}
+      bottom:calc(var(--rgine-safe-bottom) / var(--rgine-ui-scale) + 24px)}
+    [data-stick]{width:clamp(96px,calc(25 * var(--rgine-vmin,1vmin / var(--rgine-ui-scale))),152px);aspect-ratio:1;left:calc(var(--rgine-safe-left) / var(--rgine-ui-scale) + 24px)}
+    [data-stick="look"]{left:auto;right:calc(var(--rgine-safe-right) / var(--rgine-ui-scale) + 24px)}
     [data-stick]::after{content:"";position:absolute;inset:32%;background:currentColor;border-radius:50%;
       transform:translate(var(--stick-x,0px),var(--stick-y,0px));box-shadow:0 2px 12px #0005;opacity:.85}
-    [data-button]{width:clamp(64px,calc(17vmin / var(--rgine-ui-scale)),92px);aspect-ratio:1;right:calc(env(safe-area-inset-right) / var(--rgine-ui-scale) + 24px);font:bold 16px system-ui}
+    [data-button]{width:clamp(64px,calc(17 * var(--rgine-vmin,1vmin / var(--rgine-ui-scale))),92px);aspect-ratio:1;right:calc(var(--rgine-safe-right) / var(--rgine-ui-scale) + 24px);font:bold 16px system-ui}
     [data-safe-area] [data-stick],[data-safe-area] [data-button]{bottom:24px}
     [data-safe-area] [data-stick]{left:24px}
     [data-safe-area] [data-stick="look"]{left:auto;right:24px}
@@ -52,8 +56,9 @@
   </style>
 </head>
 <body>
-  <canvas aria-label="Game"></canvas>
+  <canvas aria-label="Game" tabindex="0"></canvas>
   <rgine-ui><main></main></rgine-ui>
+  <div id="canvas-controls"></div>
   <rgine-loading role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100"
     data-indicator="spinner" style="--color:#ffffff;--background:#101216">
     <template shadowrootmode="open">

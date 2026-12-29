@@ -1,20 +1,9 @@
 """Project layout: scaffolding, file creation, moves, import refresh and HUD assets."""
 import json
-import struct
 import subprocess
 import sys
-import zlib
-from project import CLI, ROOT, ProjectCase
+from project import CLI, ROOT, ProjectCase, solid_png
 from test_import import GLTF, GODOT, UNITY
-
-
-def png(red, green, blue):
-    """A 2 by 2 image of one opaque colour."""
-    def chunk(kind, data):
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-    rows = (b"\0" + bytes([red, green, blue, 255]) * 2) * 2
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 2, 2, 8, 6, 0, 0, 0))
-            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 
 
 class Layout(ProjectCase):
@@ -322,7 +311,7 @@ class Layout(ProjectCase):
         self.invoke("validate")
         icon = self.root / "game/assets/sprites/coin.png"
         icon.parent.mkdir(parents=True)
-        icon.write_bytes(png(255, 200, 0))
+        icon.write_bytes(solid_png(255, 200, 0))
         manifest = self.root / "game.toml"
         manifest.write_text(manifest.read_text().replace(
             "[assets]\n", '[assets]\ncoin = { path = "game/assets/sprites/coin.png" }\n'))
@@ -336,8 +325,8 @@ class Layout(ProjectCase):
         self.scaffold()
         icons = self.root / "game/assets/sprites"
         icons.mkdir(parents=True)
-        (icons / "red.png").write_bytes(png(255, 0, 0))
-        (icons / "green.png").write_bytes(png(0, 255, 0))
+        (icons / "red.png").write_bytes(solid_png(255, 0, 0))
+        (icons / "green.png").write_bytes(solid_png(0, 255, 0))
         manifest = self.root / "game.toml"
         manifest.write_text(manifest.read_text().replace(
             "[assets]\n", '[assets]\nred = { path = "game/assets/sprites/red.png" }\n'

@@ -9,10 +9,9 @@
   "fixtures/physics": {"crossing": 14},
   "samples/gallery": {
     "finish": 4,
-    "traffic": 20,
-    "evening": 12,
-    "gridlock": 16,
+    "traffic": 26,
     "tour": 48,
+    "link": 41,
     "crossing": 41,
     "resume": 7,
     "first_save": 4,
@@ -36,7 +35,9 @@
     "leap": 11,
     "kart": 11,
     "grove": 11,
-    "arcade_migration": 9
+    "arcade_migration": 9,
+    "monsters": 35,
+    "monsters_loop": 13
   },
   "fixtures/instance-grid": {"field": 5, "controls": 13},
   "fixtures/signal-vault": {"escape": 33},

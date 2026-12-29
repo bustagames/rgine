@@ -6,6 +6,7 @@ import sys
 from pathlib import Path as _GalleryPath
 import sys as _gallery_sys
 _gallery_sys.path.insert(0, str(_GalleryPath(__file__).resolve().parents[2] / "shared/source"))
+from cats import COLLAR, GOLD, GRAY, PINK, PUPIL, WHITE, markings
 from pixels import GAME, Sheet, base, write_scene
 from tracks import CARS, curve, gap, overlay, turning
 
@@ -198,13 +199,16 @@ def cars():
             car.box(0, .3, -1.05, .7, .2, .5, paint, "fff2dc").box(0, .5, .1, .86, .16, 1.1, paint)
             car.box(-.38, .3, -1.3, .16, .14, .06, "fff6b0").box(.38, .3, -1.3, .16, .14, .06, "fff6b0")
             car.box(0, .85, .98, 1.3, .08, .36, "2c2444").box(-.45, .5, .98, .08, .36, .2, "2c2444").box(.45, .5, .98, .08, .36, .2, "2c2444")
-            car.box(0, .5, .2, .5, .4, .4, "f4e8d8" if number else "3c6ad0")
-            car.ball(0, 1.12, .16, .33, .32, .33, head, 8, 5)
-            if number == 0:
+            car.box(0, .5, .2, .5, .4, .4, "f4e8d8" if number else WHITE)
+            if number == 0:  # the cat, with her blue collar
+                car.round(0, .8, .16, [(0, .37), (.12, .37)], COLLAR, 8)
+                car.add(markings(Mesh().ball(0, 1.12, .16, .33, .32, .33, WHITE, 8, 5), (0, 1.12, .16), (.33, .32, .33)))
                 for s in (-1, 1):
-                    car.round(s * .2, 1.32, .16, [(0, .11), (.26, 0)], head, 4)
-                car.box(0, .98, -.16, .26, .16, .12, "fff0c7")
+                    car.round(s * .2, 1.32, .16, [(0, .15), (.22, 0)], GRAY, 4, .7).round(s * .2, 1.34, .11, [(0, .09), (.13, 0)], PINK, 4, .7)
+                    car.box(s * .14, 1.14, -.13, .1, .12, .05, GOLD).box(s * .14, 1.14, -.145, .045, .12, .05, PUPIL)
+                car.box(0, .98, -.14, .2, .1, .08, "ffffff").box(0, 1.06, -.17, .08, .05, .07, PINK)
             else:
+                car.ball(0, 1.12, .16, .33, .32, .33, head, 8, 5)
                 car.box(0, 1.06, -.14, .46, .16, .12, "241e38")
             car.turned((0, .3, 0), x=tilt).save("mesa-karts", f"racer-{number}-{frame}")
     Mesh().round(0, 0, -.06, [(0, .55), (.12, .55)], "ffc23a", 8).round(0, 0, -.08, [(0, .3), (.16, .3)], "fff0a0", 8).turned((0, 0, 0), x=90).moved(0, .9, 0).save("mesa-karts", "race-coin")

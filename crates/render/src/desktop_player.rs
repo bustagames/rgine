@@ -131,7 +131,7 @@ pub fn run() -> Result<()> {
     } else {
         None
     };
-    let package: Package = serde_json::from_slice(&document)?;
+    let package: Package = rgine_runtime::formats::read_package(&document)?;
     let index = package.index.clone();
     let open = move || {
         let resources = resources.clone();
@@ -212,6 +212,8 @@ fn play(
         placed: None,
         failure: None,
         silent: false,
+        #[cfg(target_os = "ios")]
+        orientation: None,
         panic_tick: std::env::var("RGINE_PANIC_TICK")
             .ok()
             .and_then(|tick| tick.parse().ok()),
@@ -376,6 +378,9 @@ struct Player {
     silent: bool,
     /// Panic once at this tick. Tests use it to check the error window.
     panic_tick: Option<u64>,
+    /// The last orientation that the player asked for.
+    #[cfg(target_os = "ios")]
+    orientation: Option<rgine_runtime::Orientation>,
 }
 
 fn display(surface: &DesktopSurface) -> Display {
@@ -474,6 +479,15 @@ impl Player {
             return self.game.present_loading(surface, display);
         }
         if ready {
+            #[cfg(target_os = "ios")]
+            {
+                let host = &mut self.game.host;
+                let wide = display.viewport.width >= display.viewport.height;
+                let turn = host
+                    .wants_rotation()
+                    .then(|| crate::native_system::turn(wide));
+                host.follow_rotation(display, turn.flatten());
+            }
             let placed = self.game.host.shown_hud(display)?;
             let notice = self.game.host.notice().or(self.silent.then_some(SILENT));
             self.placed = self.game.failures.decorate(placed, display, notice)?;
@@ -485,6 +499,20 @@ impl Player {
             .session()
             .context("missing packaged session")?;
         self.game.failures.follow(game);
+        #[cfg(target_os = "ios")]
+        {
+            use rgine_runtime::Orientation;
+            use winit::platform::ios::{ValidOrientations, WindowExtIOS};
+            let wanted = game.project.orientation(&game.frame.scene);
+            if self.orientation != Some(wanted) {
+                self.orientation = Some(wanted);
+                surface.window().set_valid_orientations(match wanted {
+                    Orientation::Dynamic => ValidOrientations::LandscapeAndPortrait,
+                    Orientation::Landscape => ValidOrientations::Landscape,
+                    Orientation::Portrait => ValidOrientations::Portrait,
+                });
+            }
+        }
         if self.panic_tick.is_some_and(|tick| game.frame.tick >= tick) {
             self.panic_tick = None;
             panic!("panic requested by RGINE_PANIC_TICK");
@@ -522,10 +550,10 @@ impl Player {
                 .map(|hud| surface.hud_pixel_samples(game, hud))
                 .transpose()?
                 .unwrap_or_default();
-            let hud_scale = game
-                .project
-                .manifest
-                .hud_scale(display.viewport, display.hud_scale);
+            let hud_scale = game.project.manifest.hud_scale(
+                game.play_region(display.viewport).viewport,
+                display.hud_scale,
+            );
             let mut hud_layout = BTreeMap::new();
             let mut hud_actions = BTreeMap::new();
             if let Some(placed) = placed {
@@ -797,6 +825,20 @@ impl ApplicationHandler for Player {
                     MouseScrollDelta::LineDelta(_, y) => -y as isize,
                     MouseScrollDelta::PixelDelta(at) => -(at.y / 40.) as isize,
                 });
+            }
+            WindowEvent::MouseWheel { delta, .. } => {
+                let Some(display) = self.surface.as_ref().map(display) else {
+                    return;
+                };
+                let down = match delta {
+                    // About three lines of text for each notch.
+                    MouseScrollDelta::LineDelta(_, y) => -y * 60. * display.hud_scale,
+                    MouseScrollDelta::PixelDelta(at) => -at.y as f32,
+                };
+                let place = [self.cursor.x as f32, self.cursor.y as f32];
+                if let Err(error) = self.game.host.wheel(display, place, down) {
+                    self.fail(event_loop, error);
+                }
             }
             WindowEvent::KeyboardInput { event, .. } => {
                 if let PhysicalKey::Code(code) = event.physical_key {

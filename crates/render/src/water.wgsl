@@ -31,12 +31,21 @@ fn waves(p: vec2<f32>, t: f32) -> vec3<f32> {
     return o;
 }
 
+// The way from a point to the camera. An orthographic camera has w at 0 and sees
+// every point along the same direction, which is the depth axis of its matrix.
+fn to_eye(world: vec3<f32>) -> vec3<f32> {
+    let way = scene.eye.xyz - world;
+    if scene.eye.w != 0. { return way; }
+    let back = -normalize(vec3<f32>(scene.camera[0].z, scene.camera[1].z, scene.camera[2].z));
+    return back * dot(back, way);
+}
+
 fn colour(input: Out) -> vec3<f32> {
     let p = input.world.xz;
     let t = scene.fog.z;
-    let v = normalize(scene.eye.xyz - input.world);
+    let v = normalize(to_eye(input.world));
     let l = scene.direction.xyz;
-    let dist = length(scene.eye.xyz - input.world);
+    let dist = length(to_eye(input.world));
     let flow = p + .11 * sin(p.yx * 3.4 + t * .64) + .047 * sin(p * 6.2 - t * .79);
     let ripples = vec2<f32>(sin(flow.x * 17.2 + flow.y * 21.3 + t * 3.7),
                             sin(flow.y * 28. + flow.x * 9.7 - t * 4.4));

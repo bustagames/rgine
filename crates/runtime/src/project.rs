@@ -40,15 +40,31 @@ pub struct Manifest {
     pub report_email: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub save_id: Option<String>,
+    /// Native distribution metadata. Signing credentials are configured outside the project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub distribution: Option<crate::Distribution>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub localization: Option<Localization>,
     pub name: String,
     /// Project-relative square PNG used by exported apps and browser tabs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
+    /// Foreground layer of the Android adaptive icon: a square PNG from 432 to
+    /// 2048 pixels. Devices show about the middle two thirds of each layer. Without
+    /// `icon`, the other targets use that part of both layers as one image.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon_foreground: Option<String>,
+    /// Background layer of the Android adaptive icon, in the size of
+    /// `icon_foreground`. Android fills transparent parts with black.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon_background: Option<String>,
     pub description: String,
     pub entry: String,
     pub actions: Vec<String>,
+    /// Names that a web page's address can set, as in `?level=2` or `#level=2`.
+    /// The first step after a save is restored receives their values.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parameters: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input: Option<crate::InputSettings>,
     pub scenes: BTreeMap<String, String>,
@@ -90,6 +106,13 @@ pub struct Manifest {
 }
 
 impl Manifest {
+    /// Select another entry for a preview without editing the authored manifest.
+    pub fn select_entry(&mut self, scene: &str) -> Result<()> {
+        ensure!(self.scenes.contains_key(scene), "unknown scene {scene}");
+        scene.clone_into(&mut self.entry);
+        Ok(())
+    }
+
     /// Physical pixels in one authored HUD pixel. `display` is the number of
     /// physical pixels in a logical one.
     pub fn hud_scale(&self, viewport: crate::Viewport, display: f32) -> f32 {
@@ -150,6 +173,9 @@ pub struct Asset {
     pub sprite_filter: Option<MaterialFilter>,
     #[serde(default)]
     pub dependencies: Vec<String>,
+    /// Replace a target's default cook profile for this asset's source file.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub cook: BTreeMap<CookTarget, CookProfile>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
@@ -180,7 +206,7 @@ pub enum CookTarget {
     Ios,
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum PngCompression {
     Fast,
@@ -188,19 +214,19 @@ pub enum PngCompression {
     High,
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum TextureFormat {
     Ktx2,
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum TextureFallback {
     Png,
 }
 
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct CookProfile {
     pub png_max_edge: Option<u32>,
@@ -212,6 +238,28 @@ pub struct CookProfile {
     pub wav_max_hz: Option<u32>,
     pub wav_mono: bool,
     pub wav_bits: Option<u8>,
+}
+
+impl CookProfile {
+    fn validate(self, at: &str) -> Result<()> {
+        ensure!(
+            self.texture_format.is_some() == self.texture_fallback.is_some(),
+            "{at} texture_format and texture_fallback must be set together"
+        );
+        ensure!(
+            self.png_max_edge.is_none_or(|n| (1..=8192).contains(&n)),
+            "{at} png_max_edge must be in [1,8192]"
+        );
+        ensure!(
+            self.wav_max_hz.is_none_or(|n| (8000..=192000).contains(&n)),
+            "{at} wav_max_hz must be in [8000,192000]"
+        );
+        ensure!(
+            matches!(self.wav_bits, None | Some(8 | 16)),
+            "{at} wav_bits must be 8 or 16"
+        );
+        Ok(())
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
@@ -302,6 +350,12 @@ pub struct Scene {
     /// A data-only scene that intentionally has no gameplay module.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub static_scene: bool,
+    /// Overrides the project's `distribution.orientation` while the scene is active.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub orientation: Option<crate::Orientation>,
+    /// Limits the shape of the scene on wide displays, on every platform.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub play_area: Option<crate::PlayArea>,
     /// Order of the scene's native modules. Defaults to the order of `game.toml`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub module_order: Vec<String>,
@@ -331,6 +385,8 @@ pub struct Scene {
     /// Magnification filter for the material atlas. Minification stays filtered.
     #[serde(default, skip_serializing_if = "is_default")]
     pub material_filter: MaterialFilter,
+    #[serde(default, skip_serializing_if = "crate::SceneGraphics::is_empty")]
+    pub graphics: crate::SceneGraphics,
     /// Optional horizontal reflection plane in world space.
     #[serde(default)]
     pub water_reflection_y: Option<f32>,
@@ -409,6 +465,9 @@ pub struct Scene {
     /// Lease only the selected mesh family for distance LOD on movable entities.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stream_distance_lod: bool,
+    /// Load only the screen-coverage family selected by the main camera.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stream_screen_lod: bool,
     #[serde(skip)]
     pub(crate) streamed_lod_entities: Vec<usize>,
     #[serde(skip)]
@@ -437,6 +496,18 @@ impl Scene {
             .iter()
             .chain(&self.sprite_atlases)
             .zip(self.sprite_grids.iter().copied())
+    }
+
+    /// The part of the display that the cameras and the HUD use.
+    pub fn play_region(&self, display: crate::Viewport) -> crate::Region {
+        self.play_area
+            .as_ref()
+            .map_or(display.into(), |area| area.region(display))
+    }
+
+    /// Whether a camera follows an area of the HUD.
+    pub fn fits_cameras(&self) -> bool {
+        self.views.iter().any(|view| view.fit.is_some())
     }
 
     /// The camera that follows the player and receives the pointers.
@@ -619,10 +690,19 @@ pub struct Components {
     pub frames: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lod: Vec<MeshLod>,
+    /// World radius of the detailed mesh for streamed screen-space LOD.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lod_radius: Option<f32>,
+    /// An opaque static box that can conservatively hide geometry behind it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub occluder: bool,
     #[serde(default)]
     pub material: Material,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pbr: Option<Pbr>,
+    /// Map RGM mesh section IDs to named surfaces in the scene's graphics settings.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub mesh_materials: BTreeMap<u32, String>,
     /// Replaces the reflective surface of a `water` material.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub water: Option<WaterPattern>,
@@ -634,12 +714,10 @@ pub struct Components {
 }
 
 impl Components {
-    pub(crate) fn streams_lod(&self, enabled: bool) -> bool {
-        enabled
-            && self
-                .lod
-                .first()
-                .is_some_and(|level| level.distance.is_some())
+    pub(crate) fn streams_lod(&self, distance: bool, screen: bool) -> bool {
+        self.lod.first().is_some_and(|level| {
+            distance && level.distance.is_some() || screen && level.screen_height.is_some()
+        })
     }
 
     /// The selected mesh family, including all of its animation frames.
@@ -977,6 +1055,9 @@ pub fn schemas() -> Value {
         "presentationCue": schema_for!(crate::presentation_pool::PresentationCue),
         "audioCue": schema_for!(crate::AudioCue),
         "buildProfile": schema_for!(crate::BuildProfile),
+        "sceneGraphics": schema_for!(crate::SceneGraphics),
+        "cookProfile": schema_for!(CookProfile),
+        "distribution": schema_for!(crate::Distribution),
         "modelImport": schema_for!(ModelImport),
         "spatialSound": schema_for!(crate::SpatialSound),
     })
@@ -1100,7 +1181,15 @@ fn resolve_entities(scene: &mut Scene, prefabs: &BTreeMap<String, Components>) -
             if components.lod.is_empty() {
                 components.lod.clone_from(&base.lod);
             }
+            components.lod_radius = components.lod_radius.or(base.lod_radius);
+            components.occluder |= base.occluder;
             components.pbr = components.pbr.or(base.pbr);
+            for (section, material) in &base.mesh_materials {
+                components
+                    .mesh_materials
+                    .entry(*section)
+                    .or_insert_with(|| material.clone());
+            }
             components.water = components.water.or(base.water);
             if components.custom_material.is_none() {
                 components.custom_material.clone_from(&base.custom_material);
@@ -1129,7 +1218,7 @@ fn resolve_entities(scene: &mut Scene, prefabs: &BTreeMap<String, Components>) -
             );
         }
         if let Some(asset) = &components.asset
-            && !components.streams_lod(scene.stream_distance_lod)
+            && !components.streams_lod(scene.stream_distance_lod, scene.stream_screen_lod)
             && !scene.required.contains(asset)
         {
             scene.required.push(asset.clone());
@@ -1398,24 +1487,50 @@ impl Project {
         };
         let manifest: Manifest =
             toml::from_str(std::str::from_utf8(&load("game.toml")?)?).context("game.toml")?;
-        ensure!(manifest.version == 1, "unsupported game.toml version");
+        ensure!(
+            manifest.version == crate::formats::PROJECT_FORMAT,
+            "unsupported game.toml version {}, this engine reads {}",
+            manifest.version,
+            crate::formats::PROJECT_FORMAT
+        );
         if let Some(address) = &manifest.report_email {
             ensure!(
                 crate::valid_report_email(address),
                 "game.toml: report_email must be an ASCII mailbox such as reports@example.test"
             );
         }
-        if let Some(path) = &manifest.icon {
-            ensure!(path.ends_with(".png"), "game.toml: icon must be a PNG path");
-            if index.is_none() {
-                let bytes = load(path)?;
-                let image = crate::Image::decode(&bytes).with_context(|| path.clone())?;
-                ensure!(
-                    image.width == image.height && (256..=2048).contains(&image.width),
-                    "game.toml: icon {path} must be a square PNG from 256 to 2048 pixels"
-                );
-            } else {
+        ensure!(
+            manifest.icon_background.is_none()
+                || manifest.icon_foreground.is_some()
+                || manifest.icon.is_some(),
+            "game.toml: icon_background needs icon_foreground or icon"
+        );
+        let mut layer_size = None;
+        for (field, path, least) in [
+            ("icon", &manifest.icon, 256),
+            ("icon_foreground", &manifest.icon_foreground, 432),
+            ("icon_background", &manifest.icon_background, 432),
+        ] {
+            let Some(path) = path else { continue };
+            ensure!(
+                path.ends_with(".png"),
+                "game.toml: {field} must be a PNG path"
+            );
+            if index.is_some() {
                 validate_path(path)?;
+                continue;
+            }
+            let bytes = load(path)?;
+            let image = crate::Image::decode(&bytes).with_context(|| path.clone())?;
+            ensure!(
+                image.width == image.height && (least..=2048).contains(&image.width),
+                "game.toml: {field} {path} must be a square PNG from {least} to 2048 pixels"
+            );
+            if field != "icon" {
+                ensure!(
+                    *layer_size.get_or_insert(image.width) == image.width,
+                    "game.toml: icon_foreground and icon_background must have the same size"
+                );
             }
         }
         if let Some(import) = &manifest.model_import {
@@ -1491,24 +1606,19 @@ impl Project {
             }
         }
         for (target, profile) in &manifest.cook {
-            ensure!(
-                profile.texture_format.is_some() == profile.texture_fallback.is_some(),
-                "game.toml: {target:?} texture_format and texture_fallback must be set together"
-            );
-            ensure!(
-                profile.png_max_edge.is_none_or(|n| (1..=8192).contains(&n)),
-                "game.toml: {target:?} png_max_edge must be in [1,8192]"
-            );
-            ensure!(
-                profile
-                    .wav_max_hz
-                    .is_none_or(|n| (8000..=192000).contains(&n)),
-                "game.toml: {target:?} wav_max_hz must be in [8000,192000]"
-            );
-            ensure!(
-                matches!(profile.wav_bits, None | Some(8 | 16)),
-                "game.toml: {target:?} wav_bits must be 8 or 16"
-            );
+            profile.validate(&format!("game.toml: {target:?}"))?;
+        }
+        let mut cook_by_path = BTreeMap::new();
+        for (id, asset) in &manifest.assets {
+            for (target, profile) in &asset.cook {
+                profile.validate(&format!("game.toml: asset {id} on {target:?}"))?;
+                let previous = cook_by_path.insert((&asset.path, target), profile);
+                ensure!(
+                    previous.is_none_or(|previous| previous == profile),
+                    "game.toml: conflicting {target:?} cook profiles for {}",
+                    asset.path
+                );
+            }
         }
         if let Some(pixel) = manifest.pixel {
             ensure!(
@@ -1526,6 +1636,9 @@ impl Project {
             manifest.save_id.as_deref().is_none_or(valid_id),
             "invalid save_id"
         );
+        if let Some(distribution) = &manifest.distribution {
+            distribution.validate()?;
+        }
         validate_localization(manifest.localization.as_ref())?;
         ensure!(
             manifest.scenes.contains_key(&manifest.entry),
@@ -1533,6 +1646,18 @@ impl Project {
             manifest.entry
         );
         check_names(manifest.actions.iter())?;
+        check_names(manifest.parameters.iter()).context("game.toml: parameters")?;
+        ensure!(
+            manifest.parameters.len() <= crate::MAX_PARAMETERS,
+            "game.toml: parameters can list at most {} names",
+            crate::MAX_PARAMETERS
+        );
+        for name in &manifest.parameters {
+            ensure!(
+                !["backend", "locale", "stats"].contains(&name.as_str()),
+                "game.toml: the web player reserves the parameter {name}"
+            );
+        }
         if let Some(input) = &manifest.input {
             input.resolve_players(&manifest.actions)?;
         }
@@ -1577,8 +1702,11 @@ impl Project {
             let mut scene: Scene =
                 serde_json::from_slice(&load(path)?).with_context(|| path.clone())?;
             ensure!(
-                scene.version == 1 && scene.id == *id,
-                "{path}: expected scene {id} version 1"
+                scene.version == crate::formats::SCENE_FORMAT && scene.id == *id,
+                "{path}: expected scene {id} version {}, found {} version {}",
+                crate::formats::SCENE_FORMAT,
+                scene.id,
+                scene.version
             );
             ensure!(
                 usize::from(!scene.script.is_empty())
@@ -1596,9 +1724,40 @@ impl Project {
                 scene.presentation_capacity <= crate::presentation_pool::MAX_SCENE_CUES,
                 "{path}: presentation_capacity must be in [0,64]"
             );
-            scene.views =
-                crate::SceneView::resolve(manifest.pixel, scene.view_style, &scene.cameras)
-                    .with_context(|| path.clone())?;
+            scene.views = crate::SceneView::resolve(
+                manifest.pixel,
+                scene.view_style,
+                &scene.cameras,
+                scene.play_area.as_ref(),
+            )
+            .with_context(|| path.clone())?;
+            if let Some(area) = &scene.play_area {
+                area.validate().with_context(|| path.clone())?;
+                if let Some(id) = &area.pattern {
+                    let asset = manifest.assets.get(id);
+                    ensure!(
+                        asset.is_some_and(|asset| asset.path.ends_with(".png")),
+                        "{path}: play_area pattern {id} must name a PNG asset"
+                    );
+                    if !scene.required.contains(id) {
+                        scene.required.push(id.clone());
+                    }
+                }
+            }
+            scene
+                .graphics
+                .validate(&manifest.assets)
+                .with_context(|| path.clone())?;
+            for texture in scene
+                .graphics
+                .color_assets()
+                .into_iter()
+                .chain(scene.graphics.data_assets())
+            {
+                if !scene.required.iter().any(|id| id == texture) {
+                    scene.required.push(texture.to_owned());
+                }
+            }
             #[cfg(any(feature = "physics-2d", feature = "physics-3d"))]
             if let Some(physics) = &scene.physics {
                 physics
@@ -1723,7 +1882,20 @@ impl Project {
                     .with_context(|| format!("{path}: {} needs an asset", entity.id))?;
                 let meshes = check_meshes(&manifest, asset, frames, lod)
                     .with_context(|| format!("{path}: {}", entity.id))?;
-                if entity.components.streams_lod(scene.stream_distance_lod) {
+                if entity
+                    .components
+                    .streams_lod(scene.stream_distance_lod, scene.stream_screen_lod)
+                {
+                    if lod[0].screen_height.is_some() {
+                        ensure!(
+                            entity
+                                .components
+                                .lod_radius
+                                .is_some_and(|radius| (0.001..=1e5).contains(&radius)),
+                            "{path}: streamed screen LOD on {} requires a positive lod_radius",
+                            entity.id
+                        );
+                    }
                     scene.streamed_lod_entities.push(index);
                     require(&mut scene.lod_assets, meshes);
                 } else {
@@ -1837,7 +2009,46 @@ impl Project {
                     }
                 }
             }
+            ensure!(
+                scene
+                    .entities
+                    .iter()
+                    .filter(|entity| entity.components.occluder)
+                    .count()
+                    <= 16,
+                "{path}: a scene supports at most 16 occluder boxes"
+            );
             for entity in &scene.entities {
+                let look = &entity.components;
+                ensure!(
+                    !look.occluder
+                        || (!entity.movable
+                            && look.bounds.is_some()
+                            && look.color.is_some()
+                            && look.asset.is_none()
+                            && look.material == Material::VertexColor
+                            && look.water.is_none()
+                            && look.custom_material.is_none()),
+                    "{path}: occluder {} must draw an opaque static box",
+                    entity.id
+                );
+                for id in look.mesh_materials.values() {
+                    ensure!(
+                        scene.graphics.surfaces.contains_key(id),
+                        "{path}: {} uses an unknown mesh surface {id}",
+                        entity.id
+                    );
+                }
+                if !look.mesh_materials.is_empty() {
+                    ensure!(
+                        look.asset.is_some()
+                            && look.material == Material::VertexColor
+                            && look.custom_material.is_none()
+                            && look.mesh_materials.len() <= crate::MAX_MESH_SURFACES,
+                        "{path}: invalid mesh material bindings on {}",
+                        entity.id
+                    );
+                }
                 if let Some(pbr) = entity.components.pbr {
                     let mesh = entity
                         .components
@@ -1874,11 +2085,11 @@ impl Project {
                         .and_then(|id| manifest.assets.get(id))
                         .is_some_and(|a| a.path.ends_with(".rgm"));
                     ensure!(
-                        mesh && !entity.movable
+                        mesh && entity.skin.is_none()
                             && look.material == Material::VertexColor
                             && look.pbr.is_none()
                             && look.water.is_none(),
-                        "{path}: custom_material on {} requires a static mesh without material, pbr or water",
+                        "{path}: custom_material on {} requires an unskinned mesh without material, pbr or water",
                         entity.id
                     );
                     let material = manifest.materials.get(&custom.id).with_context(|| {
@@ -2188,6 +2399,25 @@ impl Project {
         self.module_sources = sources;
     }
 
+    /// How a phone or tablet shows this scene.
+    pub fn orientation(&self, scene: &str) -> crate::Orientation {
+        self.scenes
+            .get(scene)
+            .and_then(|scene| scene.orientation)
+            .or_else(|| self.manifest.distribution.as_ref()?.orientation)
+            .unwrap_or_default()
+    }
+
+    /// The orientation that this scene asks the player to turn a phone to.
+    pub fn rotation_hint(&self, scene: &str) -> crate::Orientation {
+        let distribution = self.manifest.distribution.as_ref();
+        if distribution.is_some_and(|distribution| distribution.rotation_hint) {
+            self.orientation(scene)
+        } else {
+            crate::Orientation::Dynamic
+        }
+    }
+
     /// One player runs every registered scene, including deferred scenes.
     pub fn web_features(&self) -> &'static str {
         #[cfg(feature = "physics-2d")]
@@ -2248,6 +2478,9 @@ impl Project {
              `project_plan_source` and `project_apply_source` for registered Rust, HTML and WGSL. \
              Use `project_plan_prefab_edit` for prefab changes. In a batch, `move_file` \
              updates registered paths while preserving IDs. New projects keep authored files under `game/`. \
+             Plan a source scene import with `rgine import --plan` or `import_plan`. \
+             To open a scene directly, build the web player and run `rgine preview --scene ID`, \
+             or pass `scene` to `preview_start`. \
              Run `rgine validate`, then `rgine test --scenario NAME`. Build a target \
              with `rgine modules build --target TARGET` before exporting. \
              Keep generated files in `.rgine/` and commit authored Rust, content and \
@@ -2268,6 +2501,17 @@ impl Project {
         manifest.budgets.clear();
         manifest.build_profiles.clear();
         manifest.model_import = None;
+        // The player turns the screen itself. Other settings only shape the package.
+        manifest.distribution = manifest
+            .distribution
+            .filter(|kept| kept.orientation.is_some() || kept.rotation_hint)
+            .map(|kept| crate::Distribution {
+                orientation: kept.orientation,
+                rotation_hint: kept.rotation_hint,
+                ..Default::default()
+            });
+        manifest.icon_foreground = None;
+        manifest.icon_background = None;
         manifest.tests.clear();
         if let Some(localization) = &mut manifest.localization {
             localization.fonts.clear();
@@ -2283,6 +2527,9 @@ impl Project {
             }
         }
         manifest.assets.retain(|key, _| used.contains(key));
+        for asset in manifest.assets.values_mut() {
+            asset.cook.clear();
+        }
         manifest.audio_cues.retain(|_, cue| {
             self.scenes.values().any(|scene| {
                 cue.clips

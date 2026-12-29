@@ -181,7 +181,7 @@ https://opengameart.org/content/nhfea-sound
 
 Cut, filtered and levelled by shared/source/sounds.py
 
-[falls.wav](game/verdant-walk/assets/audio/falls.wav)
+[falls-loop.wav](game/verdant-walk/assets/audio/falls-loop.wav), [falls.wav](game/verdant-walk/source/falls.wav)
 
 ## Scribe, CC0-1.0
 

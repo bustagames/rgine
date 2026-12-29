@@ -4,7 +4,7 @@ import math
 from pathlib import Path as _GalleryPath
 import sys as _gallery_sys
 _gallery_sys.path.insert(0, str(_GalleryPath(__file__).resolve().parents[2] / "shared/source"))
-from pixels import CREAM, GOLD, NIGHT, Sheet, base, fox, mix, tilemap, write_scene
+from pixels import CREAM, GOLD, NIGHT, Sheet, base, cat, mix, tilemap, write_scene
 
 # Each level is a row of screens. A screen lists its lowest rows; the rest is sky.
 # # ground   = thin platform   % crumbling platform   ^ spikes   S spring
@@ -464,8 +464,8 @@ def backdrop(sheet, y, t):
 def sprites(sheet, y):
     """One row of 16-pixel cells, a taller row for the tower, flag and slimes."""
     for i in range(4):
-        fox(sheet.area(i * 16, y, 16, 16), 0, 0, i)
-        fox(sheet.area(64 + i * 16, y, 16, 16), 0, 0, i, True)
+        cat(sheet.area(i * 16, y, 16, 16), 0, 0, i)
+        cat(sheet.area(64 + i * 16, y, 16, 16), 0, 0, i, True)
     for i, w in enumerate((5, 4, 1, 4)):  # 8..11 coin
         sheet.area(128 + i * 16, y, 16, 16)
         sheet.oval(7, 8, w, 5, NIGHT)

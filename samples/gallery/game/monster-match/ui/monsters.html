@@ -1,0 +1,36 @@
+<style>
+main{--u:min(calc(100vw / 360),calc((100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 640));color:#fff;font:800 calc(var(--u)*15) system-ui,sans-serif}
+.stage{position:absolute;left:50%;top:calc((100vh + env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2);width:calc(var(--u)*360);height:calc(var(--u)*640);margin-left:calc(var(--u)*-180);margin-top:calc(var(--u)*-320)}
+.top{position:absolute;left:calc(var(--u)*10);right:calc(var(--u)*10);top:calc(var(--u)*8);height:calc(var(--u)*36);display:flex;justify-content:space-between;align-items:center}
+button{font:inherit;color:#fff;cursor:pointer}
+.round{min-width:calc(var(--u)*36);height:calc(var(--u)*36);padding:0 calc(var(--u)*11);border:calc(var(--u)*2) solid #fff6;border-radius:calc(var(--u)*13);background:#5b34a4}
+.round:hover{background:#7449c4}
+.level{display:flex;align-items:center;gap:calc(var(--u)*6)}
+.level strong{min-width:calc(var(--u)*72);text-align:center;font-size:calc(var(--u)*18)}
+.arrow{width:calc(var(--u)*30);height:calc(var(--u)*30);padding:0;border:0;border-radius:calc(var(--u)*10);background:#5b34a4}
+.moves{position:absolute;left:calc(var(--u)*18);top:calc(var(--u)*65);width:calc(var(--u)*82);text-align:center;font-size:calc(var(--u)*12);line-height:1.1}
+.moves strong{display:block;font-size:calc(var(--u)*34);line-height:1.15}
+.few{color:#ffd23e}
+.goals{position:absolute;left:calc(var(--u)*104);width:calc(var(--u)*236);top:calc(var(--u)*108);height:calc(var(--u)*24);display:flex}
+.goals strong{flex:1;text-align:center;color:#4a2a80;font-size:calc(var(--u)*18);line-height:1.2}
+.tip{position:absolute;left:0;width:100%;top:calc(var(--u)*560);display:flex;justify-content:center}
+.tip>div{max-width:calc(var(--u)*300);padding:calc(var(--u)*10) calc(var(--u)*18);border:calc(var(--u)*3) solid #6b3fa8;border-radius:calc(var(--u)*18);background:#fff4e2;color:#3a1d63;text-align:center;font-size:calc(var(--u)*16);line-height:1.25}
+.tip small{display:block;margin-top:calc(var(--u)*2);color:#7a4bc0;font-size:calc(var(--u)*12)}
+.praise{position:absolute;left:0;width:100%;top:calc(var(--u)*322);text-align:center;font-size:calc(var(--u)*46);font-weight:900;color:#ffe04a;text-shadow:0 calc(var(--u)*3) #6a2a10}
+.card{position:absolute;left:0;width:100%;top:calc(var(--u)*270);display:flex;justify-content:center}
+.card>div{min-width:calc(var(--u)*230);padding:calc(var(--u)*20) calc(var(--u)*24);border:calc(var(--u)*4) solid #6b3fa8;border-radius:calc(var(--u)*26);background:#fff4e2;color:#3a1d63;text-align:center}
+.card h2{margin:0;font-size:calc(var(--u)*25);line-height:1.2}
+.card p{margin:calc(var(--u)*6) 0 0;font-size:calc(var(--u)*15);color:#7a4bc0}
+.go{margin-top:calc(var(--u)*14);padding:calc(var(--u)*11) calc(var(--u)*26);border:0;border-radius:calc(var(--u)*16);background:#43b85c;font-size:calc(var(--u)*18)}
+.go:hover{background:#54cc6e}
+</style>
+<div class="stage">
+<div class="top"><button class="round" data-action="Escape">‹ Games</button><div class="level"><button class="arrow" data-action="level_prev" data-visible="canPrev" aria-label="Previous level">‹</button><strong data-bind="levelText"></strong><button class="arrow" data-action="level_next" data-visible="canNext" aria-label="Next level">›</button></div><button class="round" data-action="restart">Restart</button></div>
+<div class="moves">Moves<div data-visible="enough"><strong data-bind="moves"></strong></div><div data-visible="few"><strong class="few" data-bind="moves"></strong></div></div>
+<div class="goals"><strong data-bind="left1" data-visible="goal1"></strong><strong data-bind="left2" data-visible="goal2"></strong><strong data-bind="left3" data-visible="goal3"></strong></div>
+<div class="praise" data-visible="praise" data-bind="praiseText"></div>
+<div data-visible="tip"><div class="tip"><div><span data-bind="tipText"></span><div data-visible="tipMore"><small>Tap to continue</small></div></div></div></div>
+<div data-visible="shuffling"><div class="card"><div><h2>No moves left. Shuffling!</h2></div></div></div>
+<div data-visible="won"><div class="card"><div><h2 data-bind="wonText"></h2><p data-bind="nextText"></p></div></div></div>
+<div data-visible="lost"><div class="card"><div><h2>Out of moves!</h2><p>The monsters want another round.</p><button class="go" data-action="start">Try again</button></div></div></div>
+</div>

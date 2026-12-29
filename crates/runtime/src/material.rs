@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 pub const MAX_MATERIAL_PARAMS: usize = 16;
+pub(crate) const MAX_MATERIAL_UPDATES: usize = 256;
+pub type MaterialOverrides = BTreeMap<String, MaterialParam>;
 pub(crate) const MAX_SHADER_BYTES: usize = 256 * 1024;
 
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
@@ -64,7 +66,7 @@ pub enum MaterialParam {
 pub struct CustomMaterial {
     pub id: String,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub params: BTreeMap<String, MaterialParam>,
+    pub params: MaterialOverrides,
 }
 
 impl MaterialParam {
@@ -141,7 +143,15 @@ impl ShaderMaterial {
 
 impl CustomMaterial {
     pub(crate) fn validate(&self, material: &ShaderMaterial) -> Result<()> {
-        for (name, value) in &self.params {
+        self.validate_overrides(material, &self.params)
+    }
+
+    pub(crate) fn validate_overrides(
+        &self,
+        material: &ShaderMaterial,
+        overrides: &MaterialOverrides,
+    ) -> Result<()> {
+        for (name, value) in overrides {
             let default = material.params.get(name);
             ensure!(
                 default.is_some(),
@@ -159,9 +169,21 @@ impl CustomMaterial {
 
     /// One vector for each declared parameter, in name order.
     pub fn uniforms(&self, material: &ShaderMaterial) -> [[f32; 4]; MAX_MATERIAL_PARAMS] {
+        self.uniforms_with(material, None)
+    }
+
+    pub fn uniforms_with(
+        &self,
+        material: &ShaderMaterial,
+        overrides: Option<&MaterialOverrides>,
+    ) -> [[f32; 4]; MAX_MATERIAL_PARAMS] {
         let mut slots = [[0.; 4]; MAX_MATERIAL_PARAMS];
         for (slot, (name, default)) in slots.iter_mut().zip(&material.params) {
-            let values = self.params.get(name).unwrap_or(default).values();
+            let values = overrides
+                .and_then(|params| params.get(name))
+                .or_else(|| self.params.get(name))
+                .unwrap_or(default)
+                .values();
             slot[..values.len()].copy_from_slice(values);
         }
         slots

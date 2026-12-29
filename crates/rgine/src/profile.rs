@@ -5,6 +5,22 @@ use rgine_runtime::{
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, time::Instant};
 
+pub fn select(
+    mut project: Project,
+    scene: Option<&str>,
+    tier: Option<rgine_runtime::Tier>,
+    render: bool,
+) -> Result<Project> {
+    if let Some(scene) = scene {
+        project.manifest.select_entry(scene)?;
+    }
+    if let Some(tier) = tier {
+        ensure!(render, "a profiling tier requires rendering");
+        project.manifest.force_tier(tier)?;
+    }
+    Ok(project)
+}
+
 pub fn profile(
     project: Project,
     name: &str,
@@ -69,8 +85,15 @@ pub fn measure(
     let mut peak_triangles = 0;
     let mut peak_mesh_draw_calls = 0;
     let mut peak_mesh_instances = 0;
+    let mut peak_occluded_entities = 0;
+    let mut peak_render_target_bytes = 0;
+    let mut physics_times = Vec::new();
+    let mut animation_times = Vec::new();
+    let mut scene_times = Vec::new();
     let mut peak_instance_upload_bytes = 0;
     let mut peak_skin_upload_bytes = 0;
+    let mut peak_gpu_particles = 0;
+    let mut peak_particle_upload_bytes = 0;
     let mut peak_bytes = 0;
     let mut presentation_pool = None;
     let mut particle_pool = None;
@@ -90,6 +113,7 @@ pub fn measure(
         let overflows_before = session.presentation_overflows();
         let particle_overflows_before = session.particle_overflows();
         session.time_particles();
+        session.time_subsystems();
         let start = Instant::now();
         session.step(input)?;
         let update_us = start.elapsed().as_secs_f64() * 1_000_000.;
@@ -101,9 +125,16 @@ pub fn measure(
                 peak_triangles = peak_triangles.max(triangles);
                 peak_mesh_draw_calls = peak_mesh_draw_calls.max(renderer.mesh_draw_calls());
                 peak_mesh_instances = peak_mesh_instances.max(renderer.mesh_instances());
+                peak_occluded_entities = peak_occluded_entities.max(renderer.occluded_entities());
+                peak_render_target_bytes =
+                    peak_render_target_bytes.max(renderer.render_target_bytes());
                 peak_instance_upload_bytes =
                     peak_instance_upload_bytes.max(renderer.instance_upload_bytes());
                 peak_skin_upload_bytes = peak_skin_upload_bytes.max(renderer.skin_upload_bytes());
+                if let Some((count, upload, _)) = renderer.gpu_particle_stats() {
+                    peak_gpu_particles = peak_gpu_particles.max(count);
+                    peak_particle_upload_bytes = peak_particle_upload_bytes.max(upload);
+                }
                 let gpu = renderer.gpu_assets();
                 if gpu.bytes() > peak_gpu.bytes() {
                     peak_gpu = gpu;
@@ -113,6 +144,17 @@ pub fn measure(
         if index >= warmup {
             samples.push(update_us);
             modules.add(&session);
+            if let Some(timings) = session.time_subsystems() {
+                for (samples, time) in [
+                    (&mut physics_times, timings.physics),
+                    (&mut animation_times, timings.animation),
+                    (&mut scene_times, timings.scene_activation),
+                ] {
+                    if let Some(time) = time {
+                        samples.push(time.as_secs_f64() * 1_000_000.);
+                    }
+                }
+            }
             if let Some(time) = session.time_particles() {
                 particle_times.push(time.as_secs_f64() * 1_000_000.);
             }
@@ -151,19 +193,34 @@ pub fn measure(
     );
     let adapter = offscreen.as_ref().map(|r| &r.adapter);
     let tier = offscreen.as_ref().map(|r| r.tier);
-    let mut report = json!({"scenario":name,"revision":session.project.revision,"seed":scenario.seed,
+    let Value::Object(mut report) = json!({"scenario":name,"entryScene":session.project.manifest.entry,"revision":session.project.revision,"seed":scenario.seed,
         "backend":backend,"adapter":adapter,"renderingTier":tier,"renderRequested":render,"renderAvailable":offscreen.is_some(),
         "renderError":render_error,"resolution":render.then_some(resolution),"os":std::env::consts::OS,"arch":std::env::consts::ARCH,
         "build":if cfg!(debug_assertions){"debug"}else{"release"},
-        "frames":frames,"warmup":warmup,"elapsedMs":elapsed_ms,
+        "frames":frames,"warmup":warmup,"elapsedMs":elapsed_ms})
+    else {
+        unreachable!()
+    };
+    let Value::Object(measurements) = json!({
         "cpuUpdateUs":stats(samples),"cpuRenderSubmitUs":stats(rendering),"peakTriangles":peak_triangles,"peakResidentBytes":peak_bytes,
         "peakMeshDrawCalls":render.then_some(peak_mesh_draw_calls),"peakMeshInstances":render.then_some(peak_mesh_instances),
+        "peakOccludedEntities":offscreen.as_ref().map(|_| peak_occluded_entities),
+        "peakRenderTargetBytes":offscreen.as_ref().map(|_| peak_render_target_bytes),
+        "productionGraphics":offscreen.as_ref().map(|r| r.graphics_report(&session.project.scenes[&session.frame.scene])),
+        "physicsUpdateUs":stats(physics_times),"animationUpdateUs":stats(animation_times),"sceneActivationUs":stats(scene_times),
         "peakInstanceUploadBytes":render.then_some(peak_instance_upload_bytes),
         "peakSkinUploadBytes":render.then_some(peak_skin_upload_bytes),
+        "peakGpuParticles":offscreen.as_ref().map(|_| peak_gpu_particles),
+        "peakGpuParticleUploadBytes":offscreen.as_ref().map(|_| peak_particle_upload_bytes),
         "peakGpuAssetBytes":render.then_some(peak_gpu.bytes()),"gpuAssetsAtPeak":render.then_some(peak_gpu),
         "gpuTimingScope":"render_passes","gpuTimestampSupported":gpu_timestamp_supported,"gpuTimestampCoverage":gpu_timestamp_coverage,
         "gpuMs":stats(gpu),"assets":session.assets.report(),"memory":session.memory(),"presentationPool":presentation_pool,
-        "particlePool":particle_pool,"particleUpdateUs":stats(particle_times)});
+        "particlePool":particle_pool,"particleUpdateUs":stats(particle_times)})
+    else {
+        unreachable!()
+    };
+    report.extend(measurements);
+    let mut report = Value::Object(report);
     modules.report(&mut report);
     if let (Some(target), Some(budget)) = (target, budget) {
         report["performance"] = verdict(target, &budget, &report);
@@ -401,6 +458,11 @@ pub fn logging_cost(
 }
 
 pub fn compare(before: Value, after: Value) -> Result<Value> {
+    for field in ["entryScene", "renderingTier"] {
+        if let (Some(old), Some(new)) = (before.get(field), after.get(field)) {
+            ensure!(old == new, "incompatible profiles: {field}");
+        }
+    }
     for field in [
         "scenario",
         "seed",
@@ -430,12 +492,19 @@ pub fn compare(before: Value, after: Value) -> Result<Value> {
         "cpuRenderSubmitUs",
         "gpuMs",
         "particleUpdateUs",
+        "physicsUpdateUs",
+        "animationUpdateUs",
+        "sceneActivationUs",
     ] {
         if metric != "cpuUpdateUs" && before[metric].is_null() && after[metric].is_null() {
             continue;
         }
-        // Reports from before this measurement stay comparable.
-        if metric == "particleUpdateUs" && (before[metric].is_null() || after[metric].is_null()) {
+        // Subsystem samples are optional, including in older reports.
+        if matches!(
+            metric,
+            "particleUpdateUs" | "physicsUpdateUs" | "animationUpdateUs" | "sceneActivationUs"
+        ) && (before[metric].is_null() || after[metric].is_null())
+        {
             continue;
         }
         for field in ["median", "p95", "max"] {
@@ -446,7 +515,17 @@ pub fn compare(before: Value, after: Value) -> Result<Value> {
             deltas[metric][field] = json!(new - old);
         }
     }
-    for metric in ["peakTriangles", "peakResidentBytes", "peakGpuAssetBytes"] {
+    for metric in [
+        "peakTriangles",
+        "peakResidentBytes",
+        "peakGpuAssetBytes",
+        "peakMeshDrawCalls",
+        "peakMeshInstances",
+        "peakOccludedEntities",
+        "peakRenderTargetBytes",
+        "peakGpuParticles",
+        "peakGpuParticleUploadBytes",
+    ] {
         if let (Some(old), Some(new)) = (before[metric].as_i64(), after[metric].as_i64()) {
             deltas[metric] = json!(new - old);
         }
@@ -460,5 +539,16 @@ pub fn compare(before: Value, after: Value) -> Result<Value> {
             }
         }
     }
-    Ok(json!({"delta":deltas, "before":before["revision"],"after":after["revision"]}))
+    Ok(json!({
+        "kind":"profile-comparison",
+        "scenario":after["scenario"],"entryScene":after["entryScene"],
+        "delta":deltas,"before":before["revision"],"after":after["revision"],
+        "baselineEngineCommit":before["engine"]["commit"],
+        "candidateEngineCommit":after["engine"]["commit"],
+        "candidateDirty":after["engine"]["dirty"],
+        "candidateBudget":after["performance"],
+        "backend":after["backend"],"adapter":after["adapter"],"resolution":after["resolution"],
+        "build":after["build"],"frames":after["frames"],"warmup":after["warmup"],
+        "gpuTimestampCoverage":after["gpuTimestampCoverage"],
+    }))
 }

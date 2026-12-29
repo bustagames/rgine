@@ -252,6 +252,10 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
     persist(path, bytes, false)
 }
 
+pub(crate) fn atomic_create(path: &Path, bytes: &[u8]) -> Result<()> {
+    persist(path, bytes, true)
+}
+
 fn persist(path: &Path, bytes: &[u8], new: bool) -> Result<()> {
     let dir = path
         .parent()

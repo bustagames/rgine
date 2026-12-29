@@ -7,16 +7,18 @@ const directory = process.argv[2];
 assert(directory, "usage: node tools/test-verdant.mjs EXPORTED_BUILD");
 const project = JSON.parse(await readFile(resolve(directory,"project.json"),"utf8"));
 assert.equal(project.assets.materials.path,"game/verdant-walk/assets/textures/materials.png","the scene exports its packed material atlas");
-assert.deepEqual(project.stream.materialGrids.materials,[3072,2048],"the stream index declares material-atlas dimensions independently from sprite atlases");
+assert.deepEqual(project.stream.materialGrids.materials,[2048,1024],"the stream index declares material-atlas dimensions independently from sprite atlases");
 const materialPng = await readFile(resolve(directory,project.files["game/verdant-walk/assets/textures/materials.png"]));
 assert.equal(materialPng.subarray(0,8).toString("hex"),"89504e470d0a1a0a","material atlas is a PNG");
-assert.deepEqual([materialPng.readUInt32BE(16),materialPng.readUInt32BE(20)],[3072,2048]);
-const leafMesh = await readFile(resolve(directory,project.files["game/verdant-walk/assets/models/leaves.rgm"]));
-assert.equal(leafMesh.subarray(0,4).toString(),"RGM2","leaf cards use the UV mesh format");
-assert.equal((leafMesh.length-4)%96,0,"RGM2 contains complete triangles");
-for(let offset=4;offset<leafMesh.length;offset+=32){
-    assert(leafMesh.readFloatLE(offset+24)>=2/3 && leafMesh.readFloatLE(offset+24)<=1,"leaf UV selects the leaf atlas tile");
-    assert(leafMesh.readFloatLE(offset+28)>=.5 && leafMesh.readFloatLE(offset+28)<=1,"leaf UV selects the leaf atlas row");
+assert.deepEqual([materialPng.readUInt32BE(16),materialPng.readUInt32BE(20)],[2048,1024]);
+const leafMesh = await readFile(resolve(directory,project.files["game/verdant-walk/assets/models/oak-leaves.rgm"]));
+assert.equal(leafMesh.subarray(0,4).toString(),"RGM3","leaf sprays use the smooth mesh format");
+const [leafSections,leafSection,leafTriangles]=[4,8,12].map(at=>leafMesh.readUInt32LE(at));
+assert.deepEqual([leafSections,leafSection],[1,0],"leaves form one section that uses the atlas");
+assert.equal(leafMesh.length,16+leafTriangles*180,"RGM3 contains complete triangles");
+for(let offset=16;offset<leafMesh.length;offset+=60){
+    const [u,v]=[leafMesh.readFloatLE(offset+24),leafMesh.readFloatLE(offset+28)];
+    assert(u>=0 && u<=.5 && v>=0 && v<=1,"leaf UV selects the leaf half of the atlas");
 }
 const captures = "samples/gallery/.rgine/captures/verdant-walk";
 await mkdir(captures,{recursive:true});
@@ -42,7 +44,7 @@ try {
             const bitmap=await createImageBitmap(new Blob([bytes],{type:"image/png"}));
             const ctx=new OffscreenCanvas(bitmap.width,bitmap.height).getContext("2d");
             ctx.drawImage(bitmap,0,0);
-            return [[686,95],[686,152],[686,205]].map(([x,y])=>[...ctx.getImageData(x,y,1,1).data]);
+            return [[720,30],[720,90],[720,150]].map(([x,y])=>[...ctx.getImageData(x,y,1,1).data]);
         },new Uint8Array(screenshot));
         assert.notDeepEqual(sky[0],sky[1],"sky changes from zenith to horizon");
         assert.notDeepEqual(sky[1],sky[2],"sky gradient continues toward the horizon");
@@ -62,12 +64,12 @@ try {
                 return sum/160;
             };
             return {ground:sample(300,520,240,100),foliage:sample(180,135,130,75),
-                trailContrast:meanRed(604,558)-meanRed(478,558),
-                cloudContrast:meanRed(633,95)-meanRed(865,95)};
+                trailContrast:meanRed(500,545)-meanRed(580,545),
+                cloudContrast:meanRed(880,150)-meanRed(720,150)};
         },new Uint8Array(screenshot));
         assert(materialSamples.ground>12,"mapped ground materials have visible texture variation");
         assert(materialSamples.foliage>12,"foliage cards render textured canopy detail");
-        assert(materialSamples.trailContrast>30,"oak casts a shadow across the left side of the trail");
+        assert(materialSamples.trailContrast>30,"a tree casts a shadow across the right side of the trail");
         assert(materialSamples.cloudContrast>25,"cloud bank stands out against clear sky");
         const waterPixels=bytes=>page.evaluate(async bytes=>{
             const bitmap=await createImageBitmap(new Blob([bytes],{type:"image/png"}));
@@ -75,7 +77,7 @@ try {
             return [[820,450],[860,450],[900,450],[940,450],[980,450],[1020,450]].map(([x,y])=>[...ctx.getImageData(x,y,1,1).data]);
         },new Uint8Array(bytes));
         const beforeWater=await waterPixels(screenshot);
-        assert(beforeWater.some(c=>c[2]>c[0]+8),"pond has blue water reflections");
+        assert(beforeWater.some(c=>c[2]>c[0]+8),"the lake is tinted by its depth");
         await page.waitForTimeout(500);
         const afterWater=await waterPixels(await page.screenshot());
         assert(beforeWater.some((c,i)=>c.some((v,k)=>Math.abs(v-afterWater[i][k])>2)),"animated water changes rendered pixels");

@@ -946,6 +946,10 @@ pub(crate) struct Computed {
     pub content: String,
     pub pixelated: bool,
     pub visible: bool,
+    /// Hides what lies outside the padding box.
+    pub clip: bool,
+    /// Moves content that is too tall. Such a box also clips.
+    pub scroll: bool,
     pub column: bool,
     pub reverse: bool,
     pub flex_wrap: bool,
@@ -1246,6 +1250,8 @@ const WITHOUT_EFFECT: &[&str] = &[
     "cursor",
     "pointer-events",
     "touch-action",
+    "scrollbar-width",
+    "overscroll-behavior",
     "user-select",
     "-webkit-user-select",
     "-webkit-touch-callout",
@@ -1297,6 +1303,8 @@ impl Computed {
             rotate: 0.,
             zoom: 1.,
             content: String::new(),
+            clip: false,
+            scroll: false,
             pixelated: false,
             visible: true,
             column: false,
@@ -1846,6 +1854,15 @@ impl Computed {
             "visibility" => {
                 self.visible = value == "visible";
                 matches!(value, "visible" | "hidden")
+            }
+            "overflow" => {
+                (self.clip, self.scroll) = (value == "hidden", false);
+                matches!(value, "visible" | "hidden")
+            }
+            "overflow-y" => {
+                self.scroll = matches!(value, "auto" | "scroll");
+                self.clip |= self.scroll;
+                self.scroll
             }
             "transform" => self.set_transform(value, &units),
             "font" => self.set_font(value, parent, screen, false),

@@ -32,6 +32,7 @@ def main():
     cargo = "cargo" if sys.platform == "win32" else "tools/cargo"
     subprocess.run([cargo, "update", "--workspace", "--offline"], cwd=ROOT, check=True)
     print(new)
+    print("Before its release, commit and run: python3 tools/build-times.py measure", file=sys.stderr)
 
 
 if __name__ == "__main__":

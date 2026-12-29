@@ -109,7 +109,8 @@ def cook(root, target="web", expected=(0, 2)):
     report = command(root, "cook", "--target", target)
     assert (report["hits"], report["misses"]) == expected, report
     path = Path(report["index"])
-    assert path.parent == (root / ".rgine/cache").resolve()
+    # Windows spells the paths of the engine with the prefix \\?\, so compare the folders.
+    assert path.parent.samefile(root / ".rgine/cache")
     index = json.loads(path.read_bytes())
     assert index["target"] == report["target"] == target
     assert "unused.wav" not in index["files"]
@@ -175,6 +176,27 @@ def test(root):
                          (b"wav_max_hz = 1", "wav_max_hz"), (b"unknown = true", "unknown field")]:
         manifest.write_bytes(originals[Path("game.toml")].replace(b"wav_bits = 8", bad, 1))
         command(root, "validate", error=message)
+    manifest.write_bytes(originals[Path("game.toml")])
+    # An asset can replace the settings of a target. Assets that share a file share them.
+    changed = originals[Path("game.toml")] + b"""
+[assets.sheet.cook.web]
+[assets.copy]
+path = "sheet.png"
+"""
+    manifest.write_bytes(changed.replace(b'sheet = { path = "sheet.png", dependencies = ["palette"] }\n', b"")
+        .replace(b"[assets.sheet.cook.web]", b'[assets.sheet]\npath = "sheet.png"\ndependencies = ["palette"]\n[assets.sheet.cook.web]'))
+    override = command(root, "cook")
+    cooked = json.loads(Path(override["index"]).read_bytes())
+    assert cooked["variants"]["sheet.png"]["settings"]["type"] == "copy"
+    assert (cache / (cooked["files"]["sheet.png"] + ".blob")).read_bytes() == originals[Path("sheet.png")]
+    assert b".cook" not in (cache / (cooked["files"]["game.toml"] + ".blob")).read_bytes()
+    before = sorted(path.name for path in cache.iterdir())
+    compared = command(root, "cook", "--compare-cache")
+    assert compared["identical"] and compared["bundle"] == override["bundle"]
+    assert compared["clean"]["hits"] == 0 and compared["incremental"]["misses"] == 0
+    assert sorted(path.name for path in cache.iterdir()) == before
+    manifest.write_bytes(manifest.read_bytes() + b"[assets.copy.cook.web]\npng_max_edge = 2\n")
+    command(root, "validate", error="conflicting Web cook profiles for sheet.png")
     manifest.write_bytes(originals[Path("game.toml")])
     # A fresh copy contains authored files alone. Neither absolute paths nor cache history matter.
     clean = root.parent / "clean"

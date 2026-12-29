@@ -7,7 +7,7 @@ from pathlib import Path as _GalleryPath
 import sys as _gallery_sys
 _gallery_sys.path.insert(0, str(_GalleryPath(__file__).resolve().parents[2] / "shared/source"))
 from pixels import GAME, base, write_scene
-import foxes
+import cats
 
 from shapes import Mesh, linear, shade  # noqa: E402
 
@@ -182,7 +182,7 @@ def tower(number, spec):
 
 
 def models():
-    foxes.save()
+    cats.save()
     for i, tint in enumerate(("b0a8c0", "ff7a2c")):
         flag = Mesh().box(0, 0, 0, .1, 1.9, .1, "fff0d8").box(.42, 1.2 if i else .5, 0, .8, .55, .06, tint)
         flag.save("sky-steps", f"step-flag-{i}")

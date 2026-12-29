@@ -55,7 +55,7 @@ impl SkyImage {
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 // Without an sRGB target the stored colours are already final.
-                format: if format.is_srgb() {
+                format: if crate::linear_attachment(format) {
                     wgpu::TextureFormat::Rgba8UnormSrgb
                 } else {
                     wgpu::TextureFormat::Rgba8Unorm

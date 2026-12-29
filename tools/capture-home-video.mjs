@@ -16,7 +16,7 @@ const shots = [
     {id:"sunwake", scenario:"game/sunwake/tests/crossing.json", windows:[[2310, 300]]},
     {id:"verdant", scenario:"game/verdant-walk/tests/walk.json", windows:[[1, 300]]},
     {id:"ember", scenario:"game/ember-depths/tests/escape.json", windows:[[3475, 300]]},
-    {id:"rush", scenario:"game/crosswalk-city/tests/traffic.json", windows:[[700, 300]]},
+    {id:"crosswalk", scenario:"game/crosswalk-city/tests/traffic.json", windows:[[1450, 300]]},
     {id:"lantern", scenario:"game/lantern-isles/tests/finish.json", windows:[[1350, 180], [1885, 120]]},
     {id:"ridge", scenario:"game/mesa-karts/tests/kart.json", windows:[[520, 300]]},
 ];
@@ -97,7 +97,7 @@ function route(shot, scenario) {
         for (let tick = 2443; tick < 2493; tick++) inputs[tick] = {look:[0, .34]};
     }
     if (shot.id === "verdant") {
-        // Follow the authored trail centerline, including its bend toward the falls.
+        // Follow the authored trail centerline and turn slowly toward the falls.
         inputs.length = 0;
         inputs.push({actions:["5"]});
         let x = 0, z = 5, yaw = 0, pitch = 0;
@@ -105,7 +105,7 @@ function route(shot, scenario) {
             const want = trail(z - .04);
             const dx = Math.max(-.025, Math.min(.025, (want - x) * .6));
             const forward = Math.sqrt(1 - (dx / .04) ** 2);
-            const turn = 13 * Math.sin(2 * Math.PI * (tick + 1) / 300);
+            const turn = 14 * (1 - Math.cos(Math.PI * (tick + 1) / 300));
             const tilt = 2 * (Math.sin(2 * Math.PI * (tick + 1) / 300 + .6) - Math.sin(.6));
             const radians = turn * Math.PI / 180;
             const [sin, cos] = [Math.sin(radians), Math.cos(radians)];
@@ -138,7 +138,7 @@ function route(shot, scenario) {
         }
     }
     if (shot.id === "lantern") {
-        // Let the fox descend onto the last beetle, then continue toward the light.
+        // Let the cat descend onto the last beetle, then continue toward the light.
         for (let tick = 1918; tick < 1940; tick++) inputs[tick] = {};
         for (let tick = 1940; tick < inputs.length; tick++) inputs[tick] = {movement:[0, 1]};
     }
@@ -153,7 +153,7 @@ function check(shot, before, after) {
         sunwake: () => start.count === 3 && after.scene === "sunrise",
         verdant: () => end.last?.[0] > .8 && end.last?.[2] < -6,
         ember: () => start.kills <= 16 && end.kills >= 19 && end.health > 0,
-        rush: () => before.scene === "city" && after.scene === "city",
+        crosswalk: () => before.scene === "city" && after.scene === "city",
         lantern: () => end.beetles?.[2] === false,
         ridge: () => start.rank === 3 && end.rank === 1,
     }[shot.id]();
@@ -200,6 +200,8 @@ try {
         const before = await page.evaluate(() => window.__capture.snapshot());
         await page.addStyleTag({content:shot.id === "ridge"
             ? "rgine-ui main > :not(.score), #version {visibility:hidden!important} rgine-ui .score {top:165px!important;right:15%!important}"
+            // The map is a camera view, so keep the frame that the HUD draws around it.
+            : shot.id === "lantern" ? "rgine-ui, #version {visibility:hidden!important} rgine-ui .map {visibility:visible!important}"
             : "rgine-ui, #version {visibility:hidden!important}"});
         for (const [start, length] of shot.windows) {
             await advanceTo(start);

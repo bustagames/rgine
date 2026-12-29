@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+libm = "0.2"
 rgine-module-api = "1"
 
 [workspace]

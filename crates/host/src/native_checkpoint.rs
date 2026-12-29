@@ -12,7 +12,7 @@ use std::{
 };
 
 const SLOT: &str = "checkpoint";
-const VERSION: u32 = 1;
+use rgine_runtime::formats::CHECKPOINT_FORMAT as VERSION;
 
 pub struct NativeCheckpoint {
     saves: Box<dyn SaveSlots>,
@@ -199,7 +199,7 @@ impl NativeCheckpoint {
             .map(|(version, payload)| {
                 ensure!(
                     version == VERSION,
-                    "newer checkpoint record or unsupported version"
+                    "newer checkpoint record or unsupported version {version}, this player reads {VERSION}"
                 );
                 ensure!(
                     payload.is_object() && serde_json::to_vec(&payload)?.len() <= 256 * 1024,

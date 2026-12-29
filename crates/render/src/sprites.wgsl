@@ -31,9 +31,8 @@ struct Lighting {
 };
 @group(1) @binding(0) var<uniform> lighting: Lighting;
 
-fn lit_color(input: Sprite) -> vec4<f32> {
-    let pixel = (input.clip_xy * vec2<f32>(0.5, -0.5) + 0.5) * lighting.viewport_count.xy;
-    let texel = textureSample(atlas, sampling, input.uv) * input.color;
+fn sprite_irradiance(clip_xy: vec2<f32>) -> vec3<f32> {
+    let pixel = (clip_xy * vec2<f32>(0.5, -0.5) + 0.5) * lighting.viewport_count.xy;
     var irradiance = lighting.ambient.rgb;
     for (var i = 0u; i < u32(lighting.viewport_count.z); i += 1u) {
         let light = lighting.lights[i];
@@ -41,7 +40,12 @@ fn lit_color(input: Sprite) -> vec4<f32> {
         let amount = max(0., 1. - dot(delta, delta));
         irradiance += amount * amount * light.color.rgb;
     }
-    return vec4<f32>(min(texel.rgb * irradiance, vec3<f32>(1.)), texel.a);
+    return irradiance;
+}
+
+fn lit_color(input: Sprite) -> vec4<f32> {
+    let texel = textureSample(atlas, sampling, input.uv) * input.color;
+    return vec4<f32>(min(texel.rgb * sprite_irradiance(input.clip_xy), vec3<f32>(1.)), texel.a);
 }
 
 @fragment fn lit_fragment(input: Sprite) -> @location(0) vec4<f32> {

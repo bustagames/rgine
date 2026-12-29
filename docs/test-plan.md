@@ -79,6 +79,23 @@ observed before the change, the files changed, the passing commands and any
 untested host or device. Call out changes to the proposed interface and any
 remaining failure in a required lane. Keep unrelated pending failures separate.
 
+### 0.4 target verification
+
+Use a stable application ID, signing identity and save ID to package and
+install two revisions of a sample. Save on the first revision and install
+the second without removing the app. Confirm that the new build can resume
+and migrate the checkpoint, retains controls and locale, and preserves a
+record written by a newer build. Repeat on Windows, macOS, Linux, Android,
+iOS and the browser using their normal installation or hosting paths.
+
+Record the package type, build ID, target SDK or minimum OS, input device,
+backend and artifact budget. Exercise Android APK installation and delivery
+from the signed AAB, iOS Simulator and provisioned device packages, desktop
+startup, and WebGPU and WebGL2 loading. Check keyboard HUD focus, touch,
+controller connection and remapping, localized text, audio and offline
+startup. Capture an early startup error and an in-game failure for each
+target, and resolve its build ID with the corresponding local symbols.
+
 ## Codex agent handoff
 
 The [role definitions](../tools/codex-agents/) are installed locally in the
@@ -146,7 +163,8 @@ exercise source model conversion and live preview recovery.
 | model-tools | Blender and localhost HTTP access | FBX and Blender cold cooks, asset packaging, dependency invalidation, preview recovery |
 | web | Rust Wasm target, matching wasm-bindgen CLI, Node, Playwright Core and Chrome | Four player builds, module notices, real-host jobs, static/ZIP equality, ZIP checks, local iframe, WebGPU/WebGL2 gameplay and pixels, streaming, workers, saves, input, reload and instancing |
 
-The [CI workflow](../.github/workflows/check.yml) records tool versions and
+The [CI workflow](../.github/workflows/check.yml) runs on pushes to `main` and
+`release` only, so test other branches locally. It records tool versions and
 setup commands. The Python dependencies can live under `.toolchain/python`.
 Use `tools/cargo` for the checkout toolchain. Browser probes require a
 loopback listener and permission to launch Chrome. The optional Codex
@@ -222,10 +240,20 @@ work that requires source fixtures, a product decision or physical hardware.
 | M1.9 | Live scene, script and HUD reload latency, rejected edits and retry tests | Measure on a warmed host for performance comparisons |
 | M2.1 | Web, macOS, Linux and Windows packaging, six native-simulator cook profiles, macOS startup and Metal presentation. Quick `m2_1_mobile_export_interfaces` covers mobile target discovery. `native-ios` verifies the development bundle with `tools/build-ios` and Xcode; `native-ios-sim` installs a synthetic app on a booted simulator and checks SQLite restore, an installed v1-to-v2 payload upgrade, and newer-record protection. A local run also presented a scene frame. `native-android` verifies a signed arm64 APK, cooked assets, export budget and API 26 manifest after `tools/build-android`. `native-macos` verifies packaged SQLite checkpoint restore, newer-record rejection, and an ad hoc bundle signature that seals resources. A gallery app opened through Finder. An isolated Rust meadow package installed, launched and was played on [Android](verification.md#android-rust-sample-device-smoke) and [iPhone](verification.md#iphone-rust-sample-device-smoke) | Verify Linux and Windows presentation, broader mobile device behavior, Developer ID signing, installed upgrades on other targets, and physical-device floors |
 
-The quick `m2_1_project_icons` case checks default and project PNG web favicons
-and rejects a damaged icon. `tools/test-web.mjs` requests the packaged favicon
+The quick `m2_1_project_icons` case checks default and project PNG web favicons,
+the size-specific default icons in a packaged Windows ICO and the Big variant
+in the Android and native previews. It also rejects a damaged icon.
+`tools/test-web.mjs` requests the packaged favicon
 on WebGPU and WebGL2. Native package cases inspect macOS `.icns`, iOS
 Simulator icon PNGs, Android icon resources and the Windows ICO sidecar.
+The quick `m2_1_layered_icons` case checks the image generated from two layers,
+the repeatable previews and the rejected settings. `native-android` checks that
+the APK holds the adaptive icon and its layers.
+
+`tools/test-touch-pages.mjs` checks scrolling by touch and rotation hint
+dismissal by viewport change, timeout and tap on WebGPU and WebGL2. Native tests
+check scroll clipping, inertia, keyboard focus, and input routing under the
+rotation hint. Device checks cover reported orientations and cutout insets.
 | M2.2 | Static triangle meshes, physics checkpoints, PCM block equivalence, spatial audio, pool reuse, rendering and asset lifetime. Native mixer and device-command tests cover live spatial updates and retirement. The packaged `native-macos` PCM probe checks a right-biased cue through the player submission path | Long-running checkpoints, physical device playback, audio queue latency under stalls and accessibility need separate coverage |
 | M2.3 | Correlated fake reward and review outcomes, rejected-tick rollback, callback diagnostics in replay/CLI/MCP snapshots, browser review controls and save recovery | Add platform SDK cases as providers are selected |
 | M2.4 | Unity, Godot and Unreal plan, apply and stable re-import. Godot transaction recovery, Unity sidecar identity, and Unreal GLB and reordering checks | Extend resource conversion and test additional versions and representative ports |
@@ -252,10 +280,10 @@ Simulator icon PNGs, Android icon resources and the Windows ICO sidecar.
 | M2.30 | `tools/test-modules.py` builds [fixtures/modules](../fixtures/modules/game.toml): repeatable 120-tick replay, restored, migrated and rejected saves, rollback, panic, stale builds, missing capability, package contents, WebGPU and WebGL2 parity; `crates/runtime/tests/modules.rs` covers the tick contract. An isolated fixture copy built for Android and presented four iOS Simulator frames. The Rust meadow ran on [Android](verification.md#android-rust-sample-device-smoke) and [iPhone](verification.md#iphone-rust-sample-device-smoke) | Run the module fixture's interactions on mobile devices, test the Windows player, and measure a real game bottleneck |
 | M2.31–M2.32 | Runtime tests for default limits, budget rejection, 100-cycle leases, retention end conditions, eviction, preloading and cyclic scripts, `tools/test-sounds.mjs` for the browser sound cache, and `tools/test-preload.mjs` with the `fixtures/memory` replay. `rgine soak` and `tools/soak-web.mjs` run the [30-minute soak](verification.md#memory-soak) by hand | Repeat the soak on Windows and physical phones, and measure default limits there |
 | M2.33 | [Sprite probes](verification.md#sprite-transforms-and-atlases) in `m2_33_sprite_contract` (quick), `m2_33_sprite_capture` (GPU) and `m2_33_sprite_package` (web) cover cooked grids, transforms, filtering, opacity, order, batching and whole-pixel scrolling | Other native backends, mobile devices and hosted itch.io |
-| M2.34 | Runtime contracts for styles, cameras, areas and pointers. Ignored GPU tests in `view.rs` for a pixel camera beside a realistic one, sprites over a backdrop and memory after 20 scene switches, and pipelines on demand, run by the native lane. The `two_views` replay and `tools/test-views.mjs`. `m2_34_package_shaders_follow_scenes` and `m2_34_pixel_package_has_no_realistic_shaders` inspect packages | Metal, Windows, mobile and hardware WebGPU runs |
+| M2.34 | Runtime contracts for styles, cameras, areas and pointers. Ignored GPU tests in `view.rs` for a pixel camera beside a realistic one, sprites over a backdrop and memory after 20 scene switches, and pipelines on demand, run by the native lane. The `two_views` replay and `tools/test-views.mjs`. A [play area](architecture.md#play-area) has layout tests in `display.rs`, a GPU test of its pattern in `view.rs` and `tools/test-play-area.mjs`. [Camera areas](architecture.md#camera-areas) have calculation tests in `camera_fit.rs`, contracts for boxes, sprites, pointers and replays, a HUD test in `ui_flow.rs`, two GPU tests in `view.rs` and `tools/test-camera-area.mjs`. `m2_34_package_shaders_follow_scenes` and `m2_34_pixel_package_has_no_realistic_shaders` inspect packages | Metal, Windows, mobile and hardware WebGPU runs |
 | M2.35 | The gallery uses the recommended layout through authored and cooked replays, packaged browser probes, the live preview and a packaged Linux player. The `m2_35` cases cover a new project, generated-file warnings, file creation, moves with unchanged IDs, recovery of an interrupted move, import refresh after a move for each adapter, and HUD images on both browser paths. `tools/test-mcp.py` creates and moves files through MCP | Exports of the gallery on Windows, iOS and Android |
 | M2.37 | Unit tests place flex, grid, wrapped, positioned and conditional content, route clicks, scale the display and reject unsupported CSS in the sample HUDs. An ignored `ui_flow::` GPU test checks borders, corners, gradients, shadows, opacity and symbols. `m2_37_unsupported_css_warns` checks the validation warning, and `m2_37_capture_lays_out_menus` finds a centred grid button in a capture. `gallery_tag_filters` checks the unified menu's tag state and navigation; `tools/test-gallery-grid.mjs` checks visible cards on both browser backends. More unit tests cover joined letters, reading order, line breaks, mirrored layout, sticks, held buttons, aiming, and a language that survives a restart. `m2_37_capture_draws_arabic_and_japanese` checks both kinds of HUD. Two cook cases check which fonts a package gets | Native runs on macOS, Windows and mobile |
-| M2.39 | Unit tests check that crowd figures stay in their lanes, turn without jumps and repeat for the same clock. `m2_39_rejects_invalid_frames_and_crowds` checks the limits of scenes and scripts. `m2_39_crowds_share_draw_calls` renders 500 figures and an actor in two draw calls and switches the actor's mesh. | Runs on macOS, Windows and mobile |
+| M2.39 | Unit tests check that crowd figures stay in their lanes, turn without jumps and repeat for the same clock. `m2_39_rejects_invalid_frames_and_crowds` checks the limits of scenes and scripts. `m2_39_crowds_share_draw_calls` renders 500 figures and an actor in two draw calls and switches the actor's mesh. `placed_figures_move_and_turn_between_two_ticks` and `wrong_figures_are_rejected` check figures that a Rust module places. | Runs on macOS, Windows and mobile |
 | M2.40 | The Rust gallery and migrated fixtures pass [authored replay and package checks](verification.md#rust-migration-verification-on-macos). All 31 original gallery routes and the additional legacy save route pass. The workspace dependency graph has no Rhai. Isolated menu and meadow packages passed [Android](verification.md#android-rust-sample-device-smoke) and [iPhone](verification.md#iphone-rust-sample-device-smoke) smoke tests. | Finish the [release target and profile matrix](rust-gameplay.md#completion-gates). Rust edits require a rebuild and restart. |
 | M3.1 | Instance Grid and Verdant are baseline workloads | Define the production pilot and measurable budgets before claiming scale |
 | M3.2 | Profile counters, streamed transitions, draw batching, distance-based LOD, and screen-space LOD. Screen-space probes cover bounds, field of view and hysteresis. `m3_2_streams_distance_lod` checks selected mesh residency and budgets in authored and cooked replays. `m3_2_streams_distance_lod_in_browser` checks deferred meshes, the last committed frame during loading and budget rejection, and continuation after rejection on both browser backends | Add pilot throughput and residency limits, production-scale cooking and streaming coverage |
@@ -305,3 +333,51 @@ directories and private comparison material under ignored `references/`.
   execution separately, plus frame pacing, peak process and GPU memory,
   startup time and package size. Repeat runs, retain captures and raw results,
   and investigate large differences before making a performance claim.
+
+## Production graphics and pilot verification
+
+Use the [Verdant Reach pilot](../samples/gallery/game/verdant-walk/README.md#production-pilot)
+for graphics and scaling. Record native portable, standard and advanced captures where
+supported, plus browser captures under WebGPU and WebGL2. Include source and
+cooked material maps, normal direction, baked irradiance, area response,
+point and spot shadow edges, and the adapter's actual HDR state. Toggle
+post-processing and compare the world and HUD separately.
+
+For scaling, cross a screen LOD threshold in both directions and record the
+active family and bytes under the LOD lease. Repeat after leaving and returning
+to the scene and after a transfer failure. Compare an identical camera view
+with box occlusion enabled and disabled. Require matching visible surfaces,
+reflections and shadows, and record submitted draws and triangles in each run.
+
+Record matched release profiles of the pilot and the portable scene with the
+same hardware, build, resolution, warmup and frame count. Keep CPU submission
+time separate from GPU render time. Use scenarios that exercise physics,
+animation and scene activation to sample those CPU fields. Collect cold and
+warm cook timings and compare bundle digests and resident bytes. Keep the
+release gates open until the runs and reference captures are recorded.
+
+## Effects and authoring verification
+
+Capture the [pilot](../samples/gallery/game/verdant-walk/README.md#production-pilot)
+at the same fixed tick on portable and GPU-capable tiers. Compare seeded
+particle motion, size, fade and sprite order. Use the pool counters to compare
+expiration, reuse, overflow, suspension and return to the scene, then record
+particle buffer and upload bytes and the supported GPU timing coverage.
+
+Compare the moving signal material during parameter changes and LOD switches.
+Verify the active point, spot and area light inputs, compatible reload, and
+shader fallback in both native and cooked web builds. Submit a source edit
+with a shader error and confirm the diagnostic names the original game file
+and line and that the previous preview stays available. Use a revisioned batch
+to change an emitter and a material together, then restore their prior
+definitions against the newly applied revision.
+
+## Release candidate coverage
+
+Use the [candidate workflow and evidence guide](release-candidate.md) to
+run the hosted and manual parts on the exact source revision being considered.
+Compare clean and incremental cooks and byte-identical repeat gallery ZIPs
+before opening a hosted draft. Keep native and browser check results, the
+license inventory, package audit, compatibility report, and matching
+performance comparisons with the candidate. An open or failed evidence gate
+stays open in the release checklist.

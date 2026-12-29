@@ -20,12 +20,18 @@ WEB_FILES = {"index.html", "project.json", "player.js", "rgine_render_bg.wasm"}
 TARGET_LABELS = {
     "web-static": "Web", "itch-html5-zip": "itch.io ZIP", "macos": "macOS",
     "linux": "Linux", "windows": "Windows", "android": "Android", "ios": "iOS Simulator",
+    "android-bundle": "Android App Bundle", "ios-device": "iOS device IPA",
 }
 NATIVE_LAYOUTS = {
     "ios": ("project.json", "rgine-player"),
     "macos": ("Contents/Resources/project.json", "Contents/MacOS/rgine-player"),
     "linux": ("share/rgine/project.json", "bin/rgine-player"),
     "windows": ("share/rgine/project.json", "bin/rgine-player.exe"),
+}
+MOBILE_PACKAGES = {
+    "android": ("Game.apk", "assets/rgine/project.json"),
+    "android-bundle": ("Game.aab", "base/assets/rgine/project.json"),
+    "ios-device": ("Game.ipa", "Payload/Game.app/project.json"),
 }
 
 
@@ -88,6 +94,14 @@ def inspect_artifact(path):
             index = read_index(stream)
         if index.get("target") == target:
             return target, index, entrypoint
+    for target, (filename, manifest) in MOBILE_PACKAGES.items():
+        package = path / filename
+        if not plain_file(package):
+            continue
+        with ZipFile(package) as archive, archive.open(manifest) as stream:
+            index = read_index(stream)
+        if index.get("target") == target:
+            return target, index, package
     return None
 
 
@@ -113,6 +127,14 @@ def compatibility(target, index, entrypoint):
         return True, ""
     if target == "ios":
         return False, "Install with xcrun simctl on macOS"
+    if target == "ios-device":
+        return False, "Install the provisioned IPA on a registered device"
+    if target == "android":
+        if index.get("signature") == "unsigned":
+            return False, "Sign the APK before installing it on Android"
+        return False, "Install the APK with adb install -r"
+    if target == "android-bundle":
+        return False, "Use Google Play or bundletool to deliver installable APKs"
     current = {"Darwin": "macos", "Linux": "linux", "Windows": "windows"}.get(platform.system())
     if target != current:
         return False, "Different operating system"
@@ -160,6 +182,10 @@ def discover(project, revision):
             "revision": index["revision"], "current": index["revision"] == revision,
             "compatible": compatible, "reason": reason,
             "entrypoint": str(entrypoint) if entrypoint else None,
+            "buildId": index.get("buildId"), "signature": index.get("signature"),
+            "applicationId": index.get("applicationId"),
+            "applicationVersion": index.get("applicationVersion"),
+            "buildNumber": index.get("buildNumber"),
             "modified": path.stat().st_mtime_ns,
         })
 

@@ -37,7 +37,7 @@ Status **Draft for interview** · A requirement comes from the project brief. A 
 
 ### Accepted decisions
 
-- **Project icons.** Use the copper Rgine mark for the engine pages and as the fallback icon in game exports. A game can set its own icon in `game.toml`; web builds use the chosen icon as their favicon. Keep the cyan mark as an optional engine asset.
+- **Project icons.** Use the copper Rgine mark for the engine pages and as the fallback icon in game exports. Use Small for favicons and small native icons, and Big for larger native icons. A game can set its own icon in `game.toml`, and web builds use the chosen icon as their favicon. Keep the cyan mark as an optional engine asset.
 - **Consoles.** Define the platform interfaces now. Port to each console after an agreement with its vendor, with platform SDK code in private repositories. [Contract](architecture.md#closed-platforms).
 - **Global illumination.** Use precomputed lighting on web and mobile, and dynamic global illumination on desktop and consoles. [Tiers](architecture.md#rendering-tiers).
 - **View style per camera.** Set pixel-perfect or realistic on each camera, with an optional scene default. The developer required mixing both in one game and left the granularity open. The per-camera choice is an engine design decision and can change. [Contract](architecture.md#view-styles).
@@ -72,7 +72,7 @@ The [Rgine Gallery](../samples/gallery/README.md) holds the samples below in one
 - [Sunwake](../samples/gallery/game/sunwake/README.md) checks puzzles, targeting, a door with a collision change, sound and saved progress through a complete route.
 - [Lantern Isles](../samples/gallery/game/lantern-isles/README.md) checks platforming, mesh frames, a following camera and a pixel-perfect map beside a realistic view.
 - [Ember Depths](../samples/gallery/game/ember-depths/README.md) checks fast first-person movement, mouse capture, many enemies and shots driven by one script, and meshes with baked light.
-- [Crosswalk City](../samples/gallery/game/crosswalk-city/README.md) checks crowds of thousands of figures.
+- [Crosswalk City](../samples/gallery/game/crosswalk-city/README.md) checks a crowd of 1,200 people who each find their own way.
 - [Verdant Reach](../samples/gallery/game/verdant-walk/README.md) is the graphics benchmark. Every graphics feature must be used and measured there.
 - [Signal Vault](../fixtures/signal-vault/README.md) checks ordered first-person
   interactions, a gate with a lift animation and a persistent collision change,

@@ -143,10 +143,11 @@ trait GameModuleV1 {
 `TickInputV1` has the tick, phase (`Enter`, `Reload` or `Step`), scene and logical
 viewport size, scene data on enter or reload, controls, entity IDs, the main
 camera origin, direction, target and target properties. It also receives the
-controlled calendar, pointer events, lifecycle events and service results. A
+controlled calendar, pointer events with their ray into the world, lifecycle events and service results. A
 module with `module-states` reads the previous committed states of other modules.
 On a step that receives a save, `saved_checkpoint` holds its scene-owned data
-and `saved` is true. Its random stream depends only on the session seed,
+and `saved` is true. In a browser, `parameters` holds the declared
+[address parameters](architecture.md#address-parameters) on one step. Its random stream depends only on the session seed,
 module, phase and tick. It has no wall clock, path, GPU handle or engine reference.
 
 | Capability | Adds |
@@ -155,7 +156,8 @@ module, phase and tick. It has no wall clock, path, GPU handle or engine referen
 | `module-states` | Reads the previous committed states of other modules |
 | `poses` | Reads the poses of movable entities |
 | `checkpoint` | Can request a save or provide scene-owned checkpoint data as the scene owner |
-| `presentation` | Can set entity poses, frames and activation; cameras; sprites, tiles and crowds; and one sound |
+| `presentation` | Can set entity poses, frames, activation and material parameters, plus cameras and what they [fit](architecture.md#camera-areas), sprites, tiles, crowds and their single figures, particle bursts and one sound |
+| `physics` | Can command physics bodies, and save or restore the physics world |
 | `services` | Can request an optional service attempt and observe its result |
 | `timers` | Schedules and cancels scene-local one-shot timers and receives due IDs |
 | `asset-waits` | Waits for batches of scene assets and receives their IDs when resident |
@@ -176,6 +178,24 @@ One tick is one transaction:
 When a tick leaves the scene, requests for poses, camera and sound are dropped.
 A module's state outlives the scene, and the module continues with it in the next
 scene that lists it. Modules receive the suspend event, then pause until resume.
+
+### Material parameters
+
+Use `CommandV1::MaterialParams` along with the entity's pose or frame when
+animating a [game shader](architecture.md#game-material-shaders).
+
+```rust
+output.request(CommandV1::MaterialParams {
+    entity: "beacon".into(),
+    params: Map::from([("pulse".into(), MaterialParamV1::Number(0.5))]),
+})?;
+```
+
+The game registers the parameter and its default in `game.toml`. Use
+`MaterialParamV1::Vector` for a vector with the same number of components as
+that default. Parameters apply to the frame and appear under `materialParams`
+in snapshots. Send them each tick while an effect is active. Omitted values
+fall back to the authored entity settings and material defaults.
 
 ### Scene timers
 

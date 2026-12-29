@@ -1,14 +1,17 @@
 // Check that only controls take the pointer and that text is selectable only on request.
 import {launchChrome, patience} from "./browser-host.mjs";
 import assert from "node:assert/strict";
-import {spawn} from "node:child_process";
-import {cp, mkdtemp, rm, writeFile} from "node:fs/promises";
+import {execFileSync, spawn} from "node:child_process";
+import {cp, mkdtemp, readFile, rm, writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {createInterface} from "node:readline";
 
 const project = await mkdtemp(join(tmpdir(), "rgine-hud-pointer-"));
 await cp("fixtures/views", project, {recursive:true});
+// The game ignores this action, so its button stays in the HUD after a press.
+const manifest = join(project, "game.toml");
+await writeFile(manifest, (await readFile(manifest, "utf8")).replace('actions = ["jump"]', 'actions = ["jump", "idle"]'));
 await writeFile(join(project, "ui/views.html"), `<style>
 main{color:#fff;font:20px/1.4 system-ui}
 main>*{position:absolute;left:20px;width:360px;margin:0}
@@ -21,7 +24,9 @@ button{top:160px}
 <p class="code" data-selectable>Copyable words</p>
 <button data-action="jump">Button words</button>
 <div class="action" data-action="jump">Action words</div>
+<button data-action="idle" style="top:320px">Idle</button>
 <span data-bind="title" style="top:280px"></span>`);
+execFileSync("target/debug/rgine", ["--project", project, "modules", "build", "--target", "web"], {stdio:"ignore"});
 const server = spawn("target/debug/rgine", ["--project", project, "preview"], {stdio:["ignore", "pipe", "inherit"]});
 let browser;
 try {
@@ -43,7 +48,7 @@ try {
     });
     assert.equal(await under(".panel"), "canvas");
     assert.equal(await under(".panel p"), "canvas");
-    for (const control of ["button", ".action", ".code"]) assert.equal(await under(control), "itself", control);
+    for (const control of ["button[data-action=jump]", ".action", ".code"]) assert.equal(await under(control), "itself", control);
 
     await page.mouse.dblclick(50, 34);
     assert.equal(await selected(), "", "a double click selected plain text");
@@ -56,6 +61,15 @@ try {
     assert.equal(await selected(), "Copyable", "data-selectable text must be selectable");
     await page.keyboard.press("ControlOrMeta+A");
     assert.equal(await selected(), "Copyable words", "select all must take only selectable text");
+
+    // The mouse leaves no focus behind, so Space and Enter stay with the game.
+    const focused = () => page.evaluate(() => document.activeElement.closest("main button") !== null);
+    await page.locator("[data-action=idle]").click();
+    assert.equal(await focused(), false, "a clicked HUD button kept the keyboard");
+    // The keyboard keeps its place while it presses buttons.
+    await page.locator("[data-action=idle]").focus();
+    await page.keyboard.press("Enter");
+    assert.equal(await focused(), true, "a HUD button lost the keyboard after Enter");
     assert.deepEqual(errors, []);
     console.log("HUD pointer and text selection passed");
 } finally {

@@ -10,7 +10,15 @@ Keep the engine and game checkouts in separate repositories. To connect a siblin
 
 The selected game's ignored `.rgine/` directory is its local generated workspace. MCP screenshots go in `.rgine/captures/`, and revisioned-edit journals go in `.rgine/transactions/`; generated caches, logs, profiles, temporary staging, and builds use their corresponding subdirectories. Keep the authored project and its original assets outside this directory. The engine creates the directory layout and ignore entry on first write. Keep `.rgine/transactions` until all pending edits have been recovered. Removing the generated directory discards retry history and any journal needed for recovery.
 
-Release exports require a clean checkout at the project pin. Build the CLI and run the `tools/build-web` command from the project guide in that checkout. CLI preview, CLI export and MCP default to the linked engine's `target/web-host` even when launched from a game directory. An explicit `--host` selects another root containing the player variants. Release builds check the selected modules, receipt and staged bytes against the pin. Use `export --development` for local browser playtests, and combine it with `--allow-engine-override` only when intentionally testing dirty engine changes.
+Release exports require a clean checkout at the project pin. Build the CLI
+and the game's player in that checkout. For Rust projects, run
+`rgine modules build --target web` or queue the corresponding module job.
+The default host comes from the selected game and target for each export.
+An explicit `--host` overrides the ordinary browser player directory.
+Release builds check the selected modules, receipt and staged bytes against
+the pin. Use `export --development` for local browser playtests, and combine it
+with `--allow-engine-override` only when intentionally testing dirty engine
+changes.
 
 Expose three discovery paths so a fresh agent can work from the engine's actual schemas and state. MCP resources carry project context and API definitions. Tools perform queries and actions with typed inputs and outputs. Prompts provide reusable workflows users can select, such as changing gameplay, adding a scene, or diagnosing a frame regression. Include a generated project `AGENTS.md` pointing to the same versioned instructions and CLI commands for clients that surface MCP context differently. [MCP resources](https://modelcontextprotocol.io/specification/2025-11-25/server/resources), [MCP tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools), [MCP prompts](https://modelcontextprotocol.io/specification/2025-11-25/server/prompts).
 
@@ -23,6 +31,7 @@ Expose three discovery paths so a fresh agent can work from the engine's actual 
 | `rgine://project/assets`, `rgine://project/assets/{id}` | Asset catalog or one registered asset and its dependencies |
 | `rgine://project/tests`, `rgine://project/tests/{id}` | Scenario catalog or one parsed replay fixture |
 | `rgine://project/capabilities` | Target and module requirements, current profile, runtime capabilities, and export readiness |
+| `rgine://project/compatibility` | Authored format versions, engine pin, save namespace, and module state versions |
 | `rgine://project/scenes/{id}` | Scene hierarchy, properties, asset dependencies, and links to source files |
 | `rgine://session/{id}/diagnostics` | Latest applied revision, reload failures, logs, and bounded summaries of captures |
 
@@ -48,17 +57,30 @@ and `sprite_atlases`, the asset's `sprite_filter` and the `sprite` and
 `sprite_camera` results, then check `sprites` and `spriteCamera` in a
 preview snapshot. An invalid sprite rejects the tick or reload.
 
-For [CPU particle emitters](architecture.md#cpu-particle-emitters), inspect
+For [particle emitters](architecture.md#particle-emitters), inspect
 `scene.particles` and the `particleBurst` schema. A batch edit can use
 `{"op":"set_particles","scene":"room","particles":...}` to replace the
 configuration or pass null to remove it. Use `preview_snapshot` or
 `test_run` to inspect `particlePool` and `particleFirst`. `profile_run`
-reports sampled occupancy and overflow after the warmup.
+reports sampled occupancy and overflow after the warmup. For a GPU effect,
+set `particles.gpu` and use a rendered profile to read the backend and upload
+bytes. The same definition draws through the CPU path on the portable tier.
 
-For [distance LOD](architecture.md#mesh-level-of-detail), inspect
-`stream_distance_lod` in the scene schema. Use `preview_snapshot` to read
+For [streaming LOD](architecture.md#mesh-level-of-detail), inspect
+`stream_distance_lod` and `stream_screen_lod` in the scene schema. Use `preview_snapshot` to read
 the current mesh lease in `assets.owners.lod` and its contribution to
 `assets.residentBytes`.
+
+Use `set_graphics` with `scene` and a `graphics` object to author mesh surfaces,
+light and reflection probes, and post-processing together. Use a
+`replace_entity` operation in the same batch to bind surface IDs by mesh
+section. See the [material and lighting settings](architecture.md#realistic-materials).
+
+Use `set_custom_material` with `scene`, entity `id` and a `material` object
+with a registered shader ID and optional `params`. A null material clears
+the entity's local override and lets a prefab supply it. Include a source edit
+in the same batch when changing the WGSL. For the shared schema and shader
+input details, see [game material shaders](architecture.md#game-material-shaders).
 
 For [clip blending](architecture.md#clip-selection-and-blending), inspect
 `scene.skeletons` and the `clipPlay` schema. Read the selected clip, tick and
@@ -86,26 +108,68 @@ Version domain schemas and structured results independently of MCP transport neg
 
 List game-defined content schemas and fixture parameters in the project guide. A fixture can set viewport, insets, locale, input events, a controlled calendar, and fake provider results. Expose the applied parameters and report structured output such as a puzzle solution result or an economy timeline through the existing test commands.
 
+## Start a project through MCP
+
+Create the project folder and point the server at it with
+`rgine --project PATH mcp`. Call `project_create` with an optional `name`.
+The response includes the starter's revision and the next CLI commands.
+The server can inspect and edit Rust source before the first module build.
+
+1. Use `project_inspect` to read the current revision and queue a
+   `build_modules` task through `job_start` without a target. Restart the
+   server after the build so preview and replay use the linked game code.
+2. Use `import_plan` and `import_apply` for a source scene, or use the batch
+   and source tools to edit the starter. Call `preview_start` with an
+   optional `scene` and `seed`. Compatible scene and HUD edits can reload
+   with `preview_reload`. The running preview keeps its last accepted
+   revision when a candidate fails.
+3. Use `test_run` to replay the starter's `start` route, or supply another
+   declared scenario. After Rust edits, build and restart again. Give
+   `preview_start` a previously returned `saved` checkpoint to resume it
+   on the first tick of the new session.
+4. Queue `build_modules` with `target: "web"`, then use
+   `build_export_profile` with `profileName: "playtest"` and target
+   `web-static` or `itch-html5-zip`. Use the current revision for each job
+   and poll `job_status` for the artifact.
+
 ## Tool surface
 
 | Tool | Input and observable result |
 | --- | --- |
-| `project_inspect` | Request project summary, schemas, scenes, prefabs, assets, tests, or target capabilities. Return the requested view and current source revision. |
+| `project_create`, `project_recover` | Create the Rust starter in the bound directory or recover an interrupted project edit. |
+| `project_inspect` | Request project summary, schemas, scenes, prefabs, assets, tests, compatibility, or target capabilities. Return the requested view and current source revision. |
 | `project_plan_batch`, `project_apply_batch` | Review and commit changes across scenes, prefabs, Rust game code, shaders and HUDs. Inspect authored coordinates in `source-scenes/ID` and resolved coordinates in `scenes/ID`. |
 | `project_plan_edit`, `project_apply_edit` | Validate and commit a typed edit to an existing scene JSON field with an expected revision and operation ID. |
 | `project_plan_prefab_edit`, `project_apply_prefab_edit` | Validate and commit a typed edit to an existing prefab component field with an expected revision and operation ID. |
 | `project_read_source` | Read the current contents and revision of registered Rust, WGSL or HTML source. |
 | `project_plan_source`, `project_apply_source` | Plan and atomically commit a full source update. Plans return source hashes and project revisions. Rust edits require a successful build and a restart. HTML and WGSL edits are validated during planning. |
-| `preview_start`, `preview_reload`, `preview_stop` | Select a scene, profile, seed, or source revision. Report session ID, actual backend, applied revision, and status. |
+| `preview_start`, `preview_reload`, `preview_stop` | Start from an optional scene, seed and checkpoint. Reload compatible source changes into the current preview or release the session. |
 | `preview_step`, `preview_input`, `preview_snapshot` | Advance fixed ticks, inject declared game actions, inspect selected entities and UI, or capture a frame. Return applied revision and tick, state summary, and artifact references. |
 | `test_run` | Run a named scenario in the native simulator. Omit `target` for source replay, or supply a `cookTargets` value to test the derived files and see `bundleReads` with count and bytes. |
-| `profile_run` | Benchmark a named scenario with warmup and measured frames. Set `render` for offscreen submission timing, asset memory and supported GPU timestamps. Results include `renderRequested`, `renderAvailable`, `renderError`, backend and adapter. If no compatible graphics adapter exists, CPU samples still succeed and GPU metrics are null. Other renderer initialization errors remain failures. `performance` compares the report with the project's [limits](architecture.md#performance-budgets) for that scenario. Check `gpuTimestampSupported` and `gpuTimestampCoverage` before interpreting `gpuMs`. The `render_passes` scope includes planar reflections, sky and the main pass. |
-| `asset_cook` | Prepare a local bundle from the current project using a target from `cookTargets`. Return source revision, byte totals, settings, bundle digest, local index path, hits and misses. The `bootstrapBytes` and `bootstrapFiles` fields describe the initial content set before additional script-driven requests. See [profiles](architecture.md#project-profiles). |
+| `profile_run` | Benchmark a named scenario with warmup and measured frames. Optionally override `scene` and choose a `tier` when `render` is enabled. Reports include CPU subsystem timings and, when rendering is available, submission time, draw counts, asset and render target memory, backend and adapter. When a compatible graphics adapter is unavailable, CPU samples still succeed and GPU metrics are null. Check `gpuTimestampSupported` and `gpuTimestampCoverage` before interpreting `gpuMs`. GPU timings cover render passes through world composition. `performance` compares the report with the project's [scenario limits](architecture.md#performance-budgets). |
+| `asset_cook` | Prepare a local bundle from the current project using a target from `cookTargets`. Return source revision, byte totals, settings, bundle digest, local index path, hits and misses. Set `compareCache` to run cold and incremental cooks in a disposable cache and compare their bundle digests. The same option works on queued cook jobs. See [profiles](architecture.md#project-profiles). |
+| `lightmap_bake` | Bake a static mesh receiver with `scene`, `entity` and optional `size` (16–512, default 128). Return the source revision, hash, texel coverage and path to a linear PNG in `.rgine/cache`. Register the selected PNG as a project asset to use it in a surface. |
+| `icon_preview` | Draw the game's icon with Android's `circle`, `square` and `squircle` masks and as the PC app shows it (`native`). Return the source revision, the path of each PNG in `.rgine/captures`, and a sheet with the four in `sheetOrder`. See [icons](architecture.md#native-desktop-players). |
 | `android_device` | List ADB devices and running emulators with empty arguments. Supply `package` for a running app and optional `serial` and `logLines` for a bounded app log, CPU, memory, and Android UI frame snapshot. |
 | `error_explain` | Supply the `text` copied from an error window or log. Return the script file, line, column and function, the calling lines, and the engine functions of a panic. `symbols` names another [symbols folder](architecture.md#finding-the-cause-in-release-builds) than the project's `symbols/`. |
-| `import_plan`, `import_apply` | Preview or apply an authorized conversion plan. Return provenance, mappings, warnings, and actionable diagnostics. |
+| `import_plan`, `import_apply` | Plan and apply a versioned scene import inside the selected project. Return stable IDs, provenance and findings for unsupported source features. |
 | `build_export`, `job_status`, `job_cancel` | Queue a revision-pinned web-static or itch HTML5 export under `.rgine/builds`. Poll progress or request cancellation before publication. A completed job reports the artifact, total uncompressed bytes, the configured web budget if present, and an immutable `rgine://project/builds/JOB/project.json` manifest. An oversized export fails before publication. Release builds require a clean matching engine pin. |
 | `job_start`, `job_status`, `job_cancel` | Queue revision-pinned `test`, `profile`, `cook` or `build_modules` operations. Poll by the returned job ID. Duplicate operation IDs are idempotent for identical input in the current MCP session. |
+
+For a scene import, call `import_plan` with the adapter, its version, the
+project-relative original and the destination scene ID.
+
+```json
+{"adapter":"godot","adapterVersion":1,"source":"originals/stage.tscn","scene":"imported"}
+```
+
+Review the findings, then call `import_apply` with that input as `request` and
+copy `sourceHash`, `revision` and `nextRevision` from the plan. The same
+workflow applies to Unity text scenes and prefabs and Unreal glTF exports.
+If the source, its sidecar or the project has changed, plan again.
+If the import was interrupted, repeating the apply request recovers the
+journal and accepts an already committed result at the same candidate
+revision. See [adapter coverage](migration.md) for source formats and limits.
 
 `build_export_profile` queues one target from a named project build profile.
 Check `exportTargets` and `pendingExportTargets` in the capabilities resource
@@ -117,6 +181,13 @@ Supply `profileName`, `target`, `revision` and `operation`. Use
 `project_inspect` with `view: "build-profiles"` to discover valid selections.
 The job applies the profile's mode and target options and returns the same
 status and manifest as `build_export`.
+
+For a device IPA, queue `build_modules` with
+`{"kind":"build_modules","target":"ios","iosDevice":true}` and export
+`ios-device`. For Android, build the `android` player and export `android`
+for an APK or `android-bundle` for a signed release AAB. Start the build
+server with the appropriate signing environment. Tool requests and
+artifact manifests carry no signing credentials.
 
 For a development web build with live scene inspection, set `inspector: true`
 on `build_export` or set `inspector = true` in the named target options.

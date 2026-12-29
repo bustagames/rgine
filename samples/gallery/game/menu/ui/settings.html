@@ -1,5 +1,6 @@
 <style>
-main{box-sizing:border-box;height:100%;display:flex;flex-direction:column;align-items:center;gap:7vh;padding:18px 4vw 30px;background:radial-gradient(ellipse at top,#34406e,#141830 72%);color:#f6f3ff;font:500 15px/1.4 system-ui,sans-serif}
+main{background:radial-gradient(ellipse at top,#34406e,#141830 72%);color:#f6f3ff;font:500 15px/1.4 system-ui,sans-serif}
+.page{display:flex;flex-direction:column;align-items:center;gap:7vh;padding:18px 4% 30px}
 .bar{display:flex;align-items:center;justify-content:space-between;width:100%}
 h1{margin:0;font:800 24px/1 system-ui}
 h2{margin:0 0 12px;font:700 13px/1 system-ui;letter-spacing:.14em;text-transform:uppercase;color:#b7bfe6}
@@ -11,8 +12,9 @@ button{border:1px solid #6f7bb0;background:#232a4c;color:#f6f3ff;cursor:pointer}
 .languages button[aria-pressed="true"]{background:#4b5796;border-color:#f6f3ff}
 .languages button[aria-pressed="true"]::after{content:"✓";color:#ffe08a}
 button:focus-visible{outline:3px solid #fff2c9;outline-offset:3px}
-@media(max-height:420px){main{gap:12px;padding:10px 4vw}.languages{gap:6px}.languages button{height:42px}}
+@media(max-height:420px){.page{gap:12px;padding:10px 4%}.languages{gap:6px}.languages button{height:42px}}
 </style>
+<div class="page" data-safe-area>
 <div class="bar"><h1 data-l10n="settings">Settings</h1><button class="back" data-action="Escape" data-l10n="back">Back</button></div>
 <div class="panel"><h2 data-l10n="language">Language</h2>
 <div class="languages" role="group" aria-label="Language">
@@ -20,3 +22,4 @@ button:focus-visible{outline:3px solid #fff2c9;outline-offset:3px}
 <button data-locale="ar">العربية</button>
 <button data-locale="ja">日本語</button>
 </div></div>
+</div>

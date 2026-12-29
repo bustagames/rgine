@@ -194,7 +194,7 @@ Do not publish or edit `play/`.
 | [x] | `verdant-walk`, `lantern-isles` | `walk`, `finish` |
 | [x] | `sunwake` | `crossing`, `resume`, `first_save` |
 | [x] | `target-run` | `round`, `blocked`, `pause_retry`, `save_restore` |
-| [x] | `crosswalk-city` | `traffic`, `evening`, `gridlock` |
+| [x] | `crosswalk-city` | `traffic` |
 | [x] | `ember-depths` | `escape`, `fallen` |
 | [x] | `pocket-orchard` | `growth`, `fair`, `offline`, `provider`, `clock_rollback`, `save_migration` |
 | [x] | Cloudstep | `jump` passes in the full gallery |

@@ -26,11 +26,13 @@ button:active{background:#cf794d}.take{position:absolute;bottom:7%;right:6%;disp
 .menu{position:absolute;top:5%;left:50%;transform:translateX(-50%);min-height:0;padding:7px 13px;border:1px solid #ffdda4aa;border-radius:8px;background:#19162fbf;color:white;font:600 14px system-ui;cursor:pointer}
 </style>
 <div class="touch"><div data-stick="move" data-floating aria-label="Move"></div></div>
+<div class="focus"></div>
+<div data-safe-area>
 <div class="goal"><small>Sky sanctuary</small><span data-bind="objective"></span></div>
 <div class="count"><span data-bind="count"></span><span>/ 3</span><span class="gem"><span data-visible="has0"></span></span><span class="gem second"><span data-visible="has1"></span></span><span class="gem third"><span data-visible="has2"></span></span></div>
-<div class="focus"></div>
 <div class="notice" data-visible="message" data-bind="notice"></div>
 <div class="prompt" data-visible="focus" data-bind="prompt"></div>
 <div class="keys"><span><strong>WASD</strong> Move</span><span><strong>Mouse</strong> Look</span><span><strong>E</strong> Interact</span><span><strong>R</strong> Restart</span><span><strong>Esc</strong> Menu</span></div>
 <button class="menu" data-action="Escape">Menu</button>
 <button class="take" data-action="interact">Use</button>
+</div>

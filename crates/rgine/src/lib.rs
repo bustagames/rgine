@@ -1,6 +1,7 @@
 mod android_device;
 mod android_export;
 mod build;
+mod compatibility;
 mod cook;
 mod desktop_export;
 mod engines;
@@ -8,6 +9,7 @@ mod export;
 mod icons;
 mod import;
 mod jobs;
+mod lightmap;
 mod mcp;
 mod model_import;
 mod modules;
@@ -15,6 +17,7 @@ mod package_media;
 mod preview;
 mod profile;
 mod scaffold;
+mod signing;
 mod soak;
 mod symbols;
 mod toolchain;
@@ -71,8 +74,20 @@ enum Command {
     Guide,
     /// Print machine-readable project and replay schemas.
     Schemas,
+    /// Report file versions, save namespace and module state compatibility.
+    Compatibility {
+        /// Compare with a previous JSON report from this command.
+        #[arg(long)]
+        previous: Option<PathBuf>,
+    },
     /// Render the entry scene to a PNG using the local GPU.
     Capture {
+        /// Open an authored scene directly for this capture.
+        #[arg(long)]
+        scene: Option<String>,
+        /// Advance this many fixed ticks with idle input before capturing.
+        #[arg(long, default_value_t = 0, value_parser = clap::value_parser!(u32).range(0..=3600))]
+        ticks: u32,
         #[arg(long)]
         output: Option<PathBuf>,
         /// Draw on this rendering tier only: portable, standard or advanced.
@@ -83,7 +98,14 @@ enum Command {
     Cook {
         #[arg(long,default_value="web",value_parser=cook::parse_target)]
         target: rgine_runtime::CookTarget,
+        /// Compare a clean cook and an incremental cook in a disposable cache.
+        #[arg(long)]
+        compare_cache: bool,
     },
+    /// Bake a static receiver's UV lightmap into the ignored content cache.
+    BakeLightmap(lightmap::Request),
+    /// Draw the game's icon as a circle, square and squircle, and as the PC app shows it.
+    PreviewIcons,
     /// Compile the native Rust modules of the game.
     Modules {
         #[command(subcommand)]
@@ -102,10 +124,10 @@ enum Command {
         #[arg(long)]
         web_host: Option<PathBuf>,
     },
-    /// Cook and package a game build. The iOS target exports a development simulator app.
+    /// Cook and package a game build for the selected target.
     Export {
-        #[arg(long, default_value = "web", value_parser = cook::parse_target)]
-        target: rgine_runtime::CookTarget,
+        #[arg(long, default_value = "web", value_parser = build::parse_target)]
+        target: rgine_runtime::ExportTarget,
         /// Mark this export as a development build. Release exports require a clean pinned engine.
         #[arg(long)]
         development: bool,
@@ -150,7 +172,7 @@ enum Command {
     },
     /// Serve MCP tools and project resources over stdio.
     Mcp {
-        /// Browser host directory for MCP exports. Defaults to the engine checkout's target/web-host.
+        /// Override the browser host for ordinary MCP web exports.
         #[arg(long)]
         host: Option<PathBuf>,
     },
@@ -158,6 +180,9 @@ enum Command {
     Preview {
         #[arg(long, default_value_t = 0)]
         port: u16,
+        /// Open this scene directly with browser save storage disabled.
+        #[arg(long)]
+        scene: Option<String>,
         /// Defaults to the engine checkout's target/web-host.
         #[arg(long)]
         host: Option<PathBuf>,
@@ -189,6 +214,12 @@ enum Command {
         command: Option<Comparison>,
         #[arg(long)]
         scenario: Option<String>,
+        /// Start the scenario in a specific scene without editing game.toml.
+        #[arg(long)]
+        scene: Option<String>,
+        /// Select the tier for a rendered measurement.
+        #[arg(long, requires = "render", value_parser = parse_tier)]
+        tier: Option<rgine_runtime::Tier>,
         #[arg(long, default_value_t = 120)]
         warmup: u32,
         #[arg(long, default_value_t = 300)]
@@ -391,12 +422,33 @@ pub fn main() -> Result<()> {
             return Ok(());
         }
         Command::Schemas => workspace::schemas(),
-        Command::Capture { output, tier } => {
+        Command::Compatibility { previous } => {
+            let previous = previous
+                .map(|path| {
+                    let bytes = fs::read(path)?;
+                    Ok::<_, anyhow::Error>(serde_json::from_slice(&bytes)?)
+                })
+                .transpose()?;
+            compatibility::report(&workspace.load()?, &engine_status, previous)?
+        }
+        Command::Capture {
+            output,
+            tier,
+            scene,
+            ticks,
+        } => {
             let mut project = workspace.load()?;
+            if let Some(scene) = scene {
+                project.manifest.select_entry(&scene)?;
+            }
             if let Some(tier) = tier {
                 project.manifest.force_tier(tier)?;
             }
-            let game = rgine_runtime::Session::start(project, 0)?;
+            let mut game = rgine_runtime::Session::start(project, 0)?;
+            for _ in 0..ticks {
+                game.step(&rgine_runtime::Input::default())?;
+            }
+            rgine_render::ui_html::place_camera_areas(&mut game)?;
             let image = rgine_render::capture(&game)?;
             let output = output.unwrap_or_else(|| {
                 workspace
@@ -406,24 +458,38 @@ pub fn main() -> Result<()> {
             });
             workspace.artifacts()?;
             atomic_write(&output, &image.png)?;
-            json!({"path":output,"adapter":image.adapter,"backend":image.backend,"renderingTier":image.tier,
+            json!({"path":output,"scene":game.frame.scene,"tick":game.frame.tick,
+                "adapter":image.adapter,"backend":image.backend,"renderingTier":image.tier,
                 "revision":game.project.revision,"engine":engine_status.clone()})
         }
         Command::Mcp { host } => {
             eprintln!("Rgine engine selection: {engine_status}");
-            let host = web_host(host);
             return mcp::serve(workspace, engine_status, args.allow_engine_override, host);
         }
-        Command::Preview { host, port } => {
+        Command::Preview { host, port, scene } => {
             eprintln!("Rgine engine selection: {engine_status}");
             let host = web_host(host);
-            return preview::serve(workspace, &host, port);
+            return preview::serve(workspace, &host, port, scene.as_deref());
         }
-        Command::Cook { target } => {
-            let mut result = cook::run(&workspace, &workspace.load()?, target)?.report;
-            result["engine"] = engine_status.clone();
+        Command::Cook {
+            target,
+            compare_cache,
+        } => {
+            let project = workspace.load()?;
+            let mut result = if compare_cache {
+                cook::compare_cache(&workspace, &project, target, &jobs::Progress::default())?
+            } else {
+                cook::run(&workspace, &project, target)?.report
+            };
+            result["engine"] = if compare_cache {
+                export::artifact_engine(&engine_status)
+            } else {
+                engine_status.clone()
+            };
             result
         }
+        Command::BakeLightmap(request) => lightmap::bake(&workspace, request)?,
+        Command::PreviewIcons => icons::preview(&workspace)?,
         Command::Modules {
             command: modules::Request::Build(options),
         } => modules::build(&workspace, &engine_status, options)?,
@@ -447,20 +513,16 @@ pub fn main() -> Result<()> {
             symbols,
             host,
         } => {
-            use rgine_runtime::{BuildMode, BuildOptions, CookTarget, ExportTarget};
-            let target = match target {
-                CookTarget::Web if itch => ExportTarget::ItchHtml5Zip,
-                CookTarget::Web => ExportTarget::WebStatic,
-                CookTarget::Macos => ExportTarget::Macos,
-                CookTarget::Linux => ExportTarget::Linux,
-                CookTarget::Windows => ExportTarget::Windows,
-                CookTarget::Android => ExportTarget::Android,
-                CookTarget::Ios => ExportTarget::Ios,
-            };
+            use rgine_runtime::{BuildMode, BuildOptions, ExportTarget};
             ensure!(
                 target.is_web() || !(itch || encrypt_assets || version_label),
                 "--itch, --encrypt-assets and --version-label currently require the web target"
             );
+            let target = if itch {
+                ExportTarget::ItchHtml5Zip
+            } else {
+                target
+            };
             let build = build::Selection {
                 name: None,
                 target,
@@ -522,6 +584,8 @@ pub fn main() -> Result<()> {
         Command::Profile {
             command,
             scenario,
+            scene,
+            tier,
             warmup,
             frames,
             render,
@@ -534,9 +598,10 @@ pub fn main() -> Result<()> {
                 "--check applies to a new measurement"
             );
             enforce = check;
+            let load = || profile::select(workspace.load()?, scene.as_deref(), tier, render);
             let result = match command {
                 None if logs => profile::logging_cost(
-                    || workspace.load(),
+                    load,
                     &scenario.context("--scenario required")?,
                     warmup,
                     frames,
@@ -549,7 +614,7 @@ pub fn main() -> Result<()> {
                     serde_json::from_slice(&fs::read(candidate)?)?,
                 )?,
                 None => profile::profile(
-                    workspace.load()?,
+                    load()?,
                     &scenario.context("--scenario required")?,
                     warmup,
                     frames,

@@ -78,7 +78,8 @@ try {
             assert(stats.colors>=6,"empty stage "+label);
             if(label!==3)assert.equal(stats.mixed,0,"pixel grid stage "+label);
             const color=stats.rgb;
-            if(color)assert(color[0]>160 && color[2]<100,"fox or kart missing "+color);
+            // The gray cat, whose fur is slightly blue, or her red kart.
+            if(color)assert(label===8 ? color[0]>160 && color[2]<100 : color[0]<140 && color[2]>color[0],"cat or kart missing "+color);
         };
         // How much of the centre strip differs from the last numbered shot.
         const changed=async()=>page.evaluate(async png=>{
@@ -118,16 +119,16 @@ try {
             assert.deepEqual(await dimensions(),[768,672],"the canvas keeps the display resolution");
             assert.equal(await page.locator("canvas").getAttribute("data-backend"), mode==="webgl2"?"Gl":"BrowserWebGpu");
             const cards=()=>page.locator(".cards .card:visible").count();
-            assert.equal(await cards(),16,"the gallery starts with every game in one grid");
+            assert.equal(await cards(),17,"the gallery starts with every game in one grid");
             await page.locator('[data-action="filter_2d"]').click();await step(1);
-            assert.equal(await cards(),5,"2D covers only the two-dimensional games");
+            assert.equal(await cards(),6,"2D covers only the two-dimensional games");
             assert.equal(await page.locator('.cards [data-action="retro_1"]:visible').count(),1);
             assert.equal(await page.locator('.cards [data-action="retro_8"]:visible').count(),0);
             await page.locator('[data-action="filter_racing"]').click();await step(1);
             assert.equal(await cards(),2,"a new tag replaces the previous filter");
             assert.equal(await page.locator('.cards [data-action="retro_8"]:visible').count(),1);
             await page.locator('[data-action="filter_racing"]').click();await step(1);
-            assert.equal(await cards(),16,"toggling the selected tag restores all games");
+            assert.equal(await cards(),17,"toggling the selected tag restores all games");
             await shot("menu");
             for(let i=1;i<=9;i++){
                 await openSample(page,"retro_"+i,step);
@@ -212,11 +213,15 @@ try {
             await page.locator('.grid [data-action="retro_8"]').tap();
             await step(2);
             await shot("portrait-kart");
+            const turnHint = page.locator("rgine-turn-hint");
+            await turnHint.tap();
+            await turnHint.waitFor({state:"detached"});
+            const steering = await center("[data-stick]:not([data-floating])");
             const gas=await center('[data-button="hold"]:visible');
-            const middle={...stick,id:1};
+            const middle={...steering,id:1};
             const pedal={...gas,id:2};
             const steer=async dir=>{
-                await touch("touchMove",{...stick,x:stick.x+40*dir,id:1},pedal);
+                await touch("touchMove",{...steering,x:steering.x+40*dir,id:1},pedal);
                 await page.waitForFunction(direction=>{
                     const knob=parseFloat(document.querySelector("[data-stick]:not([data-floating])").style.getPropertyValue("--stick-x"));
                     return direction===0 ? Math.abs(knob)<1 : direction*knob>25;

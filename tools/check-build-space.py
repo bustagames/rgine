@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Occasionally remind engine developers to inspect growing build output."""
+"""Note the engine that is built, and remind developers of growing build output."""
 
+import hashlib
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -11,8 +13,35 @@ LIMIT_KIB = 30 * 1024 * 1024
 DAY = 24 * 60 * 60
 
 
+COMPILES = {"build", "b", "check", "c", "clippy", "test", "t", "run", "r", "rustc", "bench"}
+
+
+def data_folder() -> Path:
+    """The Rgine data folder, as in crates/rgine/src/engines/installed.rs."""
+    if os.name == "nt":
+        return Path(os.environ["LOCALAPPDATA"]) / "Rgine"
+    if sys.platform == "darwin":
+        return Path(os.environ["HOME"]) / "Library/Application Support/Rgine"
+    if data := os.environ.get("XDG_DATA_HOME"):
+        return Path(data) / "rgine"
+    return Path(os.environ["HOME"]) / ".local/share/rgine"
+
+
+def note_build(engine: Path) -> None:
+    """Leave the path for `rgine engines`, also when only a player is compiled."""
+    folder = data_folder() / "tools/builds"
+    folder.mkdir(parents=True, exist_ok=True)
+    name = hashlib.sha256(str(engine).encode()).hexdigest()[:16]
+    (folder / f"cargo-{name}.txt").write_text(str(engine), encoding="utf-8")
+
+
 def main() -> None:
     target = Path(sys.argv[1])
+    if len(sys.argv) > 2 and sys.argv[2] in COMPILES:
+        try:
+            note_build(target.parent.resolve())
+        except (OSError, KeyError):
+            pass  # The list is a convenience and must not hide the reminder.
     if not target.is_dir():
         return
     stamp = target / ".build-space-checked"

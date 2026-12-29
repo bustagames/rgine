@@ -1,12 +1,21 @@
 """Inspect the complete Git index or a prospective first commit, without staging here."""
 import argparse
 from pathlib import Path, PurePosixPath
+import re
 import subprocess
 import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PRIVATE = ROOT / "references" / "private-terms.txt"
+# The owner's public engine repository is part of the site and release tooling.
+# Other repositories under the same account still go through the private scan.
+PUBLIC_ENGINE_URL = re.compile(
+    rb"(?:" + b"|".join(map(re.escape, (
+        b"https://github.com/bustagames/rgine",
+        b"https://api.github.com/repos/bustagames/rgine",
+    ))) + rb")(?=[/#?\s\"'`<)]|$)"
+)
 
 
 def index_files(staged):
@@ -74,7 +83,7 @@ def main():
             print(f"Unexpected session artifact at position {count}")
             failed = True
         if terms:
-            content = data.lower()
+            content = PUBLIC_ENGINE_URL.sub(b"", data.lower())
             if any(t in name.lower().encode() or t in content for t in terms):
                 print(f"Private term in entry {count}, inspect locally before distribution")
                 failed = True

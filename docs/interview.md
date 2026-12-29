@@ -2,15 +2,30 @@
 
 Decisions so far: keep the engine, shipped samples, and tests game-agnostic; use open-source dependencies with permissive commercial-use licenses; defer the visual editor; and start with a Mac development preview plus desktop browser export. Keep engine and game code in separate repositories. During development, sibling checkouts are sufficient when Codex's MCP connection explicitly points the engine CLI at the game project. Commit the canonical engine repository and full Git commit ID as the project's version pin; machine-local checkout paths stay ignored. The first installable target, parity budgets, and device matrix remain open.
 
-**Logo and icons.** Use the copper logo as the engine default and the cyan version as an alternative. The engine page uses the logo as its favicon. A game export uses the copper icon unless the game declares its own; the selected icon also becomes a web build's favicon. The first project icon input is a square PNG in `game.toml`.
+**Logo and icons.** Use the copper logo as the engine default and the cyan version as an alternative. Use the Small page for favicons and native sizes below 64 pixels. Use the Big page for larger native sizes. A game can supply its own icon as a square PNG in `game.toml`.
 
-**Gallery menu tags.** Show all sixteen games in one grid, including games
-rendered on a pixel grid. A single selected tag filters the covers; choosing
+**Gallery menu tags.** Show all seventeen games in one grid, including games
+rendered on a pixel grid. A single selected tag filters the covers. Choosing
 it again or choosing All restores the full list. Offer only tags that match a
 current game. Sandbox can be added when a game fits it. Keep the keyboard and
 controller choice within the visible covers.
 
+**Gallery on phones.** Keep the menu and settings dynamic. Center the covers
+inside the safe area in both orientations and let players scroll them. Open
+games in landscape by default and keep Monster Match in portrait. On mobile
+players and touch browsers, show the rotation hint on entry when the device is
+held the other way.
+
 ## Round 1 · Workflow and authoring
+
+**Production graphics and scaling.** Keep surface bindings on scene entities
+and prefab components, with game-owned texture assets and engine-owned render
+passes. Grade world color before drawing the HUD. Use authored probe surfaces
+for the first dynamic bounce, with portable content based on baked maps.
+Stream movable mesh families using one main-camera selection per simulation
+tick. Require explicit opaque boxes for occlusion and retain shadow and
+reflection geometry. Use Verdant Reach's dedicated pilot scene for captures
+and budget measurements before making any threshold a release requirement.
 
 **Development agent roles.** Coordinate one acceptance case from the main
 Codex thread. Use Astra for architecture and independent review, Sol for
@@ -18,6 +33,32 @@ implementation, and Luna for bounded game-port tasks. The
 [handoff workflow](test-plan.md#codex-agent-handoff) keeps the engine and game
 changes in their own checkouts. Compare usage and rework on the first delegated
 case before expanding the workflow.
+
+### Effects authoring
+
+For Verdant Reach, emitter shape and timing are scene data, the signal's light
+response is WGSL source, and its motion and pulse come from Rust. Keep scene and
+material changes in revisioned CLI and MCP batches and use the development
+inspector for placement and live values. Use the existing HTML/CSS preview
+for HUD edits. This covers the pilot's current changes with shared schemas.
+Reversing a saved edit uses the prior values in a fresh batch so it can detect
+an intervening revision.
+
+Defer a full visual scene/UI editor. The pilot has no current requirement for
+layout handles, drag-and-drop asset authoring or a separate serialized undo
+stack. If those become necessary, add an editor over the same project
+documents and revisioned commands. Measure authoring and recovery time in
+the verification pass before reconsidering the scope.
+
+### Release candidate
+
+Keep the source pin as the boundary for updating a game. Report save and module
+declarations before changing the pin and verify installed upgrades against a
+prior checkpoint. Use an ignored temporary cache for clean cook comparisons.
+Keep candidate artifacts and evidence together so a reported result can name
+the exact commit or ZIP it exercised. Treat a hosted draft, physical-device
+runs, and measured performance as separate evidence gates. The candidate
+workflow stages artifacts for review. Publication uses the release workflow.
 
 | Question | Proposed default | What the answer determines |
 | --- | --- | --- |
@@ -330,6 +371,10 @@ through the animation and keep the original transition tick and version 2
 save format. Recover a compatible scene reload from its animation counter.
 Exercise a failed Rust rebuild separately with the small counter fixture.
 
+Consolidate the unreleased workflow, platform, graphics, scale, effects,
+and release-candidate work into the 0.4 series. Resume testing, validation
+and local commits. Record the acceptance evidence before publishing 0.4.
+
 ## Native game module decisions
 
 The project owner accepted the eight recommendations for M2.30 on 2026-12-24.
@@ -374,6 +419,15 @@ That keeps the input and motion reusable in other games. Landing on elevated
 platforms remains open for the separately planned second level. Verdant
 Reach keeps its procedural sky and gains a higher cloud layer and stronger
 atmosphere; the shared reflective water shader receives a softer close view.
+
+**Gallery protagonist.** The owner later replaced the foxes with a white and gray
+cat modeled on their own: gray cap, ears and fluffy tail, a white blaze, golden
+eyes, a pink nose with a small gray spot, and a blue collar. The 3D body stays the
+same; the ears and muzzle change. The 2D games redraw her in their pixel style.
+
+**Mascot.** The owner chose the same white and gray cat as the [mascot of the
+engine](mascot.md). An earlier draft of a different cat was dropped before it
+reached the repository. The logo stays as it is, and the mascot has no name yet.
 
 **Unified gallery samples.** The owner retired the Pocket Arcade grouping.
 Cloudstep, Cargo Cove, Prism Rush, Twin Posts, Pine Circuit, Foxglove, Sky

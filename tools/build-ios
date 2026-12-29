@@ -1,2 +1,6 @@
 #!/bin/sh
+if [ "${1:-}" = "--device" ]; then
+    shift
+    exec "$(dirname "$0")/build-desktop" ios-device "$@"
+fi
 exec "$(dirname "$0")/build-desktop" ios "$@"

@@ -3,7 +3,7 @@
 A room lists its walls (#), floor (-), deep water (~) and pads (.). The search
 pulls the crates away from the pads and keeps the start that needs the most
 pushes, so each puzzle can be solved and is as hard as its room allows. Rooms
-that already have crates ($) and a fox (@) are only solved. There, a crate
+that already have crates ($) and a cat (@) are only solved. There, a crate
 pushed into a gap (w) fills it.
 """
 from collections import deque
@@ -180,7 +180,7 @@ def solve(cells, gaps, pads, boxes, start):
 
 def hardest(cells, pads, pushes):
     """Pull the crates off the pads until `pushes` moves away or the farthest start."""
-    # One state for each area in which the fox can stand once all is delivered.
+    # One state for each area in which the cat can stand once all is delivered.
     seen, queue = set(), deque()
     left = cells - pads
     while left:

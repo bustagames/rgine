@@ -81,15 +81,10 @@ try {
             locale:{version:2,payload:{tag:"ja"}},localeSlot:{version:2,payload:{tag:"ja"}},
             migrationRolledBack:true,newerSchemaRejected:true});
         const bound = key => page.locator('[data-bind="' + key + '"]');
-        await page.keyboard.press("ArrowLeft");
-        await page.waitForFunction(() => document.querySelector("canvas").dataset.audio === "running", null, {timeout:5000 * patience});
-        assert.equal(await bound("column").innerText(), "0");
-        await page.waitForTimeout(80);
-        assert.deepEqual(await page.evaluate(()=>audioProbe),{decoded:1,started:1},
-            "one simulation sound event must decode and play only once");
-        await page.touchscreen.tap(436,100);
-        await page.waitForFunction(() => document.querySelector("[data-bind=column]")?.innerText === "3", null, {timeout:3000 * patience});
-        assert.equal(await bound("centerX").innerText(), "437");
+        // Read the pixels before any key. The arrow also moves the camera for as long as it
+        // is down, and a slow machine holds it for enough ticks to move the piece away.
+        await page.locator("rgine-loading").waitFor({state:"hidden"});
+        await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
         const png = await page.screenshot({path:join("target","probe-" + mode + ".png")});
         const samples = await page.evaluate(async bytes => {
             const bitmap = await createImageBitmap(new Blob([bytes], {type:"image/png"}));
@@ -100,6 +95,15 @@ try {
         for (const [index, expected] of [[0,[215,144,72,255]],[1,[13,18,25,255]]]) {
             assert(samples[index].every((v,i)=> Math.abs(v-expected[i]) <= 2), JSON.stringify(samples));
         }
+        await page.keyboard.press("ArrowLeft");
+        await page.waitForFunction(() => document.querySelector("canvas").dataset.audio === "running", null, {timeout:5000 * patience});
+        assert.equal(await bound("column").innerText(), "0");
+        await page.waitForTimeout(80);
+        assert.deepEqual(await page.evaluate(()=>audioProbe),{decoded:1,started:1},
+            "one simulation sound event must decode and play only once");
+        await page.touchscreen.tap(436,100);
+        await page.waitForFunction(() => document.querySelector("[data-bind=column]")?.innerText === "3", null, {timeout:3000 * patience});
+        assert.equal(await bound("centerX").innerText(), "437");
         await page.setViewportSize({width:400, height:800});
         await page.waitForFunction(() => document.querySelector("[data-bind=centerX]")?.innerText === "350", null, {timeout:3000 * patience});
         assert.deepEqual(errors, []);

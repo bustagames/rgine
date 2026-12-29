@@ -712,7 +712,7 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
         if number(&state["health"]) <= 0 {
             state["health"] = json!(0);
             state["lost"] = json!(true);
-            state["reason"] = json!("The fox needs a rest");
+            state["reason"] = json!("The cat needs a rest");
             state["summary"] = json!("Three quick strokes end with a spin. Shrines heal you.");
         }
         if near(

@@ -94,6 +94,35 @@ class Mesh:
                          for p, color in self.vertices]
         return self
 
+    def cut(self, field):
+        """Split the faces where the linear `field(x, y, z)` is zero. The surface looks the same."""
+        out = []
+        for i in range(0, len(self.vertices), 3):
+            corners, color = [p for p, _ in self.vertices[i:i + 3]], self.vertices[i][1]
+            levels = [0 if abs(v) < 1e-9 else v for v in (field(*p) for p in corners)]
+            for sign in (1, -1):
+                part = []
+                for k in range(3):
+                    a, b, p, q = levels[k - 1], levels[k], corners[k - 1], corners[k]
+                    if a * b < 0:
+                        part.append(tuple(u + (v - u) * a / (a - b) for u, v in zip(p, q)))
+                    if b * sign >= 0:
+                        part.append(q)
+                if any(v * sign > 0 for v in levels) or sign > 0 and not any(levels):
+                    for k in range(1, len(part) - 1):
+                        out += [(point, color) for point in (part[0], part[k], part[k + 1])]
+        self.vertices = out
+        return self
+
+    def painted(self, inside, color):
+        """Colour each face whose centre passes `inside(x, y, z)`."""
+        color = linear(color) if isinstance(color, str) else color
+        for i in range(0, len(self.vertices), 3):
+            corners = [p for p, _ in self.vertices[i:i + 3]]
+            if inside(*(sum(axis) / 3 for axis in zip(*corners))):
+                self.vertices[i:i + 3] = [(p, color) for p in corners]
+        return self
+
     def add(self, *others):
         for other in others:
             self.vertices += other.vertices

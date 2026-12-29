@@ -23,6 +23,8 @@ pub mod player;
 #[path = "../../../fixtures/contracts/gameplay/src/lib.rs"]
 mod test_contracts_game;
 #[cfg(not(target_arch = "wasm32"))]
+mod turn_hint;
+#[cfg(not(target_arch = "wasm32"))]
 mod ui_css;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ui_flow;

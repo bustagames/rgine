@@ -118,21 +118,24 @@ class Sheet:
             b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
 
 
-FOX = {"k": NIGHT, "o": "fa863b", "w": "fff0c7", "s": "a13e47", "r": "dc3c42", "y": GOLD, "b": "428bbd"}
-HEAD = ("..k.........k... .kok.......kok.. .kookkkkkkkook.. .kooyyyyoooook.. .kooooooooosok.. .koookoookooosk. "
-        ".kwookoookoowk.. ..kwwwkkwwwkk... ...kkwwwwkk..... ")
-BODY = ("..krrrrrrrrkk... .korkbbbybkrsk.. .kokkbbbbbk.kk.. ..kkkbbbbbkk.... ")
-FOX_FRAMES = [
-    HEAD + BODY + "...kookkkook.... ...kssk.kssk.... ...kkk..kkk.....",
-    HEAD + BODY + "....kookkokk.... ....kssk.kk..... ....kkk.........",
-    HEAD + "..krrrrrrrrkkkk. .korkbbbybkrsook .kokkbbbbbk.kkk. ..kkkbbbbbkk.... ..kookk.kkook... ..kssk...kssk... ..kkk.....kkk...",
-    HEAD + "kkkrrrrrrrrkkkk. kookbbbybkrsook. .kkkbbbbbbkkkk.. ...kbbbbbkk..... ...kookkook..... ..kssk.kssk..... ..kkk..kkk......",
+CAT = {"k": NIGHT, "g": "7c7989", "d": "5d5a6b", "w": "fbf8f4", "s": "cdc9d8", "p": "f29aa6", "y": GOLD, "c": "3f8fe0", "b": "ffd84a"}
+HEAD = ("..k.........k... .kgk.......kgk.. .kpgkkkkkkkgpk.. .kgggggwggggdk.. .kggggwwwgggdk.. "
+        ".kggykwwwykgdk.. .kggykwwwykwwk.. ..kwwwwpwdwwk... ...kkwwwwwkk.... ")
+BACK = ("..k.........k... .kgk.......kgk.. .kggkkkkkkkggk.. .kgggggggggggk.. .kgggggggggggk.. "
+        ".kgggggggggggk.. .kdgggggggggdk.. ..kwdgggggdwk... ...kkwwwwwkk.... ")
+CAT_FRAMES = [
+    HEAD + "..kkccbccckk.kk. .kwswwwwwswkkggk .kwswwwwwswkkggk ..kkwwwwwkkgggk. ...kwwkwwkkkkk.. ...kwsk.kwsk.... ...kkk..kkk.....",
+    HEAD + "..kkccbccckk.kk. .kwswwwwwswkkggk .kwswwwwwswkkggk ..kkwwwwwkkgggk. ....kwwkwkkkkk.. ....kwsk.kk..... ....kkk.........",
+    HEAD + "..kkccbccckkkkk. .kwswwwwwswwkggk .kwswwwwwskkkggk ..kkwwwwwkkgggk. ..kwwkk.kkwwkk.. ..kwsk...kwsk... ..kkk.....kkk...",
+    HEAD + "kkkkccbccckkkkk. kwwswwwwwswwkggk .kkkwwwwwkkkkggk ...kwwwwwk.kggk. ...kwwkkwwkkkk.. ..kwsk.kwsk..... ..kkk..kkk......",
+    BACK + "..kkccccccckk... .kwswwggdwswk... .kwswggggdswk... ..kkwggggdkk.... ...kwwggdwk..... ...kwskkkwsk.... ...kkk..kkk.....",
+    BACK + "..kkccccccckk... .kwswwggdwswk... .kwswggggdswk... ..kkwggggdkk.... ....kwwggdk..... ....kwskkk...... ....kkk.........",
 ]
 
 
-def fox(sheet, x, y, frame, flip=False):
-    """Frames: stand, step, jump, fall. The feet stand on row 15."""
-    sheet.sprite(x, y, FOX_FRAMES[frame], FOX, not flip)
+def cat(sheet, x, y, frame, flip=False):
+    """Frames: stand, step, jump, fall, and from behind stand and step. The feet stand on row 15."""
+    sheet.sprite(x, y, CAT_FRAMES[frame], CAT, not flip)
 
 
 def tilemap(tile, cell, width, rows, chunk=16, phase="background", id="ground"):

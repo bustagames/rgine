@@ -10,13 +10,13 @@ use crate::{
     ui_font,
     ui_html::{HudMarkupNode, OPEN_CONTROLS},
     ui_layout::{
-        HeldControl, HudControl, HudLayout, HudRect, PlacedHudNode, bound_runs, bound_text,
-        state_truthy,
+        HeldControl, HudControl, HudLayout, HudRect, HudScroll, PlacedHudNode, bound_runs,
+        bound_text, state_truthy,
     },
     ui_shape::{FontSet, Glyph, Shaper, has_rtl},
 };
 use anyhow::{Context, Result, ensure};
-use rgine_runtime::{HudValues, InputMapper, Localization, TextDirection, Viewport};
+use rgine_runtime::{HudValues, InputMapper, Localization, Region, TextDirection};
 use std::{
     collections::BTreeMap,
     rc::Rc,
@@ -27,7 +27,6 @@ use unicode_bidi::{BidiInfo, Level};
 
 /// `x' = a x + c y + e` and `y' = b x + d y + f`.
 pub type Matrix = [f32; 6];
-const IDENTITY: Matrix = [1., 0., 0., 1., 0., 0.];
 
 /// One thing to draw, in painting order. Colours are sRGB without
 /// premultiplied alpha, and lengths are physical pixels before `matrix`.
@@ -35,6 +34,8 @@ const IDENTITY: Matrix = [1., 0., 0., 1., 0., 0.];
 pub struct Paint {
     pub matrix: Matrix,
     pub opacity: f32,
+    /// Only the part inside this rectangle of the screen shows.
+    pub clip: Option<HudRect>,
     pub shape: Shape,
 }
 
@@ -111,6 +112,8 @@ pub(crate) struct State {
     pub pressed: bool,
     /// See [`Shown::contact`].
     pub contact: Option<HeldControl>,
+    /// How far its content moved up, in physical pixels.
+    pub scroll: f32,
     /// Replaces the content of the element.
     pub text: Option<String>,
 }
@@ -124,6 +127,8 @@ pub(crate) struct Source<'a> {
     pub inputs: Option<&'a InputMapper>,
     /// Held controls by node ID, with the offset of a stick's knob.
     pub contacts: Option<&'a BTreeMap<String, HeldControl>>,
+    /// See [`crate::ui_layout::HudPointerRouter::scrolls`].
+    pub scrolls: Option<&'a BTreeMap<String, f32>>,
 }
 
 impl Source<'_> {
@@ -145,6 +150,10 @@ impl Source<'_> {
         let contacts = self.contacts.filter(|_| !element.id.is_empty());
         let mut state = State {
             contact: contacts.and_then(|contacts| contacts.get(&element.id).copied()),
+            scroll: self
+                .scrolls
+                .and_then(|scrolls| scrolls.get(&element.id).copied())
+                .unwrap_or_default(),
             ..Default::default()
         };
         if let Some(localization) = self.localization {
@@ -191,12 +200,15 @@ impl Source<'_> {
     }
 }
 
+/// Where the HUD began, what it was made from and the result.
+type Drawn = ([u32; 2], Screen, Vec<State>, HudLayout);
+
 #[derive(Debug)]
 pub(crate) struct Flow {
     elements: Vec<Element>,
     sheet: Sheet,
     /// The last layout, because most frames change nothing in the HUD.
-    last: Mutex<Option<(Screen, Vec<State>, HudLayout)>>,
+    last: Mutex<Option<Drawn>>,
 }
 
 impl Clone for Flow {
@@ -257,7 +269,7 @@ impl Flow {
 
     pub fn layout(
         &self,
-        viewport: Viewport,
+        region: Region,
         scale: f32,
         source: &Source<'_>,
         fonts: &Arc<FontSet>,
@@ -266,6 +278,8 @@ impl Flow {
             scale.is_finite() && (0.25..=16.).contains(&scale),
             "invalid HUD display scale"
         );
+        let viewport = region.viewport;
+        let origin = [region.left, region.top];
         let [top, right, bottom, left] = viewport.insets;
         ensure!(
             top.saturating_add(bottom) < viewport.height
@@ -281,7 +295,8 @@ impl Flow {
         let states = self.elements.iter().map(|element| source.read(element));
         let states: Vec<_> = states.collect::<Result<_>>()?;
         let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some((old_screen, old_states, layout)) = last.as_ref()
+        if let Some((old_origin, old_screen, old_states, layout)) = last.as_ref()
+            && *old_origin == origin
             && *old_screen == screen
             && *old_states == states
         {
@@ -336,12 +351,18 @@ impl Flow {
                 builder: &builder,
                 paint: Vec::new(),
                 nodes: Vec::new(),
+                scrolls: Vec::new(),
+                areas: BTreeMap::new(),
+                clip: None,
             };
-            painter.paint(node, [0.; 2], IDENTITY, 1.)?;
+            let [x, y] = origin.map(|at| at as f32);
+            painter.paint(node, [0.; 2], [1., 0., 0., 1., x, y], 1.)?;
             output.paint = Arc::new(painter.paint);
             output.nodes = painter.nodes;
+            output.scrolls = painter.scrolls;
+            output.areas = painter.areas;
         }
-        *last = Some((screen, states, output.clone()));
+        *last = Some((origin, screen, states, output.clone()));
         Ok(output)
     }
 }
@@ -465,6 +486,18 @@ fn layout_style(style: &Computed, button: bool) -> taffy::Style {
             Position::Relative => taffy::Position::Relative,
             Position::Absolute => taffy::Position::Absolute,
             Position::Fixed => taffy::Position::Fixed,
+        },
+        overflow: taffy::Point {
+            x: if style.clip {
+                taffy::Overflow::Hidden
+            } else {
+                taffy::Overflow::Visible
+            },
+            y: match (style.scroll, style.clip) {
+                (true, _) => taffy::Overflow::Scroll,
+                (_, true) => taffy::Overflow::Hidden,
+                _ => taffy::Overflow::Visible,
+            },
         },
         inset: if style.position == Position::Static {
             taffy::Rect::auto()
@@ -1287,7 +1320,7 @@ pub fn shape_lines<'a>(
     fonts: &Arc<FontSet>,
 ) -> Vec<ShapedLine> {
     let mut style = Computed::initial(&Screen {
-        viewport: Viewport {
+        viewport: rgine_runtime::Viewport {
             width: 1,
             height: 1,
             insets: [0; 4],
@@ -1388,6 +1421,10 @@ struct Painter<'a> {
     builder: &'a Builder<'a>,
     paint: Vec<Paint>,
     nodes: Vec<PlacedHudNode>,
+    scrolls: Vec<HudScroll>,
+    areas: BTreeMap<String, HudRect>,
+    /// Where the boxes that are painted now can show.
+    clip: Option<HudRect>,
 }
 
 fn multiply(outer: Matrix, inner: Matrix) -> Matrix {
@@ -1495,6 +1532,7 @@ impl Painter<'_> {
         self.paint.push(Paint {
             matrix,
             opacity,
+            clip: self.clip,
             shape,
         });
     }
@@ -1513,6 +1551,7 @@ impl Painter<'_> {
             press: attribute("data-button").is_some_and(|kind| kind == "press"),
             control: HudControl::read(&element.attributes),
             opacity,
+            clip: self.clip,
             ..PlacedHudNode::empty(element.id.clone(), bounds(matrix, rect))
         });
     }
@@ -1553,11 +1592,39 @@ impl Painter<'_> {
             let attributes = element.map(|element| &builder.elements[element].attributes);
             let image = attributes.and_then(|attributes| attributes.get("data-image"));
             self.decorate(style, image, rect, matrix, opacity);
+            if let Some(name) = attributes.and_then(|all| all.get("data-camera-area")) {
+                crate::ui_layout::add_area(&mut self.areas, name, bounds(matrix, rect));
+            }
             if let Some(element) = *element {
                 self.place(element, rect, matrix, opacity);
             }
         }
-        let origin = [rect.x, rect.y];
+        let mut origin = [rect.x, rect.y];
+        let outer = self.clip;
+        let mut thumb = None;
+        if style.clip {
+            let inside = bounds(matrix, style.padding_box(snap(rect)));
+            let shown = outer.map_or(inside, |outer| inside.within(outer));
+            self.clip = Some(shown);
+            let range = layout.scroll_height().round();
+            if let Some(element) = element.filter(|_| style.scroll && range >= 1.) {
+                let offset = builder.states[element].scroll.clamp(0., range).round();
+                origin[1] -= offset;
+                self.scrolls.push(HudScroll {
+                    id: builder.elements[element].id.clone(),
+                    rect: shown,
+                    offset,
+                    range,
+                });
+                thumb = Some(scroll_thumb(
+                    style.padding_box(rect),
+                    offset,
+                    range,
+                    builder.screen.scale,
+                    style,
+                ));
+            }
+        }
         for child in builder.tree.children(node)? {
             if !builder.tree.style(child)?.position.is_out_of_flow() {
                 self.paint(child, origin, matrix, opacity)?;
@@ -1572,6 +1639,10 @@ impl Painter<'_> {
         for child in positioned {
             self.paint(child, origin, matrix, opacity)?;
         }
+        if let Some(thumb) = thumb {
+            self.push(matrix, opacity * 0.4, Shape::Box(thumb));
+        }
+        self.clip = outer;
         Ok(())
     }
 
@@ -1818,6 +1889,25 @@ impl Painter<'_> {
     }
 }
 
+/// A thin bar at the end of the lines that shows how far an element scrolled.
+fn scroll_thumb(rect: HudRect, offset: f32, range: f32, scale: f32, style: &Computed) -> BoxShape {
+    let width = 3. * scale;
+    let height = (rect.height * rect.height / (rect.height + range)).max(width);
+    let edge = if style.rtl { 0. } else { rect.width - width };
+    BoxShape {
+        rect: HudRect {
+            x: rect.x + edge,
+            y: rect.y + (rect.height - height) * offset / range,
+            width,
+            height,
+        },
+        radius: width / 2.,
+        border: [0.; 4],
+        border_color: [0.; 4],
+        fill: Fill::Color(style.color),
+    }
+}
+
 fn snap(rect: HudRect) -> HudRect {
     let (x, y) = (rect.x.round(), rect.y.round());
     HudRect {
@@ -1842,6 +1932,7 @@ fn union(a: HudRect, b: HudRect) -> HudRect {
 mod tests {
     use super::*;
     use crate::ui_html::HudDocument;
+    use rgine_runtime::Viewport;
     use serde_json::json;
     use std::{fs, path::Path};
 
@@ -1951,6 +2042,36 @@ p{margin:0}
     }
 
     #[test]
+    fn a_camera_area_takes_the_space_that_the_layout_leaves() {
+        let source = "<style>
+.column{position:absolute;inset:0;display:flex;flex-direction:column}
+.head{height:60px}.foot{height:30px}.play{flex:1}
+@media(max-width:300px){.head{height:90px}}
+</style><div class='column'><div class='head'></div>\
+<div class='play' data-camera-area='board'></div><div class='foot'></div></div>\
+<div data-visible='other'><div data-camera-area='other'>x</div></div>\
+<div data-camera-area='empty' style='height:0'></div>";
+        let hud = hud(source);
+        let areas = |screen: Viewport| {
+            let layout = hud.layout_state(screen, 1., &serde_json::json!({"other":false}));
+            layout.unwrap().camera_areas(screen)
+        };
+        assert_eq!(areas(SCREEN), [("board".into(), [0., 0.2, 1., 0.7])].into());
+        let narrow = Viewport {
+            width: 300,
+            ..SCREEN
+        };
+        assert_eq!(areas(narrow), [("board".into(), [0., 0.3, 1., 0.6])].into());
+        for name in ["", "a b", "é"] {
+            let source = format!("<div data-camera-area='{name}'></div>");
+            assert!(
+                HudDocument::parse(source.as_bytes(), &[]).is_err(),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
     fn text_wraps_and_collapses_like_a_document() {
         let lines = |width: u32, source: &str| {
             let source =
@@ -1982,6 +2103,94 @@ p{margin:0}
         let closed = show(json!({"score": 13, "open": false}));
         assert_eq!(text(&closed), "Score|13");
         assert_eq!(closed.action_at(button.x + 2., button.y + 2.), None);
+    }
+
+    #[test]
+    fn tall_content_scrolls_inside_its_box() {
+        use crate::ui_layout::{HudPointerRouter, MOUSE};
+        use rgine_runtime::{Pointer, PointerPhase};
+        let document = hud("<style>
+main{display:flex;flex-direction:column}
+.head{flex:none;height:60px}
+.list{min-height:0;overflow-y:auto;padding-bottom:10px}
+button{display:block;width:100%;height:80px;margin:0;padding:0;border:0}
+</style><div class='head'></div><div class='list'>
+<button data-action='go'>1</button><button data-action='go'>2</button>
+<button data-action='go'>3</button><button data-action='go'>4</button></div>");
+        let state = json!({});
+        let layout = |router: &HudPointerRouter| {
+            let scrolls = router.scrolls();
+            let source = crate::ui_html::HudSource {
+                state: (&state).into(),
+                localization: None,
+                selected: None,
+                inputs: None,
+                contacts: None,
+                scrolls: Some(&scrolls),
+            };
+            document.layout_native(SCREEN.into(), 1., source).unwrap()
+        };
+        let mut router = HudPointerRouter::default();
+        let first = layout(&router);
+        let area = &first.scrolls[0];
+        assert_eq!(area.rect.as_array(), [0., 60., 400., 240.]);
+        assert_eq!([area.offset, area.range], [0., 90.]);
+        assert!(first.paint.iter().any(|item| item.clip == Some(area.rect)));
+        // The hidden part of a button takes no clicks.
+        assert_eq!(first.action_at(20., 290.), Some("go"));
+        assert_eq!(first.action_at(20., 310.), None);
+
+        let send = |router: &mut HudPointerRouter, id, phase, y| {
+            let layout = layout(router);
+            let pointer = Pointer {
+                id,
+                phase,
+                x: 20.,
+                y,
+            };
+            let route = router.route(Some(&layout), pointer);
+            assert!(route.pointer.is_none(), "the scene must not see it");
+            route.action
+        };
+        // A short touch presses the button.
+        assert_eq!(send(&mut router, 2, PointerPhase::Down, 100.), None);
+        assert_eq!(send(&mut router, 2, PointerPhase::Move, 95.), None);
+        let action = send(&mut router, 2, PointerPhase::Up, 95.);
+        assert_eq!(action.as_deref(), Some("go"));
+        // A swipe scrolls instead, follows the finger and then glides.
+        send(&mut router, 2, PointerPhase::Down, 200.);
+        send(&mut router, 2, PointerPhase::Move, 190.);
+        send(&mut router, 2, PointerPhase::Move, 170.);
+        let place = |router: &HudPointerRouter| layout(router).scrolls[0].offset;
+        assert_eq!(place(&router), 20.);
+        router.sample(Some(&layout(&router)));
+        assert_eq!(send(&mut router, 2, PointerPhase::Up, 170.), None);
+        assert!(router.holds());
+        for _ in 0..300 {
+            router.sample(Some(&layout(&router)));
+        }
+        assert!(!router.holds());
+        assert!(place(&router) > 40. && place(&router) <= 90.);
+        // It stops at both ends.
+        send(&mut router, 3, PointerPhase::Down, 280.);
+        send(&mut router, 3, PointerPhase::Move, 270.);
+        send(&mut router, 3, PointerPhase::Move, 70.);
+        assert_eq!(place(&router), 90.);
+        send(&mut router, 3, PointerPhase::Cancel, 70.);
+        assert!(!router.holds());
+        // The mouse presses buttons and scrolls with its wheel.
+        send(&mut router, MOUSE, PointerPhase::Down, 100.);
+        send(&mut router, MOUSE, PointerPhase::Move, 130.);
+        assert_eq!(place(&router), 90.);
+        send(&mut router, MOUSE, PointerPhase::Up, 130.);
+        assert!(router.wheel(&layout(&router), [20., 100.], -500.));
+        assert_eq!(place(&router), 0.);
+        assert!(!router.wheel(&layout(&router), [20., 20.], 10.));
+        // The keyboard brings the selected button into view.
+        let shown = layout(&router);
+        assert!(!router.reveal(&shown, &shown.nodes[2]));
+        assert!(router.reveal(&shown, shown.nodes.last().unwrap()));
+        assert_eq!(place(&router), 80.);
     }
 
     fn languages() -> Localization {
@@ -2131,7 +2340,7 @@ p{margin:0;padding-inline-start:40px}
         let state = json!({});
         let show = |contacts: Option<&BTreeMap<String, HeldControl>>| {
             pad.layout_native(
-                SCREEN,
+                SCREEN.into(),
                 2.,
                 crate::ui_html::HudSource {
                     state: (&state).into(),
@@ -2139,6 +2348,7 @@ p{margin:0;padding-inline-start:40px}
                     selected: None,
                     inputs: None,
                     contacts,
+                    scrolls: None,
                 },
             )
             .unwrap()
@@ -2188,8 +2398,9 @@ p{margin:0;padding-inline-start:40px}
                 selected: None,
                 inputs: None,
                 contacts,
+                scrolls: None,
             };
-            let layout = pad.layout_native(SCREEN, 2., source).unwrap();
+            let layout = pad.layout_native(SCREEN.into(), 2., source).unwrap();
             // The middles of the ring and of the knob.
             let middles: Vec<_> = layout
                 .paint
@@ -2216,14 +2427,17 @@ p{margin:0;padding-inline-start:40px}
         assert_eq!(held, [[120., 140.], [130., 134.]]);
     }
 
-    /// Everything the samples use must also work without a browser.
+    /// Everything the fixtures use must also work without a browser.
     #[test]
-    fn sample_huds_use_only_supported_css() {
+    fn fixture_huds_use_only_supported_css() {
         fn visit(folder: &Path, count: &mut usize) {
             for entry in fs::read_dir(folder).unwrap() {
                 let path = entry.unwrap().path();
                 if path.is_dir() {
-                    visit(&path, count);
+                    // Builds under .rgine contain the web player's own page.
+                    if !path.ends_with(".rgine") {
+                        visit(&path, count);
+                    }
                 } else if path.extension().is_some_and(|kind| kind == "html") {
                     let source = fs::read_to_string(&path).unwrap();
                     let actions = source.split("data-action=\"").skip(1);
@@ -2237,8 +2451,8 @@ p{margin:0;padding-inline-start:40px}
             }
         }
         let mut count = 0;
-        let samples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../samples/gallery/game");
-        visit(&samples, &mut count);
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+        visit(&fixtures, &mut count);
         assert!(count >= 11);
     }
 }

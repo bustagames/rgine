@@ -122,7 +122,14 @@ try {
         const rejected = page.locator('#rgine-error button[data-error="resume"]');
         await rejected.click();
         await page.locator("#rgine-error").waitFor({state:"detached"});
-        await page.keyboard.press("ArrowLeft");
+        // The arrow also moves the camera while it is down. Release it within the same tick,
+        // so that the pixels below stay in place on a slow machine.
+        await page.evaluate(() => {
+            for (const type of ["keydown", "keyup"]) {
+                document.querySelector("canvas").dispatchEvent(
+                    new KeyboardEvent(type, {code:"ArrowLeft", key:"ArrowLeft", bubbles:true}));
+            }
+        });
         await waitCenter(250);
         await resize(0);
         await page.waitForFunction(() => document.querySelector("#status").textContent.includes("Invalid board size"), null, {timeout:5000 * patience});

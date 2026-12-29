@@ -5,58 +5,71 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Changelog · Rgine</title>
   <meta name="description" content="Changes in published Rgine releases.">
-  <link rel="icon" type="image/svg+xml" href="../assets/logo.svg?v=bfcdf7a0">
+  <link rel="icon" type="image/svg+xml" href="../assets/logo.svg?v=56fee0fd">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="bar">
     <nav class="wrap" aria-label="Main">
-      <a class="brand" href="../">Rgine</a>
+      <a class="brand" href="../"><img src="../assets/logo.svg?v=56fee0fd" width="224" height="271" alt="">Rgine</a>
       <a href="features.html">Features</a>
       <a href="roadmap.html">Roadmap</a>
       <a href="start.html">Get started</a>
-      <a href="https://github.com/bustagames/rgine/releases">GitHub releases</a>
+      <a href="https://github.com/bustagames/rgine">GitHub</a>
     </nav>
   </header>
   <main>
     <div class="wrap title">
       <h1>Changelog</h1>
+      <p>What changed in each version. For what comes next, see the <a href="roadmap.html">roadmap</a>.</p>
     </div>
-    <section class="wrap" aria-label="Published releases">
-      <ol class="release-map">
-        <li class="release" id="v0.3.8">
-          <div class="release-head">
-            <span class="release-number">0.3.8</span>
-          </div>
-          <div>
-            <h2>Gameplay scheduling and iteration</h2>
-            <ul>
-              <li>Rust modules can schedule scene-owned timers and wait for declared asset batches at fixed simulation ticks.</li>
-              <li>Sunwake uses both APIs for its altar sequence and preserves the original replay timing. The sequence matches on macOS, WebGPU and WebGL2.</li>
-              <li>A failed Rust rebuild leaves the running preview usable. A corrected build can resume a compatible checkpoint.</li>
-              <li>Web exports include the default Rgine favicon, and the home page shows the engine release and samples build versions.</li>
-            </ul>
-            <p><a href="https://github.com/bustagames/rgine/releases?q=v0.3.8">Find the 0.3.8 desktop downloads</a></p>
-          </div>
-        </li>
-        <li class="release" id="v0.2.20">
-          <div class="release-head">
-            <span class="release-number">0.2.20</span>
-            <time class="release-state" datetime="2026-12-28">December 28, 2026</time>
-          </div>
-          <div>
-            <h2>Rust gameplay and a unified gallery</h2>
-            <ul>
-              <li>Rust modules replace Rhai gameplay in test runners and shipped players.</li>
-              <li>All sixteen sample games share a single gallery with tag filters. The Rust port preserves the original replay routes and supports legacy gallery saves.</li>
-              <li>Games can configure email drafts for player error reports. Developers can preview and reclaim intermediate build storage through the CLI.</li>
-            </ul>
-            <p><a href="https://github.com/bustagames/rgine/releases/tag/v0.2.20%2Beb32df8">Download 0.2.20 for Windows, macOS, or Linux</a></p>
-          </div>
-        </li>
-      </ol>
+    <section class="wrap" aria-label="Versions">
+        <ol class="release-map">
+          <li class="release" id="v0.4">
+            <div class="release-head"><span class="release-number">0.4</span><time class="release-state" datetime="2026-12-29">December 29, 2026</time></div>
+            <div><h2>Richer graphics and a complete workflow</h2><ul>
+              <li>Several physically based materials on one model, HDR with tone mapping, bloom, and shadows from point and spot lights.</li>
+              <li>Area lights, baked lightmaps, light and reflection probes, and particles simulated on the graphics card.</li>
+              <li>Model detail follows the size on screen, and objects hidden behind others are skipped.</li>
+              <li>Create projects and import scenes from the command line or through an agent.</li>
+              <li>Packages for Android and iOS, with adaptive Android icons, a screen orientation for each scene and a hint to turn the phone.</li>
+              <li>Interfaces can scroll, and a web page's address can set options of a game.</li>
+              <li>Monster Match joins the gallery, which now fits phones and their camera cutouts.</li>
+              <li>A camera can keep the important part of a scene inside an area of the interface on every screen.</li>
+              <li>Crosswalk City simulates a crowd of up to 1,200 people and 70 cars, and Verdant Reach has natural materials and wildlife.</li>
+              <li>A white and gray cat is the new mascot, and stars in seven of the games.</li>
+            </ul><p>Tested on macOS and in Chrome. Tests on Windows, Linux, and Android and iOS devices are <a href="roadmap.html">still open</a>.</p></div>
+          </li>
+          <li class="release" id="v0.3">
+            <div class="release-head"><span class="release-number">0.3</span><time class="release-state" datetime="2026-12-28">December 28, 2026</time></div>
+            <div><h2>Timed gameplay and safer rebuilds</h2><ul>
+              <li>Rust games can schedule timers and wait for assets, with the same timing in every replay.</li>
+              <li>If a Rust change does not compile, the running preview stays open. After a fix, the game can resume from a compatible checkpoint.</li>
+              <li>Web exports include a default icon.</li>
+            </ul><p>Available from source. There is no separate download for this version.</p></div>
+          </li>
+          <li class="release" id="v0.2">
+            <div class="release-head"><span class="release-number">0.2</span><time class="release-state" datetime="2026-12-28">December 28, 2026</time></div>
+            <div><h2>Rust gameplay</h2><ul>
+              <li>Game rules are now written in Rust, which replaces the Rhai scripting language in every sample.</li>
+              <li>All sixteen samples share one gallery, with tags to filter by type. Existing saves keep working.</li>
+              <li>Games can use their own icon and offer players an email draft to report an error.</li>
+              <li>A command shows and frees the disk space used by old engine builds.</li>
+            </ul><p><a href="https://github.com/bustagames/rgine/releases/tag/v0.2.20%2Beb32df8">Download 0.2.20 for Windows, macOS or Linux</a></p></div>
+          </li>
+          <li class="release" id="v0.1">
+            <div class="release-head"><span class="release-number">0.1</span><time class="release-state" datetime="2026-12-24">December 24, 2026</time></div>
+            <div><h2>First public gallery</h2><ul>
+              <li>The Rgine Gallery opens in the browser.</li>
+              <li>Every sample gets original music and sound effects.</li>
+              <li>Touch controls, interfaces that scale with the screen, and smoother motion on fast displays.</li>
+              <li>A loading bar in every player, with assets loaded in parallel.</li>
+              <li>Smooth surface normals for imported 3D models.</li>
+            </ul></div>
+          </li>
+        </ol>
     </section>
   </main>
-  <footer><div class="wrap">Open source under the MIT license, for personal and commercial games.</div></footer>
+  <footer><div class="wrap foot"><p>Free and open source under the MIT license, for personal and commercial games.</p><p><a href="changelog.html">Changelog</a> <a href="https://github.com/bustagames/rgine">GitHub</a></p></div></footer>
 </body>
 </html>

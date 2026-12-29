@@ -1,0 +1,76 @@
+name: Release candidate evidence
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/check.yml
+    with:
+      candidate: true
+
+  packages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6.0.3
+        with:
+          fetch-depth: 0
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
+      - name: Prepare gallery candidate and evidence
+        run: |
+          mkdir -p target/candidate-packages target/candidate-evidence
+          python3 tools/licenses.py --report target/candidate-evidence/licenses.json
+          python3 tools/publish-gallery.py --itch target/candidate-packages/gallery.zip
+          project=target/pages/samples/gallery
+          target/debug/rgine --project "$project" compatibility > target/candidate-evidence/compatibility.json
+          target/debug/rgine --project "$project" cook --target web --compare-cache > target/candidate-evidence/cook-web.json
+          scratch="$(mktemp -d "$PWD/target/candidate-repeat-XXXXXX")"
+          trap 'rm -rf "$scratch"' EXIT
+          target/debug/rgine --project "$project" export --itch --output "$scratch/gallery.zip" --symbols target/pages-symbols
+          python3 tools/check-tree.py --zip target/candidate-packages/gallery.zip
+          python3 tools/test-itch-package.py target/candidate-packages/gallery.zip --compare "$scratch/gallery.zip" --report target/candidate-evidence/itch.json
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: candidate-gallery-package
+          path: target/candidate-packages/gallery.zip
+          if-no-files-found: error
+      - if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: candidate-evidence-package
+          path: target/candidate-evidence/
+          if-no-files-found: warn
+
+  summary:
+    needs: [checks, packages]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6.0.3
+      - uses: actions/download-artifact@v8.0.2
+        continue-on-error: true
+        with:
+          pattern: candidate-evidence-*
+          path: target/candidate-evidence
+      - env:
+          CANDIDATE_CHECKS: ${{ needs.checks.result }}
+          CANDIDATE_PACKAGES: ${{ needs.packages.result }}
+        run: |
+          mkdir -p target/candidate-evidence
+          python3 -c 'import json, os; print(json.dumps({"kind":"workflow","commit":os.environ["GITHUB_SHA"],"clean":True,"checks":os.environ["CANDIDATE_CHECKS"],"packages":os.environ["CANDIDATE_PACKAGES"]}))' > target/candidate-evidence/workflow.json
+          python3 tools/release-evidence.py target/candidate-evidence --commit "$GITHUB_SHA" > target/candidate-summary.json
+          {
+            echo '### Release candidate evidence'
+            echo '~~~json'
+            cat target/candidate-summary.json
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: candidate-summary
+          path: target/candidate-summary.json

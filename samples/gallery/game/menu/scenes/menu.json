@@ -1,6 +1,7 @@
 {
   "id": "menu",
   "version": 1,
+  "orientation": "dynamic",
   "gameplay": "gallery-menu",
   "fixed_camera": true,
   "music": {"asset": "music-menu", "gain": 0.17},
@@ -22,6 +23,7 @@
     "cover-leap",
     "cover-kart",
     "cover-grove",
+    "cover-monster-match",
     "menu-tick",
     "menu-back"
   ]

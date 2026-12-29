@@ -1,10 +1,12 @@
 # Gallery sound catalog
 
-The 64 effects below come from the [sound credits](SOUND-CREDITS.md). Lengths can differ. Each link
+The 80 effects below come from the [sound credits](SOUND-CREDITS.md), except the nine
+of Monster Match and seven of the eight of Verdant Reach. Those come from
+[two](game/monster-match/source/audio.py) [scripts](game/verdant-walk/source/audio.py). Each link
 opens the mono 32 kHz PCM16 WAV used by the player. These are edited game
 assets. We isolated individual takes, trimmed and faded the edges, balanced
 levels and combined layers such as the cork and its impact. The level and
-mesh generators do not rewrite audio. See the [17 music loops](audio.md)
+mesh generators do not rewrite audio. See the [18 music loops](audio.md)
 for scores, gain settings and a description of the action in each game.
 
 ## Find a sound
@@ -24,7 +26,14 @@ scenes load each file. A base name includes its numbered levels and
 | [water-sound](game/shared/assets/audio/water.wav) | `water-plot` | 1180 | Water patter on soil, sustained pour | orchard |
 | [water-short](game/pocket-orchard/assets/audio/water-short.wav) | `water-plot` | 920 | Second, lighter pour | orchard |
 | [caw](game/shared/assets/audio/caw.wav) | `caw` | 668 | Crow warning and takeoff | orchard |
-| [falls](game/verdant-walk/assets/audio/falls.wav) | `falls` | 5000 | Close waterfall splashing over stones | meadow |
+| [falls-loop](game/verdant-walk/assets/audio/falls-loop.wav) | `falls-loop` | 4000 | Waterfall over stones, repeated at the falls | meadow |
+| [bees-loop](game/verdant-walk/assets/audio/bees-loop.wav) | `bees-loop` | 2000 | Hive hum, repeated at the hive | meadow |
+| [shore-lap](game/verdant-walk/assets/audio/shore-lap.wav) | `shore-lap` | 2400 | Small waves on pebbles at the nearest shore | meadow |
+| [bird-wings](game/verdant-walk/assets/audio/bird-wings.wav) | `bird-wings` | 1000 | Wing beats of a bird that takes off | meadow |
+| [bird-alarm](game/verdant-walk/assets/audio/bird-alarm.wav) | `bird-alarm` | 650 | Sharp call before a bird leaves | meadow |
+| [bird-warbler](game/verdant-walk/assets/audio/bird-warbler.wav) | `bird-warbler` | 1070 | Warbler song | meadow |
+| [bird-tit](game/verdant-walk/assets/audio/bird-tit.wav) | `bird-tit` | 1135 | Two-note tit song | meadow |
+| [bird-thrush](game/verdant-walk/assets/audio/bird-thrush.wav) | `bird-thrush` | 1005 | Thrush phrase | meadow |
 | [menu-back](game/menu/assets/audio/menu-back.wav) | `menu-back` | 637 | Muted wooden return tap | menu |
 | [menu-tick](game/menu/assets/audio/menu-tick.wav) | `menu-tick` | 129 | Single muted selection click | menu |
 | [turn](game/shared/assets/audio/turn.wav) | `turn` | 446 | Brass ratchet detent | settings, hall, court, orchard, command |
@@ -80,6 +89,15 @@ scenes load each file. A base name includes its numbered levels and
 | [skid](game/shared/assets/audio/skid.wav) | `skid` | 1478 | Tire squeal | drive, kart |
 | [suspension](game/shared/assets/audio/suspension.wav) | `suspension` | 1869 | Heavy landing with gravel scatter | kart |
 | [lap](game/shared/assets/audio/lap.wav) | `lap` | 711 | Bell marks a lap | drive, kart |
+| [monster-match-1](game/monster-match/assets/audio/monster-match-1.wav) | `monster-match-1` | 340 | Bubble pop with a mallet note for a match | monsters |
+| [monster-match-2](game/monster-match/assets/audio/monster-match-2.wav) | `monster-match-2` | 340 | The same pop higher, for the first cascade | monsters |
+| [monster-match-3](game/monster-match/assets/audio/monster-match-3.wav) | `monster-match-3` | 340 | Second cascade | monsters |
+| [monster-match-4](game/monster-match/assets/audio/monster-match-4.wav) | `monster-match-4` | 340 | Third cascade | monsters |
+| [monster-match-5](game/monster-match/assets/audio/monster-match-5.wav) | `monster-match-5` | 340 | Every later cascade | monsters |
+| [monster-swap](game/monster-match/assets/audio/monster-swap.wav) | `monster-swap` | 130 | Quick rising whoosh for a selection or swap | monsters |
+| [monster-nope](game/monster-match/assets/audio/monster-nope.wav) | `monster-nope` | 300 | Low wobble when a swap makes no match | monsters |
+| [monster-win](game/monster-match/assets/audio/monster-win.wav) | `monster-win` | 1700 | Climbing mallets and a bright chord | monsters |
+| [monster-lose](game/monster-match/assets/audio/monster-lose.wav) | `monster-lose` | 1400 | Four falling whistle notes | monsters |
 
 ## Replace or reuse an effect
 

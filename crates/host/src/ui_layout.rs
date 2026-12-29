@@ -4,7 +4,7 @@
 
 use anyhow::{Result, ensure};
 use rgine_runtime::{
-    HudValues, InputMapper, Locale, Localization, Pointer, PointerPhase, Viewport,
+    HudValues, InputMapper, Locale, Localization, Pointer, PointerPhase, Region, Viewport,
 };
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -95,6 +95,8 @@ pub struct HudNode {
     /// State key of an `[x, y]` list that moves the node by authored pixels.
     pub shift: Option<String>,
     pub reference: Option<Reference>,
+    /// Name of the camera area that the node marks.
+    pub area: Option<String>,
     pub children: Vec<Self>,
 }
 
@@ -116,6 +118,7 @@ impl HudNode {
             opacity: None,
             shift: None,
             reference: None,
+            area: None,
             children: Vec::new(),
         }
     }
@@ -146,6 +149,17 @@ impl HudRect {
 
     pub fn contains(self, x: f32, y: f32) -> bool {
         x >= self.x && y >= self.y && x < self.x + self.width && y < self.y + self.height
+    }
+
+    /// The part inside another rectangle, without size if there is none.
+    pub fn within(self, other: Self) -> Self {
+        let (x, y) = (self.x.max(other.x), self.y.max(other.y));
+        Self {
+            x,
+            y,
+            width: ((self.x + self.width).min(other.x + other.width) - x).max(0.),
+            height: ((self.y + self.height).min(other.y + other.height) - y).max(0.),
+        }
     }
 }
 
@@ -212,6 +226,8 @@ pub type Runs = Vec<(usize, [f32; 4])>;
 pub struct PlacedHudNode {
     pub id: String,
     pub rect: HudRect,
+    /// Only the part inside this rectangle shows and takes pointers.
+    pub clip: Option<HudRect>,
     pub action: Option<String>,
     pub capture: bool,
     /// Activates on contact.
@@ -232,9 +248,25 @@ pub struct PlacedHudNode {
     pub opacity: f32,
 }
 
+/// An element whose content is taller than itself. All lengths are physical.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HudScroll {
+    pub id: String,
+    /// Where it shows its content.
+    pub rect: HudRect,
+    /// How far the content moves up, and the farthest it can.
+    pub offset: f32,
+    pub range: f32,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct HudLayout {
     pub nodes: Vec<PlacedHudNode>,
+    /// Outer elements come before the ones inside them.
+    pub scrolls: Vec<HudScroll>,
+    /// Visible elements with `data-camera-area`, by its value. The first one with a
+    /// name counts, so each version of a responsive layout can have its own.
+    pub areas: BTreeMap<String, HudRect>,
     /// What a HUD with document layout draws, below the nodes. Its own nodes
     /// only receive input.
     #[cfg(not(target_arch = "wasm32"))]
@@ -247,11 +279,28 @@ pub struct HudLayout {
 }
 
 impl PlacedHudNode {
+    /// Buttons and locale choices can also be operated without a pointer.
+    pub fn focusable(&self) -> bool {
+        self.rect.width > 0.
+            && self.rect.height > 0.
+            && match self.control {
+                Some(HudControl::Locale(_)) => true,
+                None | Some(HudControl::Hold) => self.action.is_some(),
+                _ => false,
+            }
+    }
+
+    /// Whether a pointer at this place is on the visible part.
+    pub fn hit(&self, x: f32, y: f32) -> bool {
+        self.rect.contains(x, y) && self.clip.is_none_or(|clip| clip.contains(x, y))
+    }
+
     /// A rectangle that draws nothing.
     pub fn empty(id: String, rect: HudRect) -> Self {
         Self {
             id,
             rect,
+            clip: None,
             action: None,
             capture: false,
             press: false,
@@ -274,6 +323,23 @@ impl PlacedHudNode {
 }
 
 impl HudLayout {
+    /// The camera areas in fractions of a display with this size.
+    pub fn camera_areas(&self, display: Viewport) -> rgine_runtime::CameraAreas {
+        let [width, height] = [display.width, display.height].map(|n| n.max(1) as f32);
+        let share = |rect: &HudRect| {
+            [
+                rect.x / width,
+                rect.y / height,
+                rect.width / width,
+                rect.height / height,
+            ]
+        };
+        let areas = self.areas.iter();
+        areas
+            .map(|(name, rect)| (name.clone(), share(rect)))
+            .collect()
+    }
+
     pub fn rect(&self, id: &str) -> Option<HudRect> {
         self.nodes
             .iter()
@@ -283,11 +349,10 @@ impl HudLayout {
 
     /// Later nodes are painted over earlier siblings and receive input first.
     pub fn action_at(&self, x: f32, y: f32) -> Option<&str> {
-        self.nodes.iter().rev().find_map(|node| {
-            (node.rect.contains(x, y))
-                .then_some(node.action.as_deref())
-                .flatten()
-        })
+        self.nodes
+            .iter()
+            .rev()
+            .find_map(|node| node.hit(x, y).then_some(node.action.as_deref()).flatten())
     }
 }
 
@@ -295,8 +360,28 @@ impl HudLayout {
 pub struct HudPointerRouter {
     pressed: BTreeMap<u32, String>,
     contacts: BTreeMap<u32, Contact>,
+    scrolls: BTreeMap<String, Scroll>,
+    drags: BTreeMap<u32, Drag>,
     /// Physical pixels in one authored pixel, or none for one.
     scale: Option<f32>,
+}
+
+/// The place of an element's content. It goes on for a while after a swipe.
+#[derive(Default)]
+struct Scroll {
+    offset: f32,
+    /// Physical pixels in the last tick.
+    speed: f32,
+    /// What fingers moved since the last tick.
+    moved: f32,
+}
+
+/// A pointer that landed in an element that scrolls.
+struct Drag {
+    area: String,
+    y: f32,
+    /// It moved far enough to scroll instead of pressing a button.
+    scrolls: bool,
 }
 
 /// What the HUD shows of a held control, in authored pixels.
@@ -368,6 +453,140 @@ impl HudPointerRouter {
     pub fn clear(&mut self) {
         self.pressed.clear();
         self.contacts.clear();
+        self.drags.clear();
+        for scroll in self.scrolls.values_mut() {
+            (scroll.speed, scroll.moved) = (0., 0.);
+        }
+    }
+
+    /// How far the content of each element moved up, in physical pixels.
+    pub fn scrolls(&self) -> BTreeMap<String, f32> {
+        let scrolls = self.scrolls.iter();
+        scrolls
+            .map(|(id, scroll)| (id.clone(), scroll.offset))
+            .collect()
+    }
+
+    /// Turn a mouse wheel. Returns whether an element at this place scrolls.
+    pub fn wheel(&mut self, layout: &HudLayout, [x, y]: [f32; 2], down: f32) -> bool {
+        let mut areas = layout.scrolls.iter().rev();
+        let Some(area) = areas.find(|area| area.rect.contains(x, y)) else {
+            return false;
+        };
+        let scroll = self.scrolls.entry(area.id.clone()).or_default();
+        scroll.offset = (area.offset + down).clamp(0., area.range);
+        scroll.speed = 0.;
+        true
+    }
+
+    /// Scroll as little as needed to show a node. Returns whether it moved.
+    pub fn reveal(&mut self, layout: &HudLayout, node: &PlacedHudNode) -> bool {
+        let mut areas = layout.scrolls.iter().rev();
+        let Some(area) = areas.find(|area| inside(&node.id, &area.id)) else {
+            return false;
+        };
+        let above = node.rect.y - area.rect.y;
+        let below = above + node.rect.height - area.rect.height;
+        let way = if above < 0. { above } else { below.max(0.) };
+        let offset = (area.offset + way).clamp(0., area.range);
+        let scroll = self.scrolls.entry(area.id.clone()).or_default();
+        *scroll = Scroll {
+            offset,
+            ..Default::default()
+        };
+        offset != area.offset
+    }
+
+    /// Follow a pointer that may scroll. Returns whether it belongs to the HUD.
+    fn swipe(&mut self, layout: Option<&HudLayout>, pointer: Pointer, scale: f32) -> bool {
+        match pointer.phase {
+            PointerPhase::Down => {
+                self.drags.remove(&pointer.id);
+                let mut areas = layout.iter().flat_map(|layout| layout.scrolls.iter().rev());
+                let Some(area) = areas.find(|area| area.rect.contains(pointer.x, pointer.y)) else {
+                    return false;
+                };
+                // A held control inside keeps its finger, and so does a button
+                // that lies over the element.
+                if self.contacts.contains_key(&pointer.id)
+                    || self
+                        .pressed
+                        .get(&pointer.id)
+                        .is_some_and(|node| !inside(node, &area.id))
+                    || self.drags.len() >= 64
+                {
+                    return false;
+                }
+                let scroll = Scroll {
+                    offset: area.offset,
+                    ..Default::default()
+                };
+                self.scrolls.insert(area.id.clone(), scroll);
+                let drag = Drag {
+                    area: area.id.clone(),
+                    y: pointer.y,
+                    scrolls: false,
+                };
+                self.drags.insert(pointer.id, drag);
+                true
+            }
+            PointerPhase::Move => {
+                let Some(drag) = self.drags.get_mut(&pointer.id) else {
+                    return false;
+                };
+                // The mouse has a wheel.
+                if pointer.id == MOUSE {
+                    return true;
+                }
+                if !drag.scrolls && (pointer.y - drag.y).abs() >= SWIPE_DISTANCE * scale {
+                    drag.scrolls = true;
+                    drag.y = pointer.y;
+                    self.pressed.remove(&pointer.id);
+                }
+                let mut areas = layout.iter().flat_map(|layout| &layout.scrolls);
+                if drag.scrolls
+                    && let Some(area) = areas.find(|area| area.id == drag.area)
+                    && let Some(scroll) = self.scrolls.get_mut(&drag.area)
+                {
+                    let from = scroll.offset;
+                    scroll.offset = (from + drag.y - pointer.y).clamp(0., area.range);
+                    scroll.moved += scroll.offset - from;
+                    drag.y = pointer.y;
+                }
+                true
+            }
+            PointerPhase::Up | PointerPhase::Cancel => {
+                let drag = self.drags.remove(&pointer.id);
+                if matches!(pointer.phase, PointerPhase::Cancel)
+                    && let Some(scroll) = drag
+                        .as_ref()
+                        .and_then(|drag| self.scrolls.get_mut(&drag.area))
+                {
+                    (scroll.speed, scroll.moved) = (0., 0.);
+                }
+                drag.is_some()
+            }
+        }
+    }
+
+    /// Let the content follow through after a swipe.
+    fn glide(&mut self, layout: Option<&HudLayout>) {
+        let scale = self.scale.unwrap_or(1.);
+        for (id, scroll) in &mut self.scrolls {
+            if self.drags.values().any(|drag| drag.area == *id) || scroll.moved != 0. {
+                scroll.speed = (scroll.speed + scroll.moved) / 2.;
+                scroll.moved = 0.;
+                continue;
+            }
+            let mut areas = layout.iter().flat_map(|layout| &layout.scrolls);
+            let area = areas.find(|area| area.id == *id);
+            let from = scroll.offset;
+            scroll.offset = (from + scroll.speed).clamp(0., area.map_or(0., |area| area.range));
+            scroll.speed *= GLIDE;
+            if scroll.offset == from || scroll.speed.abs() < 0.25 * scale {
+                scroll.speed = 0.;
+            }
+        }
     }
 
     /// Set the physical pixels in one authored pixel.
@@ -375,9 +594,10 @@ impl HudPointerRouter {
         self.scale = Some(scale);
     }
 
-    /// Whether any control is held.
+    /// Whether any control is held or content still moves.
     pub fn holds(&self) -> bool {
-        !self.contacts.is_empty()
+        let moves = |scroll: &Scroll| scroll.speed != 0. || scroll.moved != 0.;
+        !self.contacts.is_empty() || self.scrolls.values().any(moves)
     }
 
     /// The held controls by node.
@@ -398,6 +618,9 @@ impl HudPointerRouter {
 
     /// Read the held controls. One that no longer shows is released.
     pub fn sample(&mut self, layout: Option<&HudLayout>) -> HudHeld {
+        if self.holds() {
+            self.glide(layout);
+        }
         let mut held = HudHeld::default();
         let mut pressed = [[false; 2]; 2];
         self.contacts.retain(|_, contact| {
@@ -445,7 +668,7 @@ impl HudPointerRouter {
             nodes.find(|node| node.id == id)
         };
         let scale = self.scale.unwrap_or(1.);
-        let consumed = match pointer.phase {
+        let mut consumed = match pointer.phase {
             PointerPhase::Down => {
                 self.pressed.remove(&pointer.id);
                 self.contacts.remove(&pointer.id);
@@ -453,7 +676,7 @@ impl HudPointerRouter {
                     layout.nodes.iter().rev().find(|node| {
                         let control = node.control.as_ref();
                         (node.action.is_some() || control.is_some_and(HudControl::takes_pointers))
-                            && node.rect.contains(pointer.x, pointer.y)
+                            && node.hit(pointer.x, pointer.y)
                     })
                 });
                 if let Some(node) = target.filter(|_| self.pressed.len() < 64) {
@@ -499,7 +722,7 @@ impl HudPointerRouter {
                         let node = find(&id).filter(|node| {
                             !node.press
                                 && !matches!(node.control, Some(HudControl::Hold))
-                                && node.rect.contains(pointer.x, pointer.y)
+                                && node.hit(pointer.x, pointer.y)
                         });
                         action = node.and_then(|node| node.action.clone());
                         capture = node.is_some_and(|node| node.capture);
@@ -516,6 +739,7 @@ impl HudPointerRouter {
                 }
             }
         };
+        consumed |= self.swipe(layout, pointer, scale);
         HudPointerRoute {
             pointer: (!consumed).then_some(pointer),
             capture,
@@ -524,6 +748,20 @@ impl HudPointerRouter {
         }
     }
 }
+
+/// Whether a node lies inside an element. IDs are paths in the document.
+fn inside(node: &str, element: &str) -> bool {
+    let rest = node.strip_prefix(element);
+    rest.is_some_and(|rest| rest.starts_with('.'))
+}
+
+/// The pointer ID of the mouse in native players. Touches use the ones after it.
+pub const MOUSE: u32 = 1;
+
+/// Authored pixels that a finger moves before it scrolls.
+const SWIPE_DISTANCE: f32 = 8.;
+/// What remains of the speed of a swipe after each tick.
+const GLIDE: f32 = 0.95;
 
 /// Degrees that a look stick turns in one tick, as in the web player.
 const STICK_LOOK: f32 = 2.5;
@@ -556,6 +794,13 @@ fn axis(
     Ok((point, span))
 }
 
+/// Keep where an area shows. One without a size shows nothing.
+pub(crate) fn add_area(areas: &mut BTreeMap<String, HudRect>, name: &str, rect: HudRect) {
+    if rect.width > 0. && rect.height > 0. {
+        areas.entry(name.into()).or_insert(rect);
+    }
+}
+
 struct Placement<'a> {
     full: HudRect,
     safe: HudRect,
@@ -564,6 +809,7 @@ struct Placement<'a> {
     inputs: Option<&'a InputMapper>,
     seen: &'a mut BTreeSet<String>,
     output: &'a mut Vec<PlacedHudNode>,
+    areas: &'a mut BTreeMap<String, HudRect>,
 }
 
 pub(crate) fn state_truthy(value: Option<&Value>) -> bool {
@@ -674,6 +920,9 @@ fn place(
             height,
         }
     };
+    if let Some(name) = &node.area {
+        add_area(context.areas, name, rect);
+    }
     let opacity = match (context.state, node.opacity.as_deref()) {
         (Some(state), Some(key)) => {
             let value = state.get(key).and_then(Value::as_f64);
@@ -712,6 +961,7 @@ fn place(
     context.output.push(PlacedHudNode {
         id: node.id.clone(),
         rect,
+        clip: None,
         action: node.action.clone(),
         capture: node.capture,
         press: node.press,
@@ -752,13 +1002,17 @@ pub fn layout_hud(nodes: &[HudNode], viewport: Viewport) -> Result<HudLayout> {
     layout_hud_scaled(nodes, viewport, 1.)
 }
 
-pub fn layout_hud_scaled(nodes: &[HudNode], viewport: Viewport, scale: f32) -> Result<HudLayout> {
-    layout_hud_inner(nodes, viewport, scale, None, None, None)
+pub fn layout_hud_scaled(
+    nodes: &[HudNode],
+    region: impl Into<Region>,
+    scale: f32,
+) -> Result<HudLayout> {
+    layout_hud_inner(nodes, region.into(), scale, None, None, None)
 }
 
 pub fn layout_hud_localized(
     nodes: &[HudNode],
-    viewport: Viewport,
+    region: Region,
     scale: f32,
     state: HudValues<'_>,
     localization: Option<&Localization>,
@@ -779,12 +1033,12 @@ pub fn layout_hud_localized(
     } else {
         None
     };
-    layout_hud_inner(nodes, viewport, scale, Some(state), catalog, inputs)
+    layout_hud_inner(nodes, region, scale, Some(state), catalog, inputs)
 }
 
 fn layout_hud_inner(
     nodes: &[HudNode],
-    viewport: Viewport,
+    region: Region,
     scale: f32,
     state: Option<HudValues<'_>>,
     catalog: Option<(&Locale, &Locale)>,
@@ -794,20 +1048,22 @@ fn layout_hud_inner(
         scale.is_finite() && (0.25..=16.).contains(&scale),
         "invalid HUD display scale"
     );
+    let viewport = region.viewport;
+    let [x, y] = [region.left as f32, region.top as f32];
     let [top, right, bottom, left] = viewport.insets;
     ensure!(
         top.saturating_add(bottom) < viewport.height && left.saturating_add(right) < viewport.width,
         "invalid safe area"
     );
     let full = HudRect {
-        x: 0.,
-        y: 0.,
+        x,
+        y,
         width: viewport.width as f32,
         height: viewport.height as f32,
     };
     let safe = HudRect {
-        x: left as f32,
-        y: top as f32,
+        x: x + left as f32,
+        y: y + top as f32,
         width: (viewport.width - left - right) as f32,
         height: (viewport.height - top - bottom) as f32,
     };
@@ -821,6 +1077,7 @@ fn layout_hud_inner(
         inputs,
         seen: &mut seen,
         output: &mut output.nodes,
+        areas: &mut output.areas,
     };
     for node in nodes {
         place(node, full, false, 0, (scale, 1.), &mut context)?;

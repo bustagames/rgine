@@ -84,16 +84,6 @@ fn read_output(mut file: std::fs::File) -> Result<Output> {
     })
 }
 
-fn package_ok(package: &str) -> bool {
-    package.len() <= 255
-        && package.contains('.')
-        && package.split('.').all(|segment| {
-            let mut bytes = segment.bytes();
-            bytes.next().is_some_and(|c| c.is_ascii_alphabetic())
-                && bytes.all(|c| c.is_ascii_alphanumeric() || c == b'_')
-        })
-}
-
 pub fn run(request: Request) -> Result<Value> {
     let adb = Adb(std::env::var_os("RGINE_ADB").unwrap_or_else(|| "adb".into()));
     inspect(request, |args| adb.run(args))
@@ -110,7 +100,9 @@ fn inspect(request: Request, mut call: impl FnMut(&[&str]) -> Result<Output>) ->
         "serial and logLines require a package"
     );
     ensure!(
-        package.as_deref().is_none_or(package_ok),
+        package
+            .as_deref()
+            .is_none_or(rgine_runtime::valid_android_id),
         "invalid Android package ID"
     );
     let log_lines = log_lines.unwrap_or(80);

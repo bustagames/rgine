@@ -10,6 +10,9 @@ const MIB: u64 = 1024 * 1024;
 /// Bytes per vertex and per instance in the renderer's buffers.
 pub const GPU_VERTEX_BYTES: u64 = 36;
 pub const GPU_POSE_BYTES: u64 = 20;
+pub const GPU_PARTICLE_RECORD_BYTES: u64 = 96;
+/// The local lights that a scene's custom materials share.
+pub const GPU_MATERIAL_LIGHT_BYTES: u64 = 784;
 const BOX_VERTICES: u64 = 36;
 /// Decoded sounds hold two 32-bit samples per frame.
 pub(crate) const AUDIO_FRAME_BYTES: u64 = 8;
@@ -118,6 +121,15 @@ fn scene_gpu_bytes_for(scene: &Scene, assets: &Residency, frame: Option<&crate::
         .map(|image| image.rgba.len() as u64)
         .sum::<u64>();
     bytes += pixels(&scene.sky_image).map_or(0, |image| image.rgba.len() as u64);
+    let pattern = scene.play_area.as_ref().map(|area| &area.pattern);
+    bytes += pattern
+        .and_then(pixels)
+        .map_or(0, |image| image.rgba.len() as u64);
+    bytes += scene.graphics.texture_bytes(assets);
+    if let Some(config) = scene.particles.as_ref().filter(|config| config.gpu) {
+        // Reserve space for every spawn record plus the clock and viewport.
+        bytes += config.capacity as u64 * GPU_PARTICLE_RECORD_BYTES + 16;
+    }
     if let Some(image) = pixels(&scene.material_atlas) {
         let levels =
             u32::from(scene.material_mips).min((image.width | image.height).trailing_zeros());
@@ -125,11 +137,21 @@ fn scene_gpu_bytes_for(scene: &Scene, assets: &Residency, frame: Option<&crate::
             .map(|level| image.rgba.len() as u64 >> (2 * level))
             .sum::<u64>();
     }
-    let vertices = |id: &str| assets.mesh(id).map_or(0, |mesh| mesh.vertices.len() as u64);
+    if (scene.entities.iter()).any(|entity| entity.components.custom_material.is_some()) {
+        bytes += GPU_MATERIAL_LIGHT_BYTES;
+    }
+    let mut has_basis = false;
+    let mut vertices = |id: &str| {
+        assets.mesh(id).map_or(0, |mesh| {
+            has_basis |= !mesh.normals.is_empty();
+            mesh.vertices.len() as u64
+        })
+    };
     let mut geometry = 0;
     let mut movable = 0;
     // Movable entities with one mesh and surface share its vertices.
     let mut shared = BTreeSet::new();
+    let default_materials = std::collections::BTreeMap::new();
     let surface = |pbr: Option<Pbr>| {
         pbr.map(|pbr| [pbr.roughness, pbr.metallic, pbr.relief].map(f32::to_bits))
     };
@@ -141,7 +163,9 @@ fn scene_gpu_bytes_for(scene: &Scene, assets: &Residency, frame: Option<&crate::
     for (index, entity) in scene.entities.iter().enumerate() {
         let parts = &entity.components;
         if parts.custom_material.is_some() {
-            bytes += size_of::<[[f32; 4]; MAX_MATERIAL_PARAMS]>() as u64;
+            // Parameters and pose share a dynamically aligned uniform record.
+            bytes +=
+                (size_of::<[[f32; 4]; MAX_MATERIAL_PARAMS + 1]>() as u64).next_multiple_of(256);
         }
         if !entity.movable {
             geometry += match &parts.asset {
@@ -154,7 +178,14 @@ fn scene_gpu_bytes_for(scene: &Scene, assets: &Residency, frame: Option<&crate::
         movable += 1;
         let skin = entity.skin.as_ref().map(|_| index);
         let mut count = |id| {
-            if shared.insert((id, parts.material as u8, surface(parts.pbr), skin)) {
+            if shared.insert((
+                id,
+                parts.material as u8,
+                surface(parts.pbr),
+                &parts.mesh_materials,
+                skin,
+                parts.custom_material.is_some(),
+            )) {
                 geometry += vertices(id);
             }
         };
@@ -181,7 +212,14 @@ fn scene_gpu_bytes_for(scene: &Scene, assets: &Residency, frame: Option<&crate::
                 .chain(level_meshes(&member.lod))
             {
                 let plain = crate::Material::default() as u8;
-                if shared.insert((id, plain, surface(member.pbr), None)) {
+                if shared.insert((
+                    id,
+                    plain,
+                    surface(member.pbr),
+                    &default_materials,
+                    None,
+                    false,
+                )) {
                     geometry += vertices(id);
                 }
             }
@@ -191,6 +229,10 @@ fn scene_gpu_bytes_for(scene: &Scene, assets: &Residency, frame: Option<&crate::
         // Each camera picks its own levels of detail and has its own instances.
         let cameras = scene.views.len().max(1) as u64;
         bytes += geometry * GPU_VERTEX_BYTES + cameras * (movable + 1) * GPU_POSE_BYTES;
+        if has_basis {
+            // A scene with any smooth geometry shares one basis buffer.
+            bytes += geometry * size_of::<[f32; 7]>() as u64;
+        }
     }
     bytes
 }

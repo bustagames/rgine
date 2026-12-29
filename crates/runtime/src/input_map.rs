@@ -289,6 +289,12 @@ impl InputMapper {
         })
     }
 
+    /// Whether any player's controls use this physical key.
+    pub fn uses_key(&self, code: &str) -> bool {
+        let key = Key::Code(code.to_owned());
+        (0..self.seats.len()).any(|seat| self.owner(seat, &key).is_some())
+    }
+
     /// Take the state of every connected controller.
     pub fn gamepads(&mut self, connected: Vec<Gamepad>) {
         let gone: Vec<u32> = self

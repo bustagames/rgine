@@ -89,6 +89,8 @@ pub enum LocalLight {
         range: f32,
         #[serde(default = "default_intensity")]
         intensity: f32,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        shadows: bool,
         /// The light is off while this entity is hidden.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         entity: Option<String>,
@@ -102,7 +104,21 @@ pub enum LocalLight {
         direction: [f32; 3],
         inner_angle: f32,
         outer_angle: f32,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        shadows: bool,
         /// The light is off while this entity is hidden.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        entity: Option<String>,
+    },
+    Area {
+        position: [f32; 3],
+        color: [f32; 3],
+        range: f32,
+        #[serde(default = "default_intensity")]
+        intensity: f32,
+        direction: [f32; 3],
+        up: [f32; 3],
+        size: [f32; 2],
         #[serde(default, skip_serializing_if = "Option::is_none")]
         entity: Option<String>,
     },
@@ -115,8 +131,16 @@ fn default_intensity() -> f32 {
 impl LocalLight {
     /// The entity whose visibility switches this light.
     pub fn entity(&self) -> Option<&str> {
-        let (Self::Point { entity, .. } | Self::Spot { entity, .. }) = self;
+        let (Self::Point { entity, .. } | Self::Spot { entity, .. } | Self::Area { entity, .. }) =
+            self;
         entity.as_deref()
+    }
+
+    pub fn casts_shadows(&self) -> bool {
+        matches!(
+            self,
+            Self::Point { shadows: true, .. } | Self::Spot { shadows: true, .. }
+        )
     }
 
     pub(crate) fn validate(&self) -> Result<()> {
@@ -148,6 +172,27 @@ impl LocalLight {
                         && *outer_angle - *inner_angle >= 0.1
                         && (inner_angle.to_radians().cos() - outer_angle.to_radians().cos()) > 1e-6,
                     "invalid spot angles"
+                );
+                (position, color, range, intensity)
+            }
+            Self::Area {
+                position,
+                color,
+                range,
+                intensity,
+                direction,
+                up,
+                size,
+                ..
+            } => {
+                let normal = Vec3::from_array(*direction).try_normalize();
+                let up = Vec3::from_array(*up).try_normalize();
+                ensure!(
+                    normal
+                        .zip(up)
+                        .is_some_and(|(normal, up)| normal.dot(up).abs() < 0.999)
+                        && size.iter().all(|side| (0.001..=1e4).contains(side)),
+                    "invalid area light orientation or size"
                 );
                 (position, color, range, intensity)
             }

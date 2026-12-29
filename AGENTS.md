@@ -33,6 +33,9 @@ open questions and assumptions in [the interview](docs/interview.md).
 - Rgine is a general-purpose engine. Keep gameplay rules, content, branding,
   project IDs and service configuration in the game. Never branch in engine
   code on a particular game, sample, level, title, asset name or repository.
+- Keep the sample games out of the engine. Code, tests and assets under `crates/`,
+  `web/` and `assets/` never name a sample or read `samples/`; use fixtures there.
+  `tools/check-samples.py` enforces this as part of `tools/check`.
 - Keep personal projects and commercial game references out of every published
   file. This includes names, inspiration credits, paths, links, screenshots,
   prompts, reports, tests, fixtures, comments, examples, metadata, binaries,
@@ -119,10 +122,17 @@ open questions and assumptions in [the interview](docs/interview.md).
   package of features is finished and the patch on each iteration within it. Run
   `tools/bump-version.py patch` or `minor` once per change, right before it enters
   `main`. The major stays 0 until the checklist is complete.
-- Commit a build of the gallery only when the owner explicitly asks to update the
-  one on GitHub Pages. Then run `tools/publish-gallery.py --publish`, which replaces
-  `play/`. Keep every other build in ignored folders. See
-  [the steps](docs/architecture.md#gallery-on-github-pages).
+- Every release ships the [compile time of the engine](docs/build-times.md). Once the
+  version is committed, run `python3 tools/build-times.py measure` with no other build
+  running, then commit the record. A release without a record is
+  published too, and says that its build time was not measured.
+- `main` is the development branch and `release` is the branch for releases. Commit
+  finished work to `main`, or to a branch of its own when it could break `main`. A
+  push to `release` publishes the binaries and the gallery, so create, move or push
+  `release` only when the owner asks for a release.
+- The site on GitHub Pages comes from `release`. Do not commit a build of the gallery
+  to `play/` unless the owner explicitly asks for one. Keep every other build in
+  ignored folders. See [the steps](docs/architecture.md#gallery-on-github-pages).
 - For itch.io, produce a self-contained HTML5 ZIP with root `index.html`,
   relative URLs and required notices. Check the packaged build over HTTP,
   including input, audio activation and storage. Track hosted iframe validation

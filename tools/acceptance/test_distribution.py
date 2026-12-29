@@ -56,6 +56,32 @@ class Distribution(ProjectCase):
         fallback_html = (fallback / "index.html").read_text()
         self.assertRegex(fallback_html, r'href="favicon\.png\?v=[0-9a-f]{8}"')
 
+        border = {(111, 124, 145, 255), (147, 157, 172, 255), (183, 190, 200, 255)}
+        def has_border(data):
+            _, _, rows = self.decode_png(data)
+            return border <= {pixel for row in rows for pixel in row}
+
+        # A synthetic Windows host lets the quick lane inspect the packaged ICO.
+        pe = bytearray(64 + 24 + 112)
+        pe[:2], pe[60], pe[64:68], pe[68:70] = b"MZ", 64, b"PE\0\0", b"\x64\x86"
+        pe[84], pe[86], pe[88:90] = 112, 0x02, b"\x0b\x02"
+        (host / "rgine-player.exe").write_bytes(pe)
+        native = self.root.parent / "native-icons"
+        self.invoke("export", "--development", "--target", "windows", "--host", host,
+                    "--output", native)
+        ico = (native / "Game.ico").read_bytes()
+        entries = {}
+        for i in range(struct.unpack_from("<H", ico, 4)[0]):
+            entry = 6 + 16 * i
+            length, offset = struct.unpack_from("<II", ico, entry + 8)
+            entries[ico[entry] or 256] = has_border(ico[offset:offset + length])
+        self.assertEqual(entries, {16: False, 32: False, 48: False, 256: True})
+        self.assertTrue(has_border((native / "share/rgine/icon.png").read_bytes()))
+
+        variants = self.invoke("preview-icons")["variants"]
+        for path in variants.values():
+            self.assertTrue(has_border(Path(path).read_bytes()), path)
+
         import zlib
         def chunk(kind, data):
             return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
@@ -76,6 +102,103 @@ class Distribution(ProjectCase):
                             re.search(href, fallback_html).group(1))
         (self.root / "game/icon.png").write_bytes(b"invalid")
         self.invoke("validate", reject="game/icon.png")
+
+    def layered_icon(self, foreground, background=None, size=432):
+        """Write layers of one color with a marker outside the part that devices show."""
+        import zlib
+        def chunk(kind, data):
+            return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+        (self.root / "game").mkdir(exist_ok=True)
+        keys = ""
+        for name, color in (("foreground", foreground), ("background", background)):
+            if color is None:
+                continue
+            rows = b"".join(b"\0" + bytes([255, 0, 255, 255] if y < size // 12 else color) * size
+                            for y in range(size))
+            (self.root / f"game/{name}.png").write_bytes(
+                b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)) +
+                chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+            keys += f'icon_{name} = "game/{name}.png"\n'
+        return keys
+
+    def decode_png(self, data):
+        """Return the size and rows of RGBA pixels of an eight-bit PNG."""
+        import zlib
+        width, height, depth, color = struct.unpack_from(">IIBB", data, 16)
+        self.assertEqual((depth, color), (8, 6))
+        packed, at = b"", 8
+        while at < len(data):
+            length, kind = struct.unpack_from(">I4s", data, at)
+            if kind == b"IDAT":
+                packed += data[at + 8:at + 8 + length]
+            at += length + 12
+        raw, rows, previous = zlib.decompress(packed), [], bytes(4 * width)
+        for y in range(height):
+            start = y * (4 * width + 1)
+            filtering, row = raw[start], bytearray(raw[start + 1:start + 1 + 4 * width])
+            for i in range(len(row)):
+                left = row[i - 4] if i >= 4 else 0
+                up = previous[i]
+                corner = previous[i - 4] if i >= 4 else 0
+                if filtering == 4:
+                    guess = left + up - corner
+                    add = min((left, up, corner), key=lambda value: abs(guess - value))
+                else:
+                    add = (0, left, up, (left + up) // 2)[filtering]
+                row[i] = (row[i] + add) & 255
+            previous = bytes(row)
+            rows.append([tuple(row[i:i + 4]) for i in range(0, len(row), 4)])
+        return width, height, rows
+
+    def test_m2_1_layered_icons(self):
+        base = self.manifest
+        host = self.root.parent / "host"
+        host.mkdir()
+        for name in ("rgine_render.js", "rgine_render_bg.wasm", "NOTICES.txt"):
+            (host / name).write_text("synthetic export host")
+        self.manifest = self.layered_icon([255, 0, 0, 51], [0, 0, 255, 255]) + base
+        self.write()
+        output = self.root.parent / "layered"
+        self.invoke("export", "--development", "--host", host, "--output", output)
+        # Other targets get the visible part of both layers as one image.
+        width, height, rows = self.decode_png((output / "favicon.png").read_bytes())
+        self.assertEqual((width, height), (288, 288))
+        self.assertEqual({pixel for row in rows for pixel in row}, {(51, 0, 204, 255)})
+
+        first = self.invoke("preview-icons")
+        self.assertEqual(set(first["variants"]), {"circle", "square", "squircle", "native"})
+        paths = [Path(first["sheet"]), *map(Path, first["variants"].values())]
+        images = [path.read_bytes() for path in paths]
+        for path in paths:
+            path.unlink()
+        self.assertEqual(self.invoke("preview-icons"), first)
+        self.assertEqual([path.read_bytes() for path in paths], images)
+        corners = {}
+        for name, path in first["variants"].items():
+            width, height, rows = self.decode_png(Path(path).read_bytes())
+            self.assertEqual((width, height), (256, 256))
+            self.assertEqual(rows[128][128], (51, 0, 204, 255))
+            corners[name] = rows[0][0][3]
+        self.assertEqual(corners, {"circle": 0, "square": 255, "squircle": 0, "native": 255})
+
+        # Android paints black behind a missing background. Other targets keep it clear.
+        self.manifest = self.layered_icon([255, 0, 0, 51]) + base
+        self.write()
+        variants = self.invoke("preview-icons")["variants"]
+        center = {name: self.decode_png(Path(path).read_bytes())[2][128][128]
+                  for name, path in variants.items()}
+        self.assertEqual(center["square"], (51, 0, 0, 255))
+        self.assertEqual(center["native"], (255, 0, 0, 51))
+
+        (self.root / "game.toml").write_text('icon_background = "game/background.png"\n' + base)
+        self.invoke("validate", reject="icon_background needs icon_foreground or icon")
+        self.layered_icon([0, 0, 0, 255], size=600)
+        (self.root / "game.toml").write_text(
+            'icon_background = "game/background.png"\n' + self.manifest)
+        self.invoke("validate", reject="must have the same size")
+        self.layered_icon([0, 0, 0, 255], size=256)
+        (self.root / "game.toml").write_text(self.manifest)
+        self.invoke("validate", reject="square PNG from 432 to 2048")
 
     def test_m2_16_blender_models(self):
         import os
@@ -375,8 +498,8 @@ version_label = true
         self.assertEqual([item["target"] for item in result["artifacts"]],
                          ["web-static", "itch-html5-zip"])
         static, zipped = [Path(item["path"]) for item in result["artifacts"]]
-        builds = (self.root / ".rgine/builds").resolve()
-        self.assertTrue(static.is_relative_to(builds))
+        builds = self.root / ".rgine/builds"
+        self.assertTrue(any(parent.samefile(builds) for parent in static.parents))
         with zipfile.ZipFile(zipped) as archive:
             web = json.loads((static / "project.json").read_text())
             itch = json.loads(archive.read("project.json"))
@@ -539,10 +662,10 @@ version_label = true
 
     def test_m1_4_ui_scale(self):
         setting = '\n[ui_scale]\nwidth = 400\nheight = 800\nlock = "short"\n'
-        manifest = self.manifest + '\n[assets.ui-stage]\npath = "hud.html"\n'
         self.scene["required"] = ["ui-stage"]
         self.rust('''let x = input.controls.movement[0];
 state["strength"] = json!(if x > 0.45 && x < 0.55 { "half" } else { "other" });''')
+        manifest = self.manifest + '\n[assets.ui-stage]\npath = "hud.html"\n'
         # The second HUD fits the engine canvas and the first needs the page.
         page = ('<style>/* 50vw */.card,.wide,.phone{position:absolute}'
                 '.card{left:20px;top:10px;width:100px;height:50px;display:flex}'
@@ -870,7 +993,7 @@ greeting = "Pret"
                 exact = export(actual, f"{target}-exact")
                 self.assertEqual((exact["uncompressedBytes"], exact["maxUncompressedBytes"]), (actual, actual))
                 if target == "macos":
-                    self.assertEqual(exact["signature"], "adhoc" if sys.platform == "darwin" else None)
+                    self.assertEqual(exact["signature"], "adhoc" if sys.platform == "darwin" else "unsigned")
                 export(actual - 1, f"{target}-over", reject=f"package needs {actual} bytes, limit is {actual - 1}")
                 self.assertFalse((self.root / f".rgine/builds/{target}-over").exists())
 
@@ -900,9 +1023,10 @@ greeting = "Pret"
         self.assertEqual(export(actual)["uncompressedBytes"], actual)
         static = destination.with_suffix("")
         result = self.invoke("export", "--development", "--output", static)
-        self.assertEqual(result["uncompressedBytes"], actual)
-        self.assertEqual(sum(file.stat().st_size for file in static.rglob("*") if file.is_file()), actual)
-        manifest.write_text(source + f"\n[budgets.web]\nmax_uncompressed_bytes = {actual - 1}\n")
+        # The manifest of a folder names another target than the one of a ZIP.
+        loose = sum(file.stat().st_size for file in static.rglob("*") if file.is_file())
+        self.assertEqual(result["uncompressedBytes"], loose)
+        manifest.write_text(source + f"\n[budgets.web]\nmax_uncompressed_bytes = {loose - 1}\n")
         missing = static.with_name("over-budget-static")
         self.invoke("export", "--development", "--output", missing, reject="budget exceeded")
         self.assertEqual(set(destination.parent.iterdir()), {destination, static})
@@ -960,8 +1084,14 @@ greeting = "Pret"
         blob.write_bytes(edited)
         self.invoke("verify", "--package", out, reject="click.wav")
 
-    def check_native(self, target, magic):
+    def check_native(self, target, magic, settings="", layered=False):
         self.copy_project("fixtures/contracts")
+        if layered:
+            manifest = self.root / "game.toml"
+            icons = self.layered_icon([255, 0, 0, 51], [0, 0, 255, 255])
+            manifest.write_text(icons + manifest.read_text())
+        with (self.root / "game.toml").open("a", encoding="utf8") as manifest:
+            manifest.write(settings)
         out = self.root / ".rgine/builds" / target
         report = self.invoke("export", "--development", "--target", target, "--output", out)
         self.assertEqual(report["target"], target)
@@ -1399,30 +1529,47 @@ state["value"] = json!(value);''')
                 version, payload = db.execute(
                     "SELECT version,payload FROM slots WHERE name='checkpoint'").fetchone()
                 self.assertEqual(version, 1)
-                self.assertEqual(json.loads(payload), {"version": 2, "value": 8})
+                self.assertEqual({k:v for k,v in json.loads(payload).items() if k != "modules"},
+                                 {"version": 2, "value": 8})
                 db.execute("UPDATE slots SET version=2 WHERE name='checkpoint'")
             self.assertIn("newer checkpoint record", launch())
             with sqlite3.connect(databases[0]) as db:
-                version, payload = db.execute(
+                version, kept = db.execute(
                     "SELECT version,payload FROM slots WHERE name='checkpoint'").fetchone()
                 self.assertEqual(version, 2)
-                self.assertEqual(json.loads(payload), {"version": 2, "value": 8})
+                self.assertEqual(kept, payload)
         finally:
             removed = command("uninstall", device, bundle)
             self.assertEqual(removed.returncode, 0, removed.stderr)
 
     def test_m2_1_android(self):
-        report, apk_path = self.check_native("android", None)
+        report, apk_path = self.check_native(
+            "android", None, '\n[distribution]\norientation = "landscape"\n', layered=True)
         self.assertEqual(report["targetArch"], "aarch64")
         build_tools = max((Path(os.environ["ANDROID_HOME"]) / "build-tools").iterdir())
         badging = subprocess.check_output([build_tools / "aapt", "dump", "badging", apk_path], text=True)
         self.assertIn(f"package: name='{report['applicationId']}'", badging)
         self.assertIn("sdkVersion:'26'", badging)
         self.assertIn("icon='res/", badging)
+        activity = subprocess.check_output(
+            [build_tools / "aapt", "dump", "xmltree", apk_path, "AndroidManifest.xml"], text=True)
+        # sensorLandscape is 6 and the game category is 0.
+        self.assertRegex(activity, r"android:screenOrientation\(\w+\)=\(type 0x10\)0x6\b")
+        self.assertRegex(activity, r"android:appCategory\(\w+\)=\(type 0x10\)0x0\b")
+        self.assertRegex(activity, r"android:theme\(\w+\)=@0x")
+        resources = subprocess.check_output(
+            [build_tools / "aapt", "dump", "--values", "resources", apk_path], text=True)
+        for layer in ("icon", "icon_foreground", "icon_background"):
+            self.assertRegex(resources, rf"\S+:mipmap/{layer}\b")
+        for config in ("v28", "v30"):
+            self.assertRegex(resources, rf"config {config}:\s+resource \w+ \S+:style/Game")
         with zipfile.ZipFile(apk_path) as apk:
             names = set(apk.namelist())
             self.assertTrue(any(name.startswith("res/") and name.endswith("/icon.png")
                                 for name in names))
+            for file in ("icon.xml", "icon_foreground.png", "icon_background.png"):
+                self.assertTrue(any(name.startswith("res/mipmap-") and name.endswith(f"/{file}")
+                                    for name in names), file)
             self.assertIn("assets/rgine/project.json", names)
             self.assertIn("assets/rgine/NOTICES.txt", names)
             self.assertIn("lib/arm64-v8a/librgine_render.so", names)

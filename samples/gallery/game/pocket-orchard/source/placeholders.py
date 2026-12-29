@@ -7,6 +7,7 @@ import sys
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "shared/source"))
+from cats import BELL, COLLAR, DEEP, GOLD, GRAY, PINK, WHITE, markings  # noqa: E402
 from shapes import Mesh, linear, shade  # noqa: E402
 
 rng = random.Random(23)
@@ -19,8 +20,8 @@ FRUIT = {  # skin, leaves, trunk, blossom
     "cherry": ("b3123f", ("6fa548", "88ba58", "a3cc6c"), "6b3f3c", "ffa9c6")}
 GUESTS = {  # fur, belly, ears, clothes
     "rabbit": ("f1e6d6", "ffffff", "long", "4f8fd0"), "bear": ("9a6a48", "d9b48c", "round", "e2574c"),
-    "cat": ("8f95a8", "e9ebf2", "point", "f2b63c"), "pig": ("f4a9ad", "ffd3d2", "flop", "6ab58a"),
-    "fox": ("ee8140", "fff0d8", "point", "7a6bd0"), "mouse": ("c3b7ae", "f3e9e0", "round", "ef8bb0")}
+    "cat": ("4d4857", "f6f3ef", "point", "f2b63c"), "pig": ("f4a9ad", "ffd3d2", "flop", "6ab58a"),
+    "patches": (WHITE, "ffffff", "point", "7a6bd0"), "mouse": ("c3b7ae", "f3e9e0", "round", "ef8bb0")}
 
 
 def fruit(mesh, kind, x, y, z, size=1.):
@@ -78,11 +79,17 @@ def guest(kind, step=None, cheer=False, hat=False):
         mesh.add(arm.turned((side * .27, .74, 0), x=-bend * .8, z=side * (150 if cheer else 14)))
     mesh.round(0, .28, 0, [(0, .2), (.12, .29), (.34, .25), (.5, .15)], cloth, 11)
     mesh.ball(0, .5, -.14, .18, .19, .15, belly, 8, 5)
-    mesh.ball(0, 1.02, 0, .33, .29, .3, fur, 11, 7)
+    feline, face = kind in ("cat", "patches"), Mesh().ball(0, 1.02, 0, .33, .29, .3, fur, 11, 7)
+    if kind == "patches":  # the white and gray cat of the other games
+        markings(face, (0, 1.02, 0), (.33, .29, .3))
+        mesh.round(0, .755, 0, [(0, .19), (.02, .215), (.06, .215), (.08, .19)], COLLAR, 11).ball(0, .75, -.21, .045, .045, .04, BELL, 7, 5)
+    mesh.add(face)
     mesh.ball(0, .95, -.22, .15, .11, .15, belly, 8, 5)
-    mesh.ball(0, 1, -.36, .07 if kind == "pig" else .045, .045, .04, "c96a76" if kind in ("pig", "rabbit") else "3a2a2a", 7, 4)
+    mesh.ball(0, 1, -.36, .07 if kind == "pig" else .045, .045, .04, "c96a76" if kind in ("pig", "rabbit") else PINK if feline else "3a2a2a", 7, 4)
     for side in (-1, 1):
-        mesh.ball(side * .14, 1.08, -.255, .042, .06, .03, "241a1a", 6, 4)
+        if feline:
+            mesh.ball(side * .14, 1.08, -.25, .055, .065, .03, GOLD, 8, 5)
+        mesh.ball(side * .14, 1.08, -.275 if feline else -.255, .025 if feline else .042, .05 if feline else .06, .018 if feline else .03, "241a1a", 6, 4)
         if ears == "long":
             ear = Mesh().ball(side * .13, 1.55, .03, .085, .32, .05, fur, 7, 6).ball(side * .13, 1.55, -.012, .045, .23, .03, "f3b0b4", 6, 5)
             mesh.add(ear.turned((side * .13, 1.25, 0), z=-side * 10))
@@ -90,11 +97,13 @@ def guest(kind, step=None, cheer=False, hat=False):
             size = .19 if kind == "mouse" else .12
             mesh.ball(side * .26, 1.3, .03, size, size, .06, fur, 9, 5).ball(side * .26, 1.3, -.02, size * .6, size * .6, .03, belly, 7, 4)
         elif ears == "point":
-            mesh.round(side * .19, 1.22, .02, [(0, .12), (.26, 0)], fur, 5, .55)
+            tint = GRAY if kind == "patches" else fur
+            mesh.round(side * .19, 1.22, .02, [(0, .13), (.21, 0)], tint, 5, .55).round(side * .19, 1.235, -.02, [(0, .085), (.135, 0)], PINK, 5, .55)
         else:
             mesh.add(Mesh().ball(side * .24, 1.27, -.05, .12, .05, .1, fur, 7, 4).turned((side * .2, 1.25, 0), z=-side * 28))
-    if kind in ("fox", "cat"):
-        mesh.add(Mesh().ball(0, .42, .44, .09, .09, .26, fur, 7, 5).ball(0, .43, .66, .06, .06, .1, belly, 6, 4).turned((0, .4, .2), x=-28))
+    if feline:
+        brush, tip = (GRAY, DEEP) if kind == "patches" else (fur, fur)
+        mesh.add(Mesh().ball(0, .42, .44, .09, .09, .26, brush, 7, 5).ball(0, .43, .66, .06, .06, .1, tip, 6, 4).turned((0, .4, .2), x=-28))
     else:
         mesh.ball(0, .42, .28, .09, .09, .09, belly, 6, 4)
     if hat:

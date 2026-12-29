@@ -60,16 +60,30 @@ enum Task {
     },
     Profile {
         scenario: String,
+        scene: Option<String>,
+        tier: Option<rgine_runtime::Tier>,
         warmup: Option<u32>,
         frames: Option<u32>,
         render: Option<bool>,
     },
     Cook {
         target: CookTarget,
+        #[serde(
+            default,
+            rename = "compareCache",
+            skip_serializing_if = "std::ops::Not::not"
+        )]
+        compare_cache: bool,
     },
     /// Compile the native modules, without a target into the program that tests use.
     BuildModules {
         target: Option<CookTarget>,
+        #[serde(
+            default,
+            rename = "iosDevice",
+            skip_serializing_if = "std::ops::Not::not"
+        )]
+        ios_device: bool,
     },
     #[schemars(skip)]
     #[serde(skip_deserializing)]
@@ -216,7 +230,7 @@ impl Job {
         &self,
         workspace: &Workspace,
         allow_override: bool,
-        host: &std::path::Path,
+        host: Option<&std::path::Path>,
     ) -> Result<Value> {
         let progress = Progress(Some(self.state.clone()));
         progress.step("verify", 0, 1)?;
@@ -271,7 +285,7 @@ impl Job {
                 workspace,
                 &project,
                 &engine,
-                (build.target.is_web() && !build.options.inspector).then_some(host),
+                host.filter(|_| build.target.is_web() && !build.options.inspector),
                 &output,
                 &progress,
             )?;
@@ -285,24 +299,34 @@ impl Job {
                 seed,
                 target,
             } => cook::test_project(workspace, project, scenario, *seed, *target, &progress)?,
-            Task::BuildModules { target } => {
+            Task::BuildModules { target, ios_device } => {
                 progress.step("compile", 0, 0)?;
                 let options = modules::Build {
                     target: *target,
+                    ios_device: *ios_device,
                     ..Default::default()
                 };
-                modules::build(workspace, &engine, options)?
+                modules::build_at(workspace, &engine, options, Some(&self.request.revision))?
             }
-            Task::Cook { target } => {
-                cook::run_with_progress(workspace, &project, *target, &progress)?.report
+            Task::Cook {
+                target,
+                compare_cache,
+            } => {
+                if *compare_cache {
+                    cook::compare_cache(workspace, &project, *target, &progress)?
+                } else {
+                    cook::run_with_progress(workspace, &project, *target, &progress)?.report
+                }
             }
             Task::Profile {
                 scenario,
+                scene,
+                tier,
                 warmup,
                 frames,
                 render,
             } => profile::measure(
-                project,
+                profile::select(project, scene.as_deref(), *tier, render.unwrap_or(false))?,
                 scenario,
                 warmup.unwrap_or(120),
                 frames.unwrap_or(300),
@@ -315,7 +339,7 @@ impl Job {
         Ok(result)
     }
 
-    fn execute(&self, workspace: &Workspace, allow_override: bool, host: &std::path::Path) {
+    fn execute(&self, workspace: &Workspace, allow_override: bool, host: Option<&std::path::Path>) {
         {
             let mut state = self.state.lock().unwrap();
             if state.status == Status::Cancelled {
@@ -356,14 +380,14 @@ pub struct Jobs {
 }
 
 impl Jobs {
-    pub fn new(root: PathBuf, allow_override: bool, host: PathBuf) -> Result<Self> {
+    pub fn new(root: PathBuf, allow_override: bool, host: Option<PathBuf>) -> Result<Self> {
         let (tx, rx) = mpsc::sync_channel::<Arc<Job>>(CAPACITY);
         let worker = thread::Builder::new()
             .name("rgine-jobs".into())
             .spawn(move || {
                 let workspace = Workspace(root);
                 for job in rx {
-                    job.execute(&workspace, allow_override, &host);
+                    job.execute(&workspace, allow_override, host.as_deref());
                 }
             })?;
         Ok(Self {

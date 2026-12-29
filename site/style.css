@@ -21,9 +21,13 @@ nav {display:flex; flex-wrap:wrap; align-items:center; gap:0 26px}
 nav a {padding-block:12px; color:inherit; text-decoration:none; font-size:16px}
 nav a:hover, nav [aria-current] {text-decoration:underline}
 nav .brand {margin-right:auto; font-size:22px; font-weight:750; letter-spacing:-.03em}
+nav .brand img {width:auto; height:30px; margin-right:9px; vertical-align:-7px}
 .bar {border-bottom:1px solid var(--line)}
 .bar nav {padding-block:8px}
 footer {border-top:1px solid var(--line); padding-block:24px; color:var(--soft); font-size:15px}
+.foot {display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px 24px}
+.foot .mark {width:auto; height:26px; margin-right:10px; vertical-align:-7px}
+.foot a {margin-right:18px; color:inherit}
 
 .hero-actions {display:flex; flex-wrap:wrap; align-items:center; gap:12px}
 .play, .source {display:inline-flex; align-items:center; justify-content:center; min-height:60px; padding:15px 28px; border-radius:6px; font-size:18px; font-weight:700; text-decoration:none}
@@ -42,14 +46,22 @@ footer {border-top:1px solid var(--line); padding-block:24px; color:var(--soft);
 .hero nav {justify-content:flex-end; padding-block:10px}
 .pitch {align-self:center; padding-block:24px 64px}
 .pitch h1 {font-size:clamp(56px,9vw,104px); line-height:1; letter-spacing:-.045em}
+.pitch h1 img {width:auto; height:1.02em; margin-right:.2em; vertical-align:-.17em}
 .pitch p {max-width:23em; margin:16px 0 28px; font-size:clamp(18px,2vw,21px); line-height:1.5; color:#efeaf6}
-.hero-releases, .hero-releases dl {display:flex; flex-wrap:wrap; gap:6px 22px; align-items:baseline}
-.hero-releases {margin-top:18px; font-size:14px; color:#efeaf6}
-.hero-releases dl div {display:flex; flex-wrap:wrap; gap:0 7px}
-.hero-releases dd, .hero-releases a {color:inherit}
+.pitch .hero-release {margin:20px 0 0; font-size:15px}
+.hero-release a {margin-right:14px; padding-block:8px; color:inherit}
 
-.brief {grid-template-columns:repeat(4,1fr); gap:24px 32px}
+.brief {grid-template-columns:repeat(4,1fr); gap:24px 32px; margin-top:28px}
+.lead {max-width:36em; margin-top:12px; color:var(--soft)}
+/* The mascot walks on the row of covers. Her picture has 14 clear pixels of 800 below the feet. */
+.meet {display:flex; align-items:flex-end; justify-content:space-between; gap:24px}
+.meet > div {padding-bottom:28px}
+.meet img {flex:none; width:clamp(128px,21vw,232px); height:auto; margin:-24px 0 -.4%}
+.meet + .covers {margin-top:0}
 .covers {display:grid; grid-template-columns:repeat(6,1fr); gap:18px; margin-top:24px; padding:0; list-style:none; font-size:15px}
+.covers strong, .covers span {display:block}
+.covers strong {font-weight:650}
+.covers span, .samples-build {color:var(--soft); font-size:14px}
 .covers img {display:block; width:100%; height:auto; margin-bottom:8px; border-radius:8px}
 
 .title {padding-block:clamp(36px,5vw,60px) 0}
@@ -64,12 +76,13 @@ footer {border-top:1px solid var(--line); padding-block:24px; color:var(--soft);
 .release-number {font-size:32px; line-height:1.15; font-weight:750; letter-spacing:-.04em}
 .release-state {font-size:14px; color:var(--soft)}
 .release.current .release-number, .release.final-release .release-number {color:var(--link)}
-.release h3 {font-size:21px}
+.release h2, .release h3 {font-size:21px; line-height:1.4; letter-spacing:0}
+.release h2 + h3 {margin-top:14px}
+.release ul + h3 {margin-top:18px}
+.release div > h2 ~ h3 {font-size:17px}
 .release p {max-width:54em; margin-top:6px}
 .release ul {margin:10px 0 0; padding-left:1.3em}
 .release li + li {margin-top:5px}
-.release-gate {color:var(--soft)}
-.roadmap-source {margin-top:16px}
 .roadmap-home {display:grid; grid-template-columns:1fr 1fr; gap:28px 72px; align-items:center}
 .roadmap-home p {max-width:32em; margin-top:12px; color:var(--soft)}
 .roadmap-preview {padding:0; margin:0; list-style:none; border-top:1px solid var(--line)}

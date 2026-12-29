@@ -10,7 +10,7 @@ physics-2d = ["rgine-runtime/physics-2d"]
 physics-3d = ["rgine-runtime/physics-3d"]
 game-modules = ["rgine-runtime/game-modules"]
 desktop-player = ["rgine-host/sqlite", "dep:winit", "dep:gilrs", "dep:objc2", "dep:objc2-foundation", "dep:objc2-game-controller", "dep:objc2-ui-kit", "rgine-host/audio-device"]
-android-player = ["rgine-host/sqlite", "dep:winit", "dep:jni", "rgine-host/audio-device"]
+android-player = ["rgine-host/sqlite", "dep:winit", "dep:jni", "dep:ndk-sys", "rgine-host/audio-device"]
 # Tools draw authored projects. Players read their shaders and fonts from the package.
 embedded-shaders = ["dep:naga", "rgine-host/embedded-fonts"]
 # Count the graphics memory that buffers and textures occupy.
@@ -54,13 +54,15 @@ gilrs = { version = "0.11", optional = true }
 winit = { version = "0.30", default-features = false, features = ["rwh_06", "android-native-activity"], optional = true }
 serde_json.workspace = true
 jni = { version = "0.22", optional = true }
+# The accelerometer. This is the version that winit uses.
+ndk-sys = { version = "0.6", optional = true }
 
 [target.'cfg(target_os = "ios")'.dependencies]
 # These match the versions that winit uses.
 objc2-foundation = { version = "0.2.2", default-features = false, features = ["std", "NSString", "NSURL"], optional = true }
 objc2 = { version = "0.5.2", optional = true }
 objc2-game-controller = { version = "0.2.2", default-features = false, features = ["std", "GCController", "GCControllerAxisInput", "GCControllerButtonInput", "GCControllerDirectionPad", "GCControllerElement", "GCDevice", "GCExtendedGamepad", "GCPhysicalInputProfile"], optional = true }
-objc2-ui-kit = { version = "0.2.2", default-features = false, features = ["std", "UIPasteboard", "UIApplication"], optional = true }
+objc2-ui-kit = { version = "0.2.2", default-features = false, features = ["std", "UIApplication", "UIDevice", "UIPasteboard"], optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "=0.2.130"

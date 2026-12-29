@@ -279,12 +279,18 @@ impl TilemapState {
         phase: TilePhase,
         atlas: [u32; 2],
         viewport: [u32; 2],
+        fit: crate::SpriteFit,
         mut tile: impl FnMut([i32; 4], [i32; 4], bool),
     ) {
         let size = map.chunk_size as i64;
         let [width, height] = map.cell_size.map(i64::from);
+        // Cells outside the fitted view are skipped, and the rest keep their places.
+        let [x0, y0] = fit.invert([0.; 2]).map(|n| n.floor() as i64);
+        let [right, bottom] = fit
+            .invert(viewport.map(|n| n as f32))
+            .map(|n| n.ceil() as i64);
         let [ox, oy] = self.offset.map(i64::from);
-        let [vw, vh] = viewport.map(i64::from);
+        let ([ox, oy], [vw, vh]) = ([ox - x0, oy - y0], [right - x0, bottom - y0]);
         let [tw, th] = map.tile_size.map(|n| n as i32);
         let columns = atlas[0] / map.tile_size[0];
         let x_range = (-ox).div_euclid(width * size)..=(vw - 1 - ox).div_euclid(width * size);
@@ -323,8 +329,8 @@ impl TilemapState {
                                     th,
                                 ],
                                 [
-                                    (left + x * width) as i32,
-                                    (top + y * height) as i32,
+                                    (left + x0 + x * width) as i32,
+                                    (top + y0 + y * height) as i32,
                                     width as i32,
                                     height as i32,
                                 ],

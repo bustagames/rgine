@@ -11,6 +11,63 @@ fn fixture() -> Result<Project> {
     Project::read(|path| Ok(fs::read(root.join(path))?))
 }
 
+#[test]
+fn a_scene_overrides_the_orientation_of_the_project() -> Result<()> {
+    use rgine_runtime::{CookTarget, Distribution, Orientation};
+    let mut project = fixture()?;
+    let scene = project.manifest.entry.clone();
+    assert_eq!(project.orientation(&scene), Orientation::Dynamic);
+    project.manifest.distribution = Some(Distribution {
+        orientation: Some(Orientation::Landscape),
+        ..Default::default()
+    });
+    assert_eq!(project.orientation(&scene), Orientation::Landscape);
+    for wanted in [Orientation::Portrait, Orientation::Dynamic] {
+        project.scenes.get_mut(&scene).unwrap().orientation = Some(wanted);
+        assert_eq!(project.orientation(&scene), wanted);
+    }
+    // The player reads the setting of the project from the package.
+    project.scenes.get_mut(&scene).unwrap().orientation = None;
+    for target in [CookTarget::Android, CookTarget::Ios] {
+        let (manifest, _) = project.cook(target)?;
+        let kept = Distribution {
+            orientation: Some(Orientation::Landscape),
+            ..Default::default()
+        };
+        assert_eq!(
+            serde_json::to_value(manifest.distribution)?,
+            serde_json::to_value(Some(kept))?
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn projects_choose_to_show_how_to_turn_the_device() -> Result<()> {
+    use rgine_runtime::{CookTarget, Distribution, Orientation};
+    let mut project = fixture()?;
+    let scene = project.manifest.entry.clone();
+    let landscape = |rotation_hint| {
+        Some(Distribution {
+            orientation: Some(Orientation::Landscape),
+            rotation_hint,
+            ..Default::default()
+        })
+    };
+    project.manifest.distribution = landscape(false);
+    assert_eq!(project.rotation_hint(&scene), Orientation::Dynamic);
+    project.manifest.distribution = landscape(true);
+    assert_eq!(project.rotation_hint(&scene), Orientation::Landscape);
+    // Browsers show it too, so every package keeps the setting.
+    for target in [CookTarget::Android, CookTarget::Web] {
+        let kept = project.cook(target)?.0.distribution;
+        assert!(kept.is_some_and(|kept| kept.rotation_hint));
+    }
+    project.scenes.get_mut(&scene).unwrap().orientation = Some(Orientation::Dynamic);
+    assert_eq!(project.rotation_hint(&scene), Orientation::Dynamic);
+    Ok(())
+}
+
 #[cfg(all(feature = "physics-2d", feature = "physics-3d"))]
 #[test]
 fn physics_preserves_pending_events_across_retry_and_reload() -> Result<()> {
@@ -62,7 +119,16 @@ fn physics_preserves_pending_events_across_retry_and_reload() -> Result<()> {
     assert_eq!(before, session.snapshot());
     session.reload(load(0.25, 0.125)?)?;
     assert_eq!(before["physics"], session.snapshot()["physics"]);
-    session.step(&Input::default())?;
+    // A suspended tick leaves the world alone, so its events wait for the next step.
+    for lifecycle in [
+        rgine_runtime::Lifecycle::Suspend,
+        rgine_runtime::Lifecycle::Resume,
+    ] {
+        session.step(&Input {
+            lifecycle: Some(lifecycle),
+            ..Default::default()
+        })?;
+    }
     assert_eq!(session.frame.state["entries"], 1);
     assert_eq!(
         session.snapshot()["physics"]["movements"]["actor"]["translation"][0],
@@ -494,6 +560,175 @@ fn cameras_reject_invalid_settings_and_poses() -> Result<()> {
         json!({"b":[0.,0.,0.,0.,90.]}),
     ] {
         assert!(enter(invalid.clone()).is_err(), "{invalid}");
+    }
+    Ok(())
+}
+
+/// A game in the scene `grid` with one camera, on a display of 200 by 100.
+fn fitted(camera: &str, data: Value) -> Result<Session> {
+    let scene = format!(
+        r#"{{"id":"grid","version":1,"gameplay":"contract-test","fixed_camera":true,"cameras":[{camera}]}}"#
+    );
+    let mut game = styled(&scene, data)?;
+    game.step(&Input {
+        actions: vec!["swap".into()],
+        viewport: Some(rgine_runtime::Viewport {
+            width: 200,
+            height: 100,
+            insets: [0; 4],
+        }),
+        ..Default::default()
+    })?;
+    game.step(&Input::default())?;
+    Ok(game)
+}
+
+fn tap(game: &mut Session, x: f32, y: f32) -> Result<()> {
+    game.step(&Input {
+        pointers: vec![rgine_runtime::Pointer {
+            id: 1,
+            phase: rgine_runtime::PointerPhase::Down,
+            x,
+            y,
+        }],
+        ..Default::default()
+    })?;
+    Ok(())
+}
+
+fn board(area: [f32; 4]) -> rgine_runtime::CameraAreas {
+    [("board".to_owned(), area)].into()
+}
+
+/// Where the last tap meets the plane of the box below, which faces the camera.
+fn touched(game: &Session) -> [f64; 2] {
+    let ray: [[f64; 3]; 2] = serde_json::from_value(game.frame.state["ray"].clone()).unwrap();
+    let along = (-3. - ray[0][2]) / ray[1][2];
+    [0, 1].map(|axis| ray[0][axis] + ray[1][axis] * along)
+}
+
+fn near<const N: usize>(found: [f64; N], expected: [f64; N]) {
+    let close = found
+        .iter()
+        .zip(expected)
+        .all(|(a, b)| (a - b).abs() < 0.02);
+    assert!(close, "{found:?} is not {expected:?}");
+}
+
+#[test]
+fn cameras_fit_a_box_in_the_area_of_the_hud() -> Result<()> {
+    // The box is four units wide and two high, like the area.
+    let fit = r#""fit":{"area":"board","box":{"center":[1,2,-3],"size":[4,2,0]}}"#;
+    for lens in [r#""vertical_fov":40"#, r#""orthographic_height":7"#] {
+        let mut game = fitted(&format!(r#"{{"id":"main",{lens},{fit}}}"#), json!({}))?;
+        // Without an area the box fills the view.
+        tap(&mut game, 0., 0.)?;
+        near(touched(&game), [-1., 3.]);
+        let areas = board([0.5, 0.25, 0.25, 0.25]);
+        game.step(&Input {
+            camera_areas: areas.clone(),
+            ..Default::default()
+        })?;
+        tap(&mut game, 100., 25.)?;
+        near(touched(&game), [-1., 3.]);
+        // The HUD hides the area, so the camera stays.
+        tap(&mut game, 150., 50.)?;
+        near(touched(&game), [3., 1.]);
+        // A resize between two ticks moves the camera and no simulation state.
+        let (tick, state) = (game.frame.tick, game.frame.state.clone());
+        game.place_camera_areas(&board([0., 0., 0.5, 0.5]))?;
+        assert_eq!((game.frame.tick, &game.frame.state), (tick, &state));
+        tap(&mut game, 0., 0.)?;
+        near(touched(&game), [-1., 3.]);
+        // Another scene has another HUD.
+        act(&mut game, "swap")?;
+        assert!(game.frame.camera_areas.is_empty());
+    }
+    Ok(())
+}
+
+#[test]
+fn a_replay_of_the_areas_repeats_the_cameras() -> Result<()> {
+    let camera = r#"{"id":"main","fit":{"area":"board","box":{"center":[1,2,-3],"size":[4,2,3]}}}"#;
+    let input = Input {
+        camera_areas: board([0.1, 0.2, 0.6, 0.5]),
+        ..Default::default()
+    };
+    let replayed: Input = serde_json::from_value(serde_json::to_value(&input)?)?;
+    let mut games = [fitted(camera, json!({}))?, fitted(camera, json!({}))?];
+    games[0].step(&input)?;
+    games[1].step(&replayed)?;
+    for game in &mut games {
+        tap(game, 60., 40.)?;
+    }
+    assert_eq!(games[0].frame.state["ray"], games[1].frame.state["ray"]);
+    assert_eq!(games[0].frame.fitted_cameras, games[1].frame.fitted_cameras);
+    Ok(())
+}
+
+#[test]
+fn sprites_fit_a_rectangle_in_the_area_of_the_hud() -> Result<()> {
+    let camera = r#"{"id":"main","world":false,"fit":{"area":"board","rect":[10,20,40,20]}}"#;
+    let mut game = fitted(camera, json!({}))?;
+    game.step(&Input {
+        camera_areas: board([0.5, 0.25, 0.4, 0.5]),
+        ..Default::default()
+    })?;
+    // The area is 80 by 50 pixels, so sprites double and stay in its middle.
+    let sprite = |game: &Session| {
+        serde_json::from_value::<[f64; 2]>(game.frame.state["sprite"].clone()).unwrap()
+    };
+    tap(&mut game, 100., 30.)?;
+    near(sprite(&game), [10., 20.]);
+    tap(&mut game, 180., 70.)?;
+    near(sprite(&game), [50., 40.]);
+    assert_eq!(game.frame.state["ray"], Value::Null);
+    Ok(())
+}
+
+#[test]
+fn a_module_changes_what_a_camera_fits() -> Result<()> {
+    let camera = r#"{"id":"main","fit":{"area":"board","box":{"center":[1,2,-3],"size":[4,2,0]}}}"#;
+    let volume = json!([[0., 0., -3.], [2., 1., 0.]]);
+    let mut game = fitted(camera, json!({"fit":"main","volume":volume}))?;
+    tap(&mut game, 0., 0.)?;
+    near(touched(&game), [-1., 0.5]);
+    for invalid in [
+        json!({"fit":"other","volume":volume}),
+        json!({"fit":"main"}),
+        json!({"fit":"main","volume":[[0., 0., 0.], [-1., 1., 1.]]}),
+        json!({"fit":"main","rect":[0., 0., 0., 4.]}),
+    ] {
+        assert!(fitted(camera, invalid.clone()).is_err(), "{invalid}");
+    }
+    let plain = json!({"fit":"main","volume":volume});
+    assert!(fitted(r#"{"id":"main"}"#, plain).is_err(), "no area to fit");
+    Ok(())
+}
+
+#[test]
+fn camera_fits_and_areas_are_checked() -> Result<()> {
+    let volume = r#""box":{"center":[0,0,0],"size":[1,1,1]}"#;
+    for invalid in [
+        r#"{"id":"a","fit":{"area":"board"}}"#.to_owned(),
+        r#"{"id":"a","fit":{"area":"","rect":[0,0,1,1]}}"#.to_owned(),
+        r#"{"id":"a","fit":{"area":"board","box":{"center":[0,0,0],"size":[0,0,0]}}}"#.to_owned(),
+        r#"{"id":"a"},{"id":"b","fit":{"area":"board","rect":[0,0,1,1]}}"#.to_owned(),
+        format!(r#"{{"id":"a","world":false,"fit":{{"area":"board",{volume}}}}}"#),
+        r#"{"id":"a","orthographic_height":0}"#.to_owned(),
+        r#"{"id":"a","orthographic_height":4,"vertical_fov":40}"#.to_owned(),
+    ] {
+        assert!(fitted(&invalid, json!({})).is_err(), "{invalid}");
+    }
+    let mut game = fitted(
+        &format!(r#"{{"id":"a","fit":{{"area":"board",{volume}}}}}"#),
+        json!({}),
+    )?;
+    for invalid in [[0., 0., 0., 1.], [0., 0., f32::NAN, 1.]] {
+        assert!(
+            game.place_camera_areas(&board(invalid)).is_err(),
+            "{invalid:?}"
+        );
     }
     Ok(())
 }
@@ -1528,7 +1763,7 @@ fn reward_confirmation_rolls_back_if_the_tick_fails() -> Result<()> {
         serde_json::Value::Null
     );
     assert_eq!(
-        session.frame.checkpoint.as_ref().unwrap()["games"]["orchard"]["credits"],
+        session.frame.checkpoint.as_ref().unwrap()["games"]["market"]["credits"],
         40
     );
     Ok(())
@@ -1580,6 +1815,42 @@ fn players_project(max_players: u8, probe: &str) -> Result<Project> {
             _ => anyhow::bail!("unexpected file {name}"),
         })
     })
+}
+
+#[test]
+fn address_parameters_arrive_once_and_only_when_declared() -> Result<()> {
+    let mut project = players_project(1, "parameters")?;
+    project.manifest.parameters = vec!["level".into()];
+    let mut game = Session::start(project, 1)?;
+    let input: Input = serde_json::from_value(json!({"parameters":{"level":"três & 4"}}))?;
+    // The remaining ticks of a replay step do not repeat them.
+    assert!(input.held().parameters.is_empty());
+    game.step(&input)?;
+    game.step(&Input::default())?;
+    assert_eq!(game.frame.state["level"], "três & 4");
+    assert_eq!(game.frame.state["seen"], 1);
+    let long = "x".repeat(rgine_runtime::MAX_PARAMETER_BYTES + 1);
+    for bad in [json!({"other":"1"}), json!({"level":long})] {
+        assert!(
+            game.step(&serde_json::from_value(json!({"parameters":bad}))?)
+                .is_err()
+        );
+    }
+    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/contracts");
+    let read = |setting: &str| {
+        Project::read(|path| {
+            let bytes = fs::read(fixture.join(path))?;
+            if path != "game.toml" {
+                return Ok(bytes);
+            }
+            Ok([setting.as_bytes(), &bytes].concat())
+        })
+    };
+    read("parameters = ['level', 'seed']\n")?;
+    for bad in ["'backend'", "'level', 'level'", "'a b'"] {
+        assert!(read(&format!("parameters = [{bad}]\n")).is_err(), "{bad}");
+    }
+    Ok(())
 }
 
 #[test]

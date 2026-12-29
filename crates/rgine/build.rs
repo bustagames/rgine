@@ -57,6 +57,7 @@ fn main() {
     } else {
         println!("cargo:rerun-if-changed={}", root.join(".git").display());
     }
+    note_build(root);
     let identity = git_text(root, &["rev-parse", "--show-toplevel"]).and_then(|root_text| {
         let root = PathBuf::from(root_text);
         let repository = safe_repository(&git_text(&root, &["remote", "get-url", "origin"])?)?;
@@ -83,6 +84,34 @@ fn main() {
     println!("cargo:rustc-env=RGINE_BUILD_REPOSITORY={repository}");
     println!("cargo:rustc-env=RGINE_BUILD_COMMIT={commit}");
     println!("cargo:rustc-env=RGINE_BUILD_DIRTY_HASH={dirty_hash}");
+}
+
+/// Leave the path of this checkout for `rgine engines`, which adds it to the installed
+/// engines file. A small file costs the build nothing and needs no lock.
+fn note_build(root: &Path) {
+    let Some(folder) = builds_folder() else {
+        return;
+    };
+    let path = root.as_os_str().to_string_lossy();
+    let hash = blake3::hash(path.as_bytes()).to_hex();
+    // The list is a convenience, so it must never fail a build.
+    let _ = fs::create_dir_all(&folder)
+        .and_then(|()| fs::write(folder.join(format!("cli-{}.txt", &hash[..16])), &*path));
+}
+
+/// `tools/builds` in the Rgine data folder, as in `src/engines/installed.rs`.
+fn builds_folder() -> Option<PathBuf> {
+    let variable = |name| env::var_os(name).filter(|value| !value.is_empty());
+    let data = if cfg!(windows) {
+        PathBuf::from(variable("LOCALAPPDATA")?).join("Rgine")
+    } else if cfg!(target_os = "macos") {
+        PathBuf::from(variable("HOME")?).join("Library/Application Support/Rgine")
+    } else if let Some(data) = variable("XDG_DATA_HOME") {
+        PathBuf::from(data).join("rgine")
+    } else {
+        PathBuf::from(variable("HOME")?).join(".local/share/rgine")
+    };
+    Some(data.join("tools/builds"))
 }
 
 fn track_git_metadata(root: &Path) {

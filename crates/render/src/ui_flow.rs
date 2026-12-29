@@ -46,12 +46,19 @@ struct Instance {
 
 type ImageKey = (String, bool);
 
+/// Instances that share an image and the part of the screen where they show.
+#[derive(Clone)]
+struct Batch {
+    image: Option<ImageKey>,
+    clip: Option<HudRect>,
+    range: Range<u32>,
+}
+
 /// Everything the GPU needs to repeat a frame.
 struct Prepared {
     paint: Arc<Vec<Paint>>,
     instances: wgpu::Buffer,
-    /// Instances that share an image.
-    batches: Vec<(Option<ImageKey>, Range<u32>)>,
+    batches: Vec<Batch>,
 }
 
 pub(crate) struct FlowOverlay {
@@ -237,8 +244,8 @@ impl FlowOverlay {
             self.prepare(device, queue, paint)?;
         }
         let prepared = self.prepared.as_ref().expect("the frame was prepared");
-        for (key, _) in &prepared.batches {
-            let Some(key) = key else { continue };
+        for batch in &prepared.batches {
+            let Some(key) = &batch.image else { continue };
             if !self.images.contains_key(key) {
                 let game = game.context("HUD images need a running game")?;
                 let texture = crate::ui_image::texture(
@@ -269,8 +276,15 @@ impl FlowOverlay {
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &self.group, &[]);
         pass.set_vertex_buffer(0, prepared.instances.slice(..));
-        for (key, range) in &prepared.batches {
-            let image = key.as_ref().map_or(&self.no_image, |key| &self.images[key]);
+        for Batch { image, clip, range } in &prepared.batches {
+            let [x, y, width, height] = scissor(*clip, extent);
+            if width == 0 || height == 0 {
+                continue;
+            }
+            pass.set_scissor_rect(x, y, width, height);
+            let image = image
+                .as_ref()
+                .map_or(&self.no_image, |key| &self.images[key]);
             pass.set_bind_group(1, image, &[]);
             pass.draw(0..4, range.clone());
         }
@@ -418,7 +432,22 @@ fn image_group(
 struct List {
     instances: Vec<Instance>,
     stops: Vec<[f32; 4]>,
-    batches: Vec<(Option<ImageKey>, Range<u32>)>,
+    batches: Vec<Batch>,
+    /// Where the next instances show.
+    clip: Option<HudRect>,
+}
+
+/// Left, top, width and height of the pixels inside a clip and the screen.
+fn scissor(clip: Option<HudRect>, [width, height]: [u32; 2]) -> [u32; 4] {
+    let Some(clip) = clip else {
+        return [0, 0, width, height];
+    };
+    // Conversion to an integer saturates below zero.
+    let from = |at: f32, limit: u32| (at.round() as u32).min(limit);
+    let (x, y) = (from(clip.x, width), from(clip.y, height));
+    let right = from(clip.x + clip.width, width);
+    let bottom = from(clip.y + clip.height, height);
+    [x, y, right.saturating_sub(x), bottom.saturating_sub(y)]
 }
 
 fn grow(rect: HudRect, by: f32) -> [f32; 4] {
@@ -434,6 +463,7 @@ impl List {
     /// Returns whether the atlas had room for every glyph.
     fn fill(&mut self, paint: &[Paint], atlas: &mut Atlas, queue: &wgpu::Queue) -> Result<bool> {
         for item in paint.iter().filter(|item| item.opacity > 0.) {
+            self.clip = item.clip;
             let [a, b, c, d, e, f] = item.matrix;
             let base = Instance {
                 matrix: [a, b, c, d],
@@ -583,8 +613,14 @@ impl List {
         self.instances.push(instance);
         match self.batches.last_mut() {
             // Shapes without an image can use the one before them.
-            Some((last, range)) if image.is_none() || *last == image => range.end = at + 1,
-            _ => self.batches.push((image, at..at + 1)),
+            Some(last) if last.clip == self.clip && (image.is_none() || last.image == image) => {
+                last.range.end = at + 1;
+            }
+            _ => self.batches.push(Batch {
+                image,
+                clip: self.clip,
+                range: at..at + 1,
+            }),
         }
     }
 }
@@ -937,6 +973,26 @@ p{position:absolute;left:10px;top:100px;margin:0;font:700 60px/1 system-ui;color
         assert_eq!(at(130, 60), [0, 0, 0]);
         // A symbol that only the second bundled font has.
         assert_eq!(at(35, 135), [0, 255, 255]);
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires an offscreen graphics adapter"]
+    fn boxes_that_scroll_hide_what_lies_outside() -> Result<()> {
+        let hud = HudDocument::parse(
+            b"<style>div{height:40px}.list{margin:20px;overflow-y:auto;background:#00f}
+.tall{height:90px;background:#f00}.after{height:20px;background:#0f0}</style>
+<div class='list'><div class='tall'></div></div><div class='after'></div>",
+            &[],
+        )?;
+        let pixels = draw(&hud, 100, 100, 1.)?;
+        let at =
+            |x: usize, y: usize| <[u8; 3]>::try_from(&pixels[(y * 100 + x) * 4..][..3]).unwrap();
+        assert_eq!(at(50, 19), [0, 0, 0]);
+        assert_eq!(at(50, 21), [255, 0, 0]);
+        assert_eq!(at(50, 59), [255, 0, 0]);
+        assert_eq!(at(50, 61), [0, 0, 0]);
+        assert_eq!(at(10, 90), [0, 255, 0]);
         Ok(())
     }
 

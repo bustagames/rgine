@@ -1,0 +1,254 @@
+[
+  {
+    "version": "0.4.19",
+    "commit": "b2ca636d088852eb8181bbe3df51102ff99db591d63b1f5c66d326f6016c1728",
+    "date": "2026-12-29",
+    "machine": {
+      "cpu": "Apple M3 Max",
+      "cores": 14,
+      "memoryGiB": 36,
+      "system": "macOS 27.2.1"
+    },
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+    "loadBefore": [
+      5.0,
+      7.71,
+      7.43
+    ],
+    "onBattery": false,
+    "busy": [],
+    "touched": "crates/runtime/src/lib.rs",
+    "notes": [],
+    "builds": {
+      "release": {
+        "command": "tools/cargo build --release --locked -p rgine",
+        "cleanSeconds": {
+          "runs": [
+            44.9,
+            44.6,
+            44.3
+          ],
+          "median": 44.6
+        },
+        "rebuildSeconds": {
+          "runs": [
+            28.0,
+            27.9,
+            27.9
+          ],
+          "median": 27.9
+        },
+        "outputMiB": 33.2
+      },
+      "dev": {
+        "command": "tools/cargo build --locked -p rgine",
+        "cleanSeconds": {
+          "runs": [
+            22.5,
+            21.9,
+            22.0
+          ],
+          "median": 22.0
+        },
+        "rebuildSeconds": {
+          "runs": [
+            8.8,
+            9.0,
+            8.7
+          ],
+          "median": 8.8
+        },
+        "outputMiB": 126.6
+      },
+      "web": {
+        "command": "tools/build-web",
+        "cleanSeconds": {
+          "runs": [
+            28.1,
+            28.1,
+            28.3
+          ],
+          "median": 28.1
+        },
+        "rebuildSeconds": {
+          "runs": [
+            18.2,
+            18.4,
+            18.4
+          ],
+          "median": 18.4
+        },
+        "outputMiB": 7.7
+      }
+    }
+  },
+  {
+    "version": "0.4.17",
+    "commit": "ef39d6b85cdea7e56a701b028522ca7469539a7a709bfb53acae6873e49773a4",
+    "date": "2026-12-29",
+    "machine": {
+      "cpu": "Apple M3 Max",
+      "cores": 14,
+      "memoryGiB": 36,
+      "system": "macOS 27.2.1"
+    },
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+    "loadBefore": [
+      2.47,
+      3.47,
+      4.21
+    ],
+    "onBattery": false,
+    "busy": [],
+    "touched": "crates/runtime/src/lib.rs",
+    "notes": [],
+    "builds": {
+      "release": {
+        "command": "tools/cargo build --release --locked -p rgine",
+        "cleanSeconds": {
+          "runs": [
+            52.9,
+            50.7,
+            52.7
+          ],
+          "median": 52.7
+        },
+        "rebuildSeconds": {
+          "runs": [
+            31.9,
+            31.7,
+            32.4
+          ],
+          "median": 31.9
+        },
+        "outputMiB": 33.2
+      },
+      "dev": {
+        "command": "tools/cargo build --locked -p rgine",
+        "cleanSeconds": {
+          "runs": [
+            25.2,
+            24.3,
+            24.2
+          ],
+          "median": 24.3
+        },
+        "rebuildSeconds": {
+          "runs": [
+            9.8,
+            9.8,
+            10.0
+          ],
+          "median": 9.8
+        },
+        "outputMiB": 126.7
+      },
+      "web": {
+        "command": "tools/build-web",
+        "cleanSeconds": {
+          "runs": [
+            30.9,
+            30.2,
+            30.2
+          ],
+          "median": 30.2
+        },
+        "rebuildSeconds": {
+          "runs": [
+            19.5,
+            19.4,
+            19.6
+          ],
+          "median": 19.5
+        },
+        "outputMiB": 7.7
+      }
+    }
+  },
+  {
+    "version": "0.4.0",
+    "commit": "9670fd63e9c93f92a079ebfa61569a3c19029b86d1bf3e279f46199ea29b520b",
+    "date": "2026-12-29",
+    "machine": {
+      "cpu": "Apple M3 Max",
+      "cores": 14,
+      "memoryGiB": 36,
+      "system": "macOS 27.2.1"
+    },
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+    "loadBefore": [
+      6.22,
+      7.4,
+      5.53
+    ],
+    "onBattery": false,
+    "busy": [],
+    "touched": "crates/runtime/src/lib.rs",
+    "notes": [],
+    "builds": {
+      "release": {
+        "command": "tools/cargo build --release --locked -p rgine",
+        "cleanSeconds": {
+          "runs": [
+            48.0,
+            46.7,
+            46.9
+          ],
+          "median": 46.9
+        },
+        "rebuildSeconds": {
+          "runs": [
+            28.3,
+            29.0,
+            28.8
+          ],
+          "median": 28.8
+        },
+        "outputMiB": 32.0
+      },
+      "dev": {
+        "command": "tools/cargo build --locked -p rgine",
+        "cleanSeconds": {
+          "runs": [
+            23.6,
+            22.8,
+            23.1
+          ],
+          "median": 23.1
+        },
+        "rebuildSeconds": {
+          "runs": [
+            9.4,
+            8.9,
+            8.6
+          ],
+          "median": 8.9
+        },
+        "outputMiB": 122.8
+      },
+      "web": {
+        "command": "tools/build-web",
+        "cleanSeconds": {
+          "runs": [
+            29.1,
+            28.9,
+            28.7
+          ],
+          "median": 28.9
+        },
+        "rebuildSeconds": {
+          "runs": [
+            17.8,
+            17.8,
+            17.8
+          ],
+          "median": 17.8
+        },
+        "outputMiB": 7.4
+      }
+    }
+  }
+]

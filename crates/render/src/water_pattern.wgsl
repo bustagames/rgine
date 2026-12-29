@@ -77,6 +77,15 @@ fn layer(p: vec2<f32>, t: f32, values: bool) -> f32 {
     return .125 * smooth_values(p) + .25 * smooth_values(p * .5) + .5 * smooth_values(p * .25);
 }
 
+// The way from a point to the camera. An orthographic camera has w at 0 and sees
+// every point along the same direction, which is the depth axis of its matrix.
+fn to_eye(world: vec3<f32>) -> vec3<f32> {
+    let way = scene.eye.xyz - world;
+    if scene.eye.w != 0. { return way; }
+    let back = -normalize(vec3<f32>(scene.camera[0].z, scene.camera[1].z, scene.camera[2].z));
+    return back * dot(back, way);
+}
+
 fn colour(input: Out) -> vec4<f32> {
     let p = patterns[input.pattern];
     let t = scene.fog.z;
@@ -91,7 +100,7 @@ fn colour(input: Out) -> vec4<f32> {
     if steps > 0. { band = floor(band * steps) / steps; }
     let ramp = mix(mix(p.low_opacity.rgb, p.middle_cells.rgb, band),
                    mix(p.middle_cells.rgb, p.high_contrast.rgb, band), band);
-    let fog = smoothstep(scene.fog.x, scene.fog.y, length(scene.eye.xyz - input.world));
+    let fog = smoothstep(scene.fog.x, scene.fog.y, length(to_eye(input.world)));
     return vec4<f32>(mix(ramp * input.tint, scene.skyHorizon.rgb, fog), p.low_opacity.w);
 }
 

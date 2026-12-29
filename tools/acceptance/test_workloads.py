@@ -5,30 +5,7 @@ import subprocess
 import struct
 import zlib
 
-from project import ProjectCase, ROOT
-
-
-def png_rows(data):
-    """Width, height and the bytes of each row of an eight-bit RGBA image."""
-    width, height = struct.unpack_from(">II", data, 16)
-    offset, compressed = 8, bytearray()
-    while offset < len(data):
-        length = struct.unpack_from(">I", data, offset)[0]
-        if data[offset + 4:offset + 8] == b"IDAT":
-            compressed.extend(data[offset + 8:offset + 8 + length])
-        offset += length + 12
-    lines, stride, rows = zlib.decompress(compressed), width * 4 + 1, []
-    above = bytes(width * 4)
-    for y in range(height):
-        kind, row = lines[y * stride], bytearray(lines[y * stride + 1:(y + 1) * stride])
-        for x in range(len(row) if kind else 0):
-            left, corner = (row[x - 4], above[x - 4]) if x >= 4 else (0, 0)
-            up = above[x]
-            nearest = min((left, up, corner), key=lambda value: abs(left + up - corner - value))
-            row[x] = (row[x] + (left, up, (left + up) // 2, nearest)[kind - 1]) % 256
-        rows.append(bytes(row))
-        above = row
-    return width, height, rows
+from project import ProjectCase, ROOT, png_rows
 
 
 class Workloads(ProjectCase):

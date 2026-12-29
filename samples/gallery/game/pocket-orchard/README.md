@@ -46,6 +46,12 @@ simulation steps. `growth` picks, waters, sells and plants, and `fair` plays all
 twenty orders. The browser test migrates an old save, taps a tree, sells an order
 and checks the progress after a reload.
 
+The garden always fits between the orders and the basket. The HUD marks that space
+with a [camera area](../../../../docs/architecture.md#camera-areas), and the camera of
+the scene fits the plots, the path of the guests and the gardener in it. Taps use the
+ray of the pointer, because the position of the camera depends on the screen. The
+`fair` scenario supplies the area that the HUD has at 1280 by 720.
+
 [placeholders.py](source/placeholders.py) builds the meshes and icons.
 [level.py](source/level.py) writes the scene, the prices and the orders. The scene
 sets [`free_mouse`](../../../../docs/architecture.md#pointers-in-the-scene), so that a

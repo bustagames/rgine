@@ -9,7 +9,7 @@ const games = {
     sunwake: {key:"1", start:'[data-action="start"]', reach:[".take", ".menu"], stick:true, look:true},
     "target-run": {key:"2", reach:[".fire.left", ".fire:not(.left)", '.side [data-action="p"]'], look:true},
     "lantern-isles": {key:"3", reach:[".jump", '[data-action="Escape"]'], stick:true},
-    "crosswalk-city": {key:"4", start:'[data-action="start"]', reach:['.light[data-action="1"]', '.light[data-action="3"]', '.side [data-action="p"]'], look:true},
+    "crosswalk-city": {key:"4", reach:['[data-action="Escape"]', '[data-action="p"]', '.pick [data-action="1"]', '.pick [data-action="4"]'], look:true},
     "ember-depths": {key:"7", reach:[".fire", '.side [data-action="p"]'], stick:true, look:true},
     "verdant-reach": {key:"5", reach:['[data-action="Escape"]'], stick:true, look:true},
     "prism-rush": {key:"retro_3", reach:['[data-action="touch_jump"]', '[data-action="Escape"]'], stick:true, look:true},

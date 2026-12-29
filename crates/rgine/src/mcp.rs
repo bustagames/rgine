@@ -24,6 +24,8 @@ struct Run {
 #[serde(deny_unknown_fields)]
 struct Profile {
     scenario: String,
+    scene: Option<String>,
+    tier: Option<rgine_runtime::Tier>,
     frames: Option<u32>,
     warmup: Option<u32>,
     render: Option<bool>,
@@ -32,6 +34,10 @@ struct Profile {
 #[serde(deny_unknown_fields)]
 struct Start {
     seed: Option<u32>,
+    /// Open this scene directly, or use the project's entry scene.
+    scene: Option<String>,
+    /// Resume from a checkpoint returned by a previous preview or replay.
+    saved: Option<Value>,
 }
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -66,6 +72,8 @@ fn tool<T: JsonSchema>(name: &str, description: &str) -> Value {
 
 fn tools() -> Value {
     json!({"tools":[
+        tool::<crate::scaffold::NewProject>("project_create","Create a Rust starter project in this server's project directory. Existing files are preserved."),
+        tool::<Empty>("project_recover","Finish or roll back an interrupted project edit using its journal."),
         tool::<Inspect>("project_inspect","Read project, guide, schemas, manifest, capabilities, prefabs, assets, tests, scenes/ID (resolved), source-scenes/ID (local), prefabs/ID, assets/ID, or tests/ID."),
         tool::<Batch>("project_plan_batch","Validate ordered entity, hierarchy, lighting, field and source changes together, or create and move scenes, prefabs, HUDs and assets. Use source-scenes/ID for local coordinates. Returns diffs and both revisions."),
         tool::<BatchCommit>("project_apply_batch","Apply exactly the planned batch using revision, nextRevision and a fresh operation ID. Retry the same request after interruption."),
@@ -76,7 +84,9 @@ fn tools() -> Value {
         tool::<SourceRead>("project_read_source","Read a registered Rust, HTML or WGSL source and its current revision."),
         tool::<SourceEdit>("project_plan_source","Plan a complete edit to a registered Rust, HTML or WGSL source. Rust changes require a separate build before restart. Returns hashes, changed content and expected revision."),
         tool::<SourceCommit>("project_apply_source","Atomically write a planned HTML or WGSL edit using its original revision and a unique operation ID. Call preview_reload to activate."),
-        tool::<Start>("preview_start","Start a headless preview at the project entry scene with an optional seed."),
+        tool::<crate::import::Request>("import_plan","Plan a scene import from a project-relative Godot text scene, Unity text scene or prefab, or Unreal glTF export. Returns source IDs, findings and revisions."),
+        tool::<crate::import::Apply>("import_apply","Apply a planned scene import with its original request, source hash, and project and candidate revisions."),
+        tool::<Start>("preview_start","Start a headless preview with an optional scene, seed and saved checkpoint. Restart the MCP server after building changed Rust code."),
         tool::<Empty>("preview_reload","Validate the working copy and apply it to the current preview, keeping compatible state."),
         tool::<Input>("preview_input","Advance one tick with input. Movement is [right,forward], look is [yaw,pitch] in degrees. Pointers are applied in order. Players holds input by player number in projects with several players."),
         tool::<Step>("preview_step","Advance 1 to 3600 ticks with neutral input."),
@@ -84,11 +94,13 @@ fn tools() -> Value {
         tool::<Empty>("preview_stop","Release the active preview."),
         tool::<Run>("test_run","Replay a scenario in the native simulation. Set target to verify cooked content loaded on demand and inspect bundleReads and bundleStreaming for worker timings and staging bytes. Uses the scenario seed unless overridden."),
         tool::<crate::cook::Request>("asset_cook","Prepare target variants in the project's ignored cache. Return the bundle index, byte counts and reuse statistics."),
+        tool::<crate::lightmap::Request>("lightmap_bake","Bake a static mesh on its authored UV layout into a linear PNG in the project cache."),
+        tool::<Empty>("icon_preview","Write PNGs of the game's icon in Android's circle, square and squircle masks, and as the PC app shows it. The same project always gives the same images."),
         tool::<crate::android_device::Request>("android_device","List ADB devices or inspect a running Android package with recent process logs, CPU, memory, and Android UI frame statistics."),
         tool::<ExplainError>("error_explain","Find engine functions behind error text copied from an exported game. Uses the symbols that the export kept for the same build ID."),
-        tool::<jobs::Build>("build_export","Queue web-static, itch-html5-zip, macos, linux, windows, android or ios under .rgine/builds. Native exports require a player built for that target. Android exports signed development APKs or unsigned release APKs. On macOS, ios supports development builds for the iOS Simulator. Poll job_status."),
+        tool::<jobs::Build>("build_export","Queue a web build, desktop package, Android APK or App Bundle, iOS Simulator app, or provisioned device IPA under .rgine/builds. Native exports require a player built for the target. Poll job_status."),
         tool::<jobs::NamedBuild>("build_export_profile","Queue one target from a named project build profile at the given project revision. Inspect build-profiles to discover mode, targets and options."),
-        tool::<jobs::Request>("job_start","Queue an asynchronous test, profile, cook or native module build for one project revision. Reuse operation only for an identical retry within this session."),
+        tool::<jobs::Request>("job_start","Queue an asynchronous replay, profile, cook or native module build for one project revision. Reuse operation only for an identical retry within this session."),
         tool::<jobs::Handle>("job_status","Read progress, status and final result for a job in this session."),
         tool::<jobs::Handle>("job_cancel","Request cancellation of a pending or running job. Poll job_status until terminal. Publishing and completed jobs keep their actual outcome."),
         tool::<Profile>("profile_run","Measure CPU update time for a named replay after warmup. Times are in microseconds.")
@@ -97,6 +109,7 @@ fn tools() -> Value {
 
 struct Preview {
     session: Session,
+    entry: Option<String>,
     log: u64,
     hud: rgine_render::ui_html::HudStateCheck,
 }
@@ -111,6 +124,9 @@ impl Preview {
     /// Return the snapshot with the messages logged since the last response.
     /// A failure carries the same messages after its text.
     fn report(&mut self, result: Result<()>) -> Result<Value> {
+        if result.is_ok() {
+            rgine_render::ui_html::place_camera_areas(&mut self.session)?;
+        }
         let records: Vec<_> = self.session.log().follow(&mut self.log).collect();
         if let Err(error) = result {
             if records.is_empty() {
@@ -136,6 +152,9 @@ struct Server {
 
 impl Server {
     fn inspect(&self, view: &str) -> Result<Value> {
+        if view == "schemas" && !self.workspace.0.join("game.toml").try_exists()? {
+            return Ok(json!({"revision":null,"content":crate::workspace::schemas()}));
+        }
         let project = self.workspace.load()?;
         let content = match view {
             "guide" => json!(project.guide()),
@@ -154,6 +173,7 @@ impl Server {
             "prefabs" => json!(project.manifest.prefabs),
             "tests" => json!(project.manifest.tests),
             "build-profiles" => json!(project.manifest.build_profiles),
+            "compatibility" => crate::compatibility::report(&project, &self.engine_status, None)?,
             "capabilities" => json!({
                 "engine":self.engine_status.clone(),
                 "runner":"headless",
@@ -190,22 +210,22 @@ impl Server {
                 "sourceEditLimitBytes":1_048_576,
                 "persistence":{"native":"sqlite","web":"indexeddb"},
                 "exportTargets": if cfg!(target_os = "macos") {
-                    &["web-static","itch-html5-zip","macos","ios","android"][..]
+                    &["web-static","itch-html5-zip","macos","ios","ios-device","android","android-bundle"][..]
                 } else if cfg!(target_os = "linux") {
-                    &["web-static","itch-html5-zip","linux","android"][..]
+                    &["web-static","itch-html5-zip","linux","android","android-bundle"][..]
                 } else if cfg!(target_os = "windows") {
-                    &["web-static","itch-html5-zip","windows","android"][..]
+                    &["web-static","itch-html5-zip","windows","android","android-bundle"][..]
                 } else {
-                    &["web-static","itch-html5-zip","android"][..]
+                    &["web-static","itch-html5-zip","android","android-bundle"][..]
                 },
                 "pendingExportTargets":crate::build::PENDING_EXPORT_TARGETS,
                 "cookTargets":["web","windows","macos","linux","ios","android"],
                 "operations":[
-                    "project_inspect","project_plan_batch","project_apply_batch","project_plan_edit","project_apply_edit",
+                    "project_create","project_recover","project_inspect","project_plan_batch","project_apply_batch","project_plan_edit","project_apply_edit",
                     "project_plan_prefab_edit","project_apply_prefab_edit",
-                    "project_read_source","project_plan_source","project_apply_source",
+                    "project_read_source","project_plan_source","project_apply_source","import_plan","import_apply",
                     "preview_start","preview_reload","preview_input","preview_step",
-                    "preview_snapshot","preview_stop","test_run","profile_run","asset_cook","android_device","error_explain",
+                    "preview_snapshot","preview_stop","test_run","profile_run","asset_cook","lightmap_bake","icon_preview","android_device","error_explain",
                     "build_export","build_export_profile","job_start","job_status","job_cancel"
                 ],
                 "profiling":{"cpuUpdate":true,"renderSubmit":true,"gpuTimestamps":"optional"}
@@ -247,6 +267,13 @@ impl Server {
     fn invoke(&mut self, name: &str, args: Value) -> Result<Value> {
         let workspace = &self.workspace;
         match name {
+            "project_create" => {
+                crate::scaffold::new_in_workspace(workspace, serde_json::from_value(args)?)
+            }
+            "project_recover" => {
+                serde_json::from_value::<Empty>(args)?;
+                workspace.recover()
+            }
             "android_device" => crate::android_device::run(serde_json::from_value(args)?),
             "error_explain" => {
                 let request: ExplainError = serde_json::from_value(args)?;
@@ -266,6 +293,8 @@ impl Server {
             "project_read_source" => workspace.read_source(serde_json::from_value(args)?),
             "project_plan_source" => workspace.plan_source(serde_json::from_value(args)?),
             "project_apply_source" => workspace.apply_source(serde_json::from_value(args)?),
+            "import_plan" => crate::import::plan(workspace, serde_json::from_value(args)?),
+            "import_apply" => crate::import::apply(workspace, serde_json::from_value(args)?),
             "build_export" => self
                 .jobs
                 .submit(serde_json::from_value::<jobs::Build>(args)?.into()),
@@ -287,19 +316,39 @@ impl Server {
             }
             "asset_cook" => {
                 let request: crate::cook::Request = serde_json::from_value(args)?;
-                let mut result =
-                    crate::cook::run(workspace, &workspace.load()?, request.target)?.report;
+                let project = workspace.load()?;
+                let mut result = if request.compare_cache {
+                    crate::cook::compare_cache(
+                        workspace,
+                        &project,
+                        request.target,
+                        &jobs::Progress::default(),
+                    )?
+                } else {
+                    crate::cook::run(workspace, &project, request.target)?.report
+                };
                 result["engine"] = self.engine_status.clone();
                 Ok(result)
             }
+            "lightmap_bake" => crate::lightmap::bake(workspace, serde_json::from_value(args)?),
+            "icon_preview" => {
+                serde_json::from_value::<Empty>(args)?;
+                crate::icons::preview(workspace)
+            }
             "profile_run" => {
                 let opts: Profile = serde_json::from_value(args)?;
+                let render = opts.render.unwrap_or(false);
                 let mut result = profile(
-                    workspace.load()?,
+                    crate::profile::select(
+                        workspace.load()?,
+                        opts.scene.as_deref(),
+                        opts.tier,
+                        render,
+                    )?,
                     &opts.scenario,
                     opts.warmup.unwrap_or(120),
                     opts.frames.unwrap_or(300),
-                    opts.render.unwrap_or(false),
+                    render,
                 )?;
                 if let Some(object) = result.as_object_mut() {
                     object.insert("engine".into(), self.engine_status.clone());
@@ -308,9 +357,21 @@ impl Server {
             }
             "preview_start" => {
                 let opts: Start = serde_json::from_value(args)?;
-                let session = Session::start(workspace.load()?, opts.seed.unwrap_or(0))?;
+                let mut project = workspace.load()?;
+                if let Some(scene) = &opts.scene {
+                    project.manifest.select_entry(scene)?;
+                }
+                let mut session = Session::start(project, opts.seed.unwrap_or(0))?;
+                if let Some(saved) = opts.saved {
+                    session.step(&Input {
+                        saved: Some(saved),
+                        ..Default::default()
+                    })?;
+                    session.check_pools()?;
+                }
                 let mut preview = Preview {
                     session,
+                    entry: opts.scene,
                     log: 0,
                     hud: Default::default(),
                 };
@@ -340,12 +401,20 @@ impl Server {
                     }
                     "preview_reload" => {
                         serde_json::from_value::<Empty>(args)?;
-                        let next = workspace
+                        let mut next = workspace
                             .snapshot(|| workspace.read_project(Some(&current.session.project)))?;
+                        if let Some(scene) = &current.entry {
+                            next.manifest.select_entry(scene)?;
+                        }
+                        let mut hud = rgine_render::ui_html::HudStateCheck::default();
                         let result = current
                             .session
-                            .reload(next)
-                            .and_then(|()| current.hud.check(&current.session));
+                            .reload_checked(next, |project, frame, assets| {
+                                hud.check_frame(project, frame, assets)
+                            });
+                        if result.is_ok() {
+                            current.hud = hud;
+                        }
                         return current.report(result);
                     }
                     "preview_snapshot" => {
@@ -383,7 +452,7 @@ impl Server {
                 Ok(json!({"protocolVersion":protocol,
                     "capabilities":{"tools":{},"resources":{},"prompts":{}},
                     "serverInfo":{"name":"rgine","version":env!("CARGO_PKG_VERSION")},
-                    "instructions":"Read rgine://project/guide first. Use preview_start before preview commands."}))
+                    "instructions":"Read rgine://project/guide for an existing game. In a new project directory use project_create. Use preview_start before preview commands."}))
             }
             "ping" => Ok(json!({})),
             "tools/list" => Ok(tools()),
@@ -403,16 +472,22 @@ impl Server {
                 }
             }
             "resources/list" => {
-                let mut views = vec![
-                    "project".to_string(),
-                    "guide".to_string(),
-                    "schemas".into(),
-                    "manifest".into(),
-                    "capabilities".into(),
-                    "prefabs".into(),
-                    "assets".into(),
-                    "tests".into(),
-                ];
+                let mut views = vec!["schemas".to_string()];
+                if self.workspace.0.join("game.toml").try_exists()? {
+                    views.extend(
+                        [
+                            "project",
+                            "guide",
+                            "manifest",
+                            "capabilities",
+                            "compatibility",
+                            "prefabs",
+                            "assets",
+                            "tests",
+                        ]
+                        .map(str::to_owned),
+                    );
+                }
                 if let Ok(project) = self.workspace.load() {
                     views.extend(
                         project
@@ -493,7 +568,7 @@ pub fn serve(
     workspace: Workspace,
     engine_status: Value,
     allow_override: bool,
-    host: std::path::PathBuf,
+    host: Option<std::path::PathBuf>,
 ) -> Result<()> {
     let mut server = Server {
         jobs: jobs::Jobs::new(workspace.0.clone(), allow_override, host)?,

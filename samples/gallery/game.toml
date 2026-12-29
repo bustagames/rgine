@@ -1,9 +1,15 @@
 version = 1
 name = "Rgine Gallery"
-description = "Sixteen games in one project. Choose a cover or filter the gallery by tag. Escape returns to the menu."
+description = "Seventeen games in one project. Choose a cover or filter the gallery by tag. Escape returns to the menu."
 entry = "menu"
 save_id = "rgine.gallery"
-actions = ["1", "2", "3", "4", "5", "6", "7", "retro_1", "retro_2", "retro_3", "retro_4", "retro_5", "retro_6", "retro_7", "retro_8", "retro_9", "filter_all", "filter_2d", "filter_3d", "filter_fps", "filter_platformer", "filter_puzzle", "filter_racing", "filter_first_person", "filter_third_person", "filter_rpg", "filter_strategy", "filter_pocket", "level_prev", "level_next", "touch_jump", "settings", "Escape", "start", "restart", "interact", "jump", "p", "claim", "upgrade", "service_request", "review_request", "next", "shift_1", "shift_2", "shift_3", "sell_1", "sell_2", "sell_3", "dig", "bees", "gift", "close"]
+actions = ["1", "2", "3", "4", "5", "6", "7", "retro_1", "retro_2", "retro_3", "retro_4", "retro_5", "retro_6", "retro_7", "retro_8", "retro_9", "monsters", "filter_all", "filter_2d", "filter_3d", "filter_fps", "filter_platformer", "filter_puzzle", "filter_racing", "filter_first_person", "filter_third_person", "filter_rpg", "filter_strategy", "filter_pocket", "level_prev", "level_next", "touch_jump", "settings", "Escape", "start", "restart", "interact", "jump", "p", "claim", "upgrade", "service_request", "review_request", "next", "shift_1", "shift_2", "shift_3", "sell_1", "sell_2", "sell_3", "dig", "bees", "gift", "close"]
+parameters = ["game"]
+
+# Every game opens in landscape. The menu and Monster Match choose their own in their scenes.
+[distribution]
+orientation = "landscape"
+rotation_hint = true
 
 [loading]
 indicator = "bar"
@@ -44,6 +50,7 @@ genre_racing_3d = "3D Racing"
 genre_action_rpg_3d = "3D Action RPG"
 genre_shooting = "Shooting"
 genre_strategy = "Strategy"
+genre_simulation = "Simulation"
 genre_exploration = "Exploration"
 genre_farming = "Farming"
 
@@ -87,9 +94,8 @@ sunrise = "game/sunwake/scenes/sunrise.json"
 range = "game/target-run/scenes/range.json"
 orchard = "game/pocket-orchard/scenes/orchard.json"
 meadow = "game/verdant-walk/scenes/meadow.json"
+meadow-pilot = "game/verdant-walk/scenes/meadow-pilot.json"
 city = "game/crosswalk-city/scenes/city.json"
-city-noon = "game/crosswalk-city/scenes/city-noon.json"
-city-evening = "game/crosswalk-city/scenes/city-evening.json"
 jump = "game/cloudstep/scenes/jump.json"
 push = "game/cargo-cove/scenes/push.json"
 aim = "game/prism-rush/scenes/aim.json"
@@ -107,6 +113,7 @@ grove-2 = "game/grove-quest/scenes/grove-2.json"
 grove-3 = "game/grove-quest/scenes/grove-3.json"
 isles = "game/lantern-isles/scenes/isles.json"
 depths = "game/ember-depths/scenes/depths.json"
+monsters = "game/monster-match/scenes/monsters.json"
 
 [prefabs]
 prism = "game/sunwake/prefabs/prism.json"
@@ -116,10 +123,9 @@ finish = "game/lantern-isles/tests/finish.json"
 escape = "game/ember-depths/tests/escape.json"
 fallen = "game/ember-depths/tests/fallen.json"
 traffic = "game/crosswalk-city/tests/traffic.json"
-evening = "game/crosswalk-city/tests/evening.json"
-gridlock = "game/crosswalk-city/tests/gridlock.json"
 tour = "game/menu/tests/tour.json"
 filters = "game/menu/tests/filters.json"
+link = "game/menu/tests/link.json"
 crossing = "game/sunwake/tests/crossing.json"
 resume = "game/sunwake/tests/resume.json"
 first_save = "game/sunwake/tests/first-save.json"
@@ -144,6 +150,8 @@ quest = "game/foxglove/tests/quest.json"
 leap = "game/sky-steps/tests/leap.json"
 kart = "game/mesa-karts/tests/kart.json"
 grove = "game/grove-quest/tests/grove.json"
+monsters = "game/monster-match/tests/monsters.json"
+monsters_loop = "game/monster-match/tests/loop.json"
 arcade_migration = "game/shared/tests/migration.json"
 
 [assets]
@@ -165,6 +173,22 @@ cover-quest = { path = "game/menu/assets/textures/cover-quest.png" }
 cover-leap = { path = "game/menu/assets/textures/cover-leap.png" }
 cover-kart = { path = "game/menu/assets/textures/cover-kart.png" }
 cover-grove = { path = "game/menu/assets/textures/cover-grove.png" }
+cover-monster-match = { path = "game/menu/assets/textures/cover-monster-match.png" }
+# monster-match
+ui-monsters = { path = "game/monster-match/ui/monsters.html" }
+monster-art = { path = "game/monster-match/assets/textures/monsters.png", sprite_filter = "linear" }
+monster-backdrop = { path = "game/monster-match/assets/textures/backdrop.png", sprite_filter = "linear" }
+monster-pattern = { path = "game/monster-match/assets/textures/pattern.png" }
+music-monsters = { path = "game/monster-match/assets/audio/music-monsters.wav" }
+monster-match-1 = { path = "game/monster-match/assets/audio/monster-match-1.wav" }
+monster-match-2 = { path = "game/monster-match/assets/audio/monster-match-2.wav" }
+monster-match-3 = { path = "game/monster-match/assets/audio/monster-match-3.wav" }
+monster-match-4 = { path = "game/monster-match/assets/audio/monster-match-4.wav" }
+monster-match-5 = { path = "game/monster-match/assets/audio/monster-match-5.wav" }
+monster-swap = { path = "game/monster-match/assets/audio/monster-swap.wav" }
+monster-nope = { path = "game/monster-match/assets/audio/monster-nope.wav" }
+monster-win = { path = "game/monster-match/assets/audio/monster-win.wav" }
+monster-lose = { path = "game/monster-match/assets/audio/monster-lose.wav" }
 # sunwake
 terrace = { path = "game/sunwake/assets/models/terrace.rgm" }
 dawn = { path = "game/sunwake/assets/models/dawn.rgm" }
@@ -318,12 +342,12 @@ guest-cat-2 = { path = "game/pocket-orchard/assets/models/guest-cat-2.rgm" }
 guest-cat-3 = { path = "game/pocket-orchard/assets/models/guest-cat-3.rgm" }
 guest-cat-4 = { path = "game/pocket-orchard/assets/models/guest-cat-4.rgm" }
 guest-cat-5 = { path = "game/pocket-orchard/assets/models/guest-cat-5.rgm" }
-guest-fox-0 = { path = "game/pocket-orchard/assets/models/guest-fox-0.rgm" }
-guest-fox-1 = { path = "game/pocket-orchard/assets/models/guest-fox-1.rgm" }
-guest-fox-2 = { path = "game/pocket-orchard/assets/models/guest-fox-2.rgm" }
-guest-fox-3 = { path = "game/pocket-orchard/assets/models/guest-fox-3.rgm" }
-guest-fox-4 = { path = "game/pocket-orchard/assets/models/guest-fox-4.rgm" }
-guest-fox-5 = { path = "game/pocket-orchard/assets/models/guest-fox-5.rgm" }
+guest-patches-0 = { path = "game/pocket-orchard/assets/models/guest-patches-0.rgm" }
+guest-patches-1 = { path = "game/pocket-orchard/assets/models/guest-patches-1.rgm" }
+guest-patches-2 = { path = "game/pocket-orchard/assets/models/guest-patches-2.rgm" }
+guest-patches-3 = { path = "game/pocket-orchard/assets/models/guest-patches-3.rgm" }
+guest-patches-4 = { path = "game/pocket-orchard/assets/models/guest-patches-4.rgm" }
+guest-patches-5 = { path = "game/pocket-orchard/assets/models/guest-patches-5.rgm" }
 guest-mouse-0 = { path = "game/pocket-orchard/assets/models/guest-mouse-0.rgm" }
 guest-mouse-1 = { path = "game/pocket-orchard/assets/models/guest-mouse-1.rgm" }
 guest-mouse-2 = { path = "game/pocket-orchard/assets/models/guest-mouse-2.rgm" }
@@ -391,19 +415,76 @@ fruit-orange = { path = "game/pocket-orchard/assets/textures/fruit-orange.png" }
 fruit-pear = { path = "game/pocket-orchard/assets/textures/fruit-pear.png" }
 fruit-water = { path = "game/pocket-orchard/assets/textures/fruit-water.png" }
 # verdant-walk
-cascade = { path = "game/verdant-walk/assets/models/cascade.rgm" }
-falls = { path = "game/verdant-walk/assets/audio/falls.wav" }
-sanctuary = { path = "game/verdant-walk/assets/models/sanctuary.rgm" }
+ground = { path = "game/verdant-walk/assets/models/ground.rgm" }
+lake = { path = "game/verdant-walk/assets/models/lake.rgm" }
 cliffs = { path = "game/verdant-walk/assets/models/cliffs.rgm" }
 shore = { path = "game/verdant-walk/assets/models/shore.rgm" }
-water = { path = "game/verdant-walk/assets/models/water.rgm" }
-oak = { path = "game/verdant-walk/assets/models/oak.rgm" }
-canopy = { path = "game/verdant-walk/assets/models/canopy.rgm" }
-leaves = { path = "game/verdant-walk/assets/models/leaves.rgm" }
+meadow-plants = { path = "game/verdant-walk/assets/models/meadow.rgm" }
+falls-sheet = { path = "game/verdant-walk/assets/models/falls-sheet.rgm" }
+mist = { path = "game/verdant-walk/assets/models/mist.rgm" }
 lookout = { path = "game/verdant-walk/assets/models/lookout.rgm" }
-flowers = { path = "game/verdant-walk/assets/models/flowers.rgm" }
+hive = { path = "game/verdant-walk/assets/models/hive.rgm" }
+bee = { path = "game/verdant-walk/assets/models/bee.rgm" }
+oak = { path = "game/verdant-walk/assets/models/oak.rgm" }
+oak-far = { path = "game/verdant-walk/assets/models/oak-far.rgm" }
+oak-leaves = { path = "game/verdant-walk/assets/models/oak-leaves.rgm" }
+oak-leaves-far = { path = "game/verdant-walk/assets/models/oak-leaves-far.rgm" }
+ash = { path = "game/verdant-walk/assets/models/ash.rgm" }
+ash-far = { path = "game/verdant-walk/assets/models/ash-far.rgm" }
+ash-leaves = { path = "game/verdant-walk/assets/models/ash-leaves.rgm" }
+ash-leaves-far = { path = "game/verdant-walk/assets/models/ash-leaves-far.rgm" }
+maple = { path = "game/verdant-walk/assets/models/maple.rgm" }
+maple-far = { path = "game/verdant-walk/assets/models/maple-far.rgm" }
+maple-leaves = { path = "game/verdant-walk/assets/models/maple-leaves.rgm" }
+maple-leaves-far = { path = "game/verdant-walk/assets/models/maple-leaves-far.rgm" }
+robin = { path = "game/verdant-walk/assets/models/robin.rgm" }
+robin-fly-0 = { path = "game/verdant-walk/assets/models/robin-fly-0.rgm" }
+robin-fly-1 = { path = "game/verdant-walk/assets/models/robin-fly-1.rgm" }
+robin-fly-2 = { path = "game/verdant-walk/assets/models/robin-fly-2.rgm" }
+robin-fly-3 = { path = "game/verdant-walk/assets/models/robin-fly-3.rgm" }
+robin-fly-4 = { path = "game/verdant-walk/assets/models/robin-fly-4.rgm" }
+robin-fly-5 = { path = "game/verdant-walk/assets/models/robin-fly-5.rgm" }
+swift = { path = "game/verdant-walk/assets/models/swift.rgm" }
+swift-fly-0 = { path = "game/verdant-walk/assets/models/swift-fly-0.rgm" }
+swift-fly-1 = { path = "game/verdant-walk/assets/models/swift-fly-1.rgm" }
+swift-fly-2 = { path = "game/verdant-walk/assets/models/swift-fly-2.rgm" }
+swift-fly-3 = { path = "game/verdant-walk/assets/models/swift-fly-3.rgm" }
+swift-fly-4 = { path = "game/verdant-walk/assets/models/swift-fly-4.rgm" }
+swift-fly-5 = { path = "game/verdant-walk/assets/models/swift-fly-5.rgm" }
 materials = { path = "game/verdant-walk/assets/textures/materials.png" }
+sky = { path = "game/verdant-walk/assets/textures/sky.png" }
+grass-color = { path = "game/verdant-walk/assets/textures/grass-color.png" }
+grass-normal = { path = "game/verdant-walk/assets/textures/grass-normal.png" }
+path-color = { path = "game/verdant-walk/assets/textures/path-color.png" }
+path-normal = { path = "game/verdant-walk/assets/textures/path-normal.png" }
+bed-color = { path = "game/verdant-walk/assets/textures/bed-color.png" }
+bed-normal = { path = "game/verdant-walk/assets/textures/bed-normal.png" }
+rock-color = { path = "game/verdant-walk/assets/textures/rock-color.png" }
+rock-normal = { path = "game/verdant-walk/assets/textures/rock-normal.png" }
+bark-color = { path = "game/verdant-walk/assets/textures/bark-color.png" }
+bark-normal = { path = "game/verdant-walk/assets/textures/bark-normal.png" }
+planks-color = { path = "game/verdant-walk/assets/textures/planks-color.png" }
+planks-normal = { path = "game/verdant-walk/assets/textures/planks-normal.png" }
+falls-loop = { path = "game/verdant-walk/assets/audio/falls-loop.wav" }
+bees-loop = { path = "game/verdant-walk/assets/audio/bees-loop.wav" }
+shore-lap = { path = "game/verdant-walk/assets/audio/shore-lap.wav" }
+bird-wings = { path = "game/verdant-walk/assets/audio/bird-wings.wav" }
+bird-alarm = { path = "game/verdant-walk/assets/audio/bird-alarm.wav" }
+bird-warbler = { path = "game/verdant-walk/assets/audio/bird-warbler.wav" }
+bird-tit = { path = "game/verdant-walk/assets/audio/bird-tit.wav" }
+bird-thrush = { path = "game/verdant-walk/assets/audio/bird-thrush.wav" }
 ui-meadow = { path = "game/verdant-walk/ui/meadow.html" }
+ui-meadow-pilot = { path = "game/verdant-walk/ui/meadow.html" }
+pilot-marker = { path = "game/verdant-walk/assets/models/pilot-marker.rgm" }
+pilot-marker-coarse = { path = "game/verdant-walk/assets/models/pilot-marker-coarse.rgm" }
+pilot-paving = { path = "game/verdant-walk/assets/models/pilot-paving.rgm" }
+pilot-color = { path = "game/verdant-walk/assets/textures/pilot-color.png" }
+pilot-normal = { path = "game/verdant-walk/assets/textures/pilot-normal.png" }
+pilot-orm = { path = "game/verdant-walk/assets/textures/pilot-orm.png" }
+pilot-emissive = { path = "game/verdant-walk/assets/textures/pilot-emissive.png" }
+pilot-lightmap = { path = "game/verdant-walk/assets/textures/pilot-lightmap.png" }
+pilot-panorama = { path = "game/verdant-walk/assets/textures/pilot-panorama.png" }
+pilot-mote = { path = "game/verdant-walk/assets/textures/pilot-mote.png" }
 # shared
 # shared sounds
 hop = { path = "game/shared/assets/audio/hop.wav" }
@@ -685,19 +766,6 @@ car-a = { path = "game/crosswalk-city/assets/models/car-a.rgm" }
 car-b = { path = "game/crosswalk-city/assets/models/car-b.rgm" }
 car-c = { path = "game/crosswalk-city/assets/models/car-c.rgm" }
 car-taxi = { path = "game/crosswalk-city/assets/models/car-taxi.rgm" }
-ambulance = { path = "game/crosswalk-city/assets/models/ambulance.rgm" }
-city-alert = { path = "game/crosswalk-city/assets/models/city-alert.rgm" }
-city-arrow-avenue = { path = "game/crosswalk-city/assets/models/city-arrow-avenue.rgm" }
-city-arrow-street = { path = "game/crosswalk-city/assets/models/city-arrow-street.rgm" }
-city-building-a-night = { path = "game/crosswalk-city/assets/models/city-building-a-night.rgm" }
-city-building-b-night = { path = "game/crosswalk-city/assets/models/city-building-b-night.rgm" }
-city-building-c-night = { path = "game/crosswalk-city/assets/models/city-building-c-night.rgm" }
-city-building-d-night = { path = "game/crosswalk-city/assets/models/city-building-d-night.rgm" }
-city-building-e-night = { path = "game/crosswalk-city/assets/models/city-building-e-night.rgm" }
-city-building-f-night = { path = "game/crosswalk-city/assets/models/city-building-f-night.rgm" }
-city-line-go = { path = "game/crosswalk-city/assets/models/city-line-go.rgm" }
-city-line-stop = { path = "game/crosswalk-city/assets/models/city-line-stop.rgm" }
-city-walk = { path = "game/crosswalk-city/assets/models/city-walk.rgm" }
 city-bench = { path = "game/crosswalk-city/assets/models/city-bench.rgm" }
 city-building-a = { path = "game/crosswalk-city/assets/models/city-building-a.rgm" }
 city-building-b = { path = "game/crosswalk-city/assets/models/city-building-b.rgm" }
@@ -709,8 +777,11 @@ city-bus-stop = { path = "game/crosswalk-city/assets/models/city-bus-stop.rgm" }
 city-crossing = { path = "game/crosswalk-city/assets/models/city-crossing.rgm" }
 city-kiosk = { path = "game/crosswalk-city/assets/models/city-kiosk.rgm" }
 city-lamp = { path = "game/crosswalk-city/assets/models/city-lamp.rgm" }
-city-light = { path = "game/crosswalk-city/assets/models/city-light.rgm" }
 city-plaza = { path = "game/crosswalk-city/assets/models/city-plaza.rgm" }
+city-signal-red = { path = "game/crosswalk-city/assets/models/city-signal-red.rgm" }
+city-signal-amber = { path = "game/crosswalk-city/assets/models/city-signal-amber.rgm" }
+city-signal-green = { path = "game/crosswalk-city/assets/models/city-signal-green.rgm" }
+city-signal-walk = { path = "game/crosswalk-city/assets/models/city-signal-walk.rgm" }
 city-street-x = { path = "game/crosswalk-city/assets/models/city-street-x.rgm" }
 city-street = { path = "game/crosswalk-city/assets/models/city-street.rgm" }
 city-tree = { path = "game/crosswalk-city/assets/models/city-tree.rgm" }
@@ -811,8 +882,6 @@ walker-h-far-1 = { path = "game/crosswalk-city/assets/models/walker-h-far-1.rgm"
 walker-h-far-2 = { path = "game/crosswalk-city/assets/models/walker-h-far-2.rgm" }
 walker-h-far-3 = { path = "game/crosswalk-city/assets/models/walker-h-far-3.rgm" }
 ui-city = { path = "game/crosswalk-city/ui/city.html" }
-ui-city-noon = { path = "game/crosswalk-city/ui/city.html" }
-ui-city-evening = { path = "game/crosswalk-city/ui/city.html" }
 
 # Recorded effects and scores. See sounds.md and audio.md.
 menu-back = { path = "game/menu/assets/audio/menu-back.wav" }
@@ -874,6 +943,45 @@ music-kart = { path = "game/mesa-karts/assets/audio/music-kart.wav" }
 music-grove = { path = "game/grove-quest/assets/audio/music-grove.wav" }
 music-isles = { path = "game/lantern-isles/assets/audio/music-isles.wav" }
 music-depths = { path = "game/ember-depths/assets/audio/music-depths.wav" }
+
+[materials.pilot-signal]
+shader = "game/verdant-walk/shaders/pilot-signal-portable.wgsl"
+
+[materials.pilot-signal.params]
+color = [0.28, 0.83, 0.69]
+pulse = 0.4
+
+[materials.pilot-signal.tiers.standard]
+shader = "game/verdant-walk/shaders/pilot-signal.wgsl"
+
+[materials.lake]
+shader = "game/verdant-walk/shaders/lake.wgsl"
+reads_scene = true
+
+[materials.lake.params]
+absorption = [1.05, 0.34, 0.42]
+scatter = [0.018, 0.06, 0.055]
+murk = 0.9
+waves = 1.0
+refraction = 0.35
+caustics = 1.1
+glint = 1.0
+
+[materials.falls]
+shader = "game/verdant-walk/shaders/falls.wgsl"
+reads_scene = true
+
+[materials.falls.params]
+tint = [0.62, 0.78, 0.8]
+foam = [0.86, 0.92, 0.94]
+refraction = 0.03
+
+[materials.mist]
+shader = "game/verdant-walk/shaders/mist.wgsl"
+blend = "alpha"
+
+[materials.mist.params]
+density = 0.5
 
 [audio_cues.orchard-pick]
 clips = ["orchard-pick-a", "orchard-pick-b", "orchard-pick-c"]
@@ -947,16 +1055,16 @@ id = "gallery-meadow"
 crate = "game/verdant-walk/gameplay"
 interface = "v1"
 state_version = 1
-scenes = ["meadow"]
+scenes = ["meadow", "meadow-pilot"]
 capabilities = ["presentation", "scene-state"]
 
 [[modules]]
 id = "gallery-crosswalk-city"
 crate = "game/crosswalk-city/gameplay"
 interface = "v1"
-state_version = 1
-scenes = ["city", "city-noon", "city-evening"]
-capabilities = ["checkpoint", "presentation", "scene-state"]
+state_version = 2
+scenes = ["city"]
+capabilities = ["presentation", "scene-state"]
 
 [[modules]]
 id = "gallery-lantern-isles"
@@ -1044,4 +1152,12 @@ crate = "game/grove-quest/gameplay"
 interface = "v1"
 state_version = 1
 scenes = ["grove", "grove-2", "grove-3"]
+capabilities = ["checkpoint", "presentation", "scene-state"]
+
+[[modules]]
+id = "gallery-monster-match"
+crate = "game/monster-match/gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["monsters"]
 capabilities = ["checkpoint", "presentation", "scene-state"]

@@ -2275,13 +2275,14 @@ checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 
 [[package]]
 name = "rgine"
-version = "0.3.8"
+version = "0.4.23"
 dependencies = [
  "addr2line",
  "anyhow",
  "blake3",
  "clap",
  "flate2",
+ "glam 0.30.10",
  "mach2",
  "object",
  "png",
@@ -2299,7 +2300,7 @@ dependencies = [
 
 [[package]]
 name = "rgine-host"
-version = "0.3.8"
+version = "0.4.23"
 dependencies = [
  "anyhow",
  "blake3",
@@ -2325,7 +2326,7 @@ dependencies = [
 
 [[package]]
 name = "rgine-render"
-version = "0.3.8"
+version = "0.4.23"
 dependencies = [
  "anyhow",
  "blake3",
@@ -2336,6 +2337,7 @@ dependencies = [
  "jni",
  "js-sys",
  "naga",
+ "ndk-sys",
  "objc2 0.5.3",
  "objc2-foundation 0.2.2",
  "objc2-game-controller",
@@ -2357,7 +2359,7 @@ dependencies = [
 
 [[package]]
 name = "rgine-runtime"
-version = "0.3.8"
+version = "0.4.23"
 dependencies = [
  "anyhow",
  "blake3",

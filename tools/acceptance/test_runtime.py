@@ -6,7 +6,7 @@ import subprocess
 import sys
 import zlib
 
-from project import CLI, ProjectCase, ROOT
+from project import CLI, ProjectCase, ROOT, solid_png
 
 
 class Runtime(ProjectCase):
@@ -218,7 +218,7 @@ state["fresh"] = json!(state.get("absent").is_none()
 
     def test_m2_12_cpu_particles(self):
         self.manifest += '\n[assets.tiles]\npath = "tiles.png"\n'
-        (self.root / "tiles.png").write_bytes((ROOT / "samples/gallery/game/cloudstep/assets/textures/jump.png").read_bytes())
+        (self.root / "tiles.png").write_bytes(solid_png(255, 200, 0, size=16))
         self.scene["atlas"] = "tiles"
         self.scene["particles"] = dict(capacity=5, emitters={
             "puff": dict(sprite=[0, 0, 1, 1], size=[8, 2], lifetime=[3, 3],
@@ -275,7 +275,7 @@ if input.action("retry") {
 
     def test_m2_5_performance_budgets(self):
         self.manifest += '\n[assets.tiles]\npath = "tiles.png"\n'
-        (self.root / "tiles.png").write_bytes((ROOT / "samples/gallery/game/cloudstep/assets/textures/jump.png").read_bytes())
+        (self.root / "tiles.png").write_bytes(solid_png(255, 200, 0, size=16))
         self.scene.update(atlas="tiles", particles=dict(capacity=8, emitters={
             "drip": dict(sprite=[0, 0, 1, 1], size=[8, 8], lifetime=[4, 4],
                          continuous=dict(position=[6, 8], count=1, interval_ticks=1))}))
@@ -362,7 +362,7 @@ if input.action("begin") {
         import json
 
         self.manifest += '\n[assets.tiles]\npath = "tiles.png"\n'
-        (self.root / "tiles.png").write_bytes((ROOT / "samples/gallery/game/cloudstep/assets/textures/jump.png").read_bytes())
+        (self.root / "tiles.png").write_bytes(solid_png(255, 200, 0, size=16))
         self.scene["atlas"] = "tiles"
         self.scene["tilemap"] = dict(tile_size=[1, 1], cell_size=[24, 24], chunk_size=1,
             layers=[dict(id="ground", lit=True, chunks=[dict(at=[0, 0], tiles=[1])])])
@@ -421,7 +421,7 @@ if input.action("begin") {
 
     def test_m2_12_layered_tilemap(self):
         self.manifest += '\n[assets.tiles]\npath = "tiles.png"\n'
-        (self.root / "tiles.png").write_bytes((ROOT / "samples/gallery/game/cloudstep/assets/textures/jump.png").read_bytes())
+        (self.root / "tiles.png").write_bytes(solid_png(255, 200, 0, size=16))
         self.scene["atlas"] = "tiles"
         self.scene["tilemap"] = dict(tile_size=[1, 1], cell_size=[24, 24], chunk_size=2,
             layers=[
@@ -441,6 +441,10 @@ if input.action("begin") {
 }
 if input.action("retry") {
     commands.push(CommandV1::Tiles(vec![TileEditV1 { layer:"floor".into(), cell:[99,0], tile:1 }]));
+}
+if input.lifecycle == Some(LifecycleV1::Suspend) {
+    commands.push(CommandV1::TilemapOffset([-24,0]));
+    commands.push(CommandV1::Tiles(vec![TileEditV1 { layer:"floor".into(), cell:[0,0], tile:0 }]));
 }''')
         floor = "/tilemap/layers/floor/chunks"
         changed = {floor + "/0/revision": 1, floor + "/0/activeTiles": 3,
@@ -449,7 +453,11 @@ if input.action("retry") {
                    "/tilemap/offset": [-12, 0]}
         self.steps = [dict(expect={floor + "/0/activeTiles": 4}),
                       dict(input={"actions":["begin"]}, expect=changed),
-                      dict(input={"actions":["begin"]}, expect=changed)]
+                      dict(input={"actions":["begin"]}, expect=changed),
+                      # The step that suspends the game keeps its state, so it keeps its tiles.
+                      dict(input={"lifecycle":"suspend"}, expect={
+                          "/suspended": True, floor + "/0/activeTiles": 2, "/tilemap/offset": [-24, 0]}),
+                      dict(input={"lifecycle":"resume"}, expect={"/suspended": False})]
         authored = self.replay()
         cooked = self.invoke("test", "--scenario", "probe", "--target", "web")["snapshot"]
         self.assertEqual(cooked["tilemap"], authored["tilemap"])

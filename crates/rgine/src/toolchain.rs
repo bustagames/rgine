@@ -9,7 +9,7 @@ use std::{
 
 use crate::workspace::{atomic_write, ignore::add_rules};
 
-const LOCK_FORMAT: u32 = 1;
+pub(crate) const LOCK_FORMAT: u32 = 1;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]

@@ -54,6 +54,31 @@ pub fn open_email(uri: &str) -> Result<()> {
     Ok(())
 }
 
+/// The quarters clockwise that would turn a screen of this shape upright for the
+/// player, or nothing while the device lies flat.
+#[cfg(target_os = "ios")]
+pub fn turn(wide: bool) -> Option<u8> {
+    use objc2_ui_kit::{UIDevice, UIDeviceOrientation};
+    let marker = objc2_foundation::MainThreadMarker::new()?;
+    // SAFETY: these calls only read the device on the main thread.
+    let held = unsafe {
+        let device = UIDevice::currentDevice(marker);
+        if !device.isGeneratingDeviceOrientationNotifications() {
+            device.beginGeneratingDeviceOrientationNotifications();
+        }
+        device.orientation()
+    };
+    match held {
+        UIDeviceOrientation::Portrait | UIDeviceOrientation::PortraitUpsideDown => {
+            Some(if wide { 3 } else { 0 })
+        }
+        UIDeviceOrientation::LandscapeLeft | UIDeviceOrientation::LandscapeRight => {
+            Some(if wide { 0 } else { 1 })
+        }
+        _ => None,
+    }
+}
+
 #[cfg(target_os = "ios")]
 #[allow(deprecated)] // This UIKit call returns whether the email URL could be opened.
 pub fn open_email(uri: &str) -> Result<()> {

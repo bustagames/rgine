@@ -7,8 +7,9 @@ use crate::{
     native_checkpoint::{NativeCheckpoint, open_saves},
     native_controls::NativeControls,
     platform::{SaveSlots, SharedStorage, Touch},
+    turn_hint::TurnHint,
     ui_html::{HudDocument, HudSource, HudStateCheck, OPEN_CONTROLS},
-    ui_layout::{HudControl, HudHeld, HudLayout, HudPointerRouter},
+    ui_layout::{HudControl, HudHeld, HudLayout, HudPointerRouter, HudRect, PlacedHudNode},
     ui_shape::FontSet,
 };
 use anyhow::{Result, ensure};
@@ -35,8 +36,83 @@ const UNSAVED: &str = "New progress will not be saved";
 const LOCALE_SLOT: &str = "locale";
 const LOCALE_VERSION: u32 = 2;
 
-/// The pointer ID of the mouse. Touches use the ones after it.
-pub const MOUSE: u32 = 1;
+pub use crate::ui_layout::MOUSE;
+
+#[derive(Default)]
+struct HudFocus {
+    buttons: Vec<PlacedHudNode>,
+    selected: Option<String>,
+    /// The selection moved, so the next frame scrolls to it.
+    moved: bool,
+    shift: [bool; 2],
+}
+
+impl HudFocus {
+    fn step(&mut self) {
+        let len = self.buttons.len();
+        if len == 0 {
+            return;
+        }
+        let from = self
+            .buttons
+            .iter()
+            .position(|button| Some(&button.id) == self.selected.as_ref());
+        let next = if self.shift.iter().any(|held| *held) {
+            from.map_or(len - 1, |i| (i + len - 1) % len)
+        } else {
+            from.map_or(0, |i| (i + 1) % len)
+        };
+        self.selected = Some(self.buttons[next].id.clone());
+        self.moved = true;
+    }
+
+    fn refresh(&mut self, layout: Option<&mut HudLayout>) {
+        self.buttons.clear();
+        if let Some(layout) = layout {
+            self.buttons
+                .extend(layout.nodes.iter().filter(|node| node.focusable()).cloned());
+            if let Some(button) = self
+                .buttons
+                .iter()
+                .find(|button| Some(&button.id) == self.selected.as_ref())
+            {
+                let HudRect {
+                    x,
+                    y,
+                    width,
+                    height,
+                } = button.rect;
+                let stroke = 2.;
+                for (id, (x, y, width, height)) in [
+                    (x, y - stroke, width, stroke),
+                    (x, y + height, width, stroke),
+                    (x - stroke, y - stroke, stroke, height + stroke * 2.),
+                    (x + width, y - stroke, stroke, height + stroke * 2.),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let mut line = PlacedHudNode::empty(
+                        format!("rgine-hud-focus-{id}"),
+                        HudRect {
+                            x,
+                            y,
+                            width,
+                            height,
+                        },
+                    );
+                    if let Some(clip) = button.clip {
+                        line.rect = line.rect.within(clip);
+                    }
+                    line.background = Some([0.58, 0.84, 1., 1.]);
+                    layout.nodes.push(line);
+                }
+                return;
+            }
+        }
+        self.selected = None;
+    }
+}
 
 pub struct NativeHost {
     /// Players report their keys, buttons and controllers here.
@@ -58,6 +134,8 @@ pub struct NativeHost {
     hud_scene: Option<String>,
     hud: Option<HudDocument>,
     hud_router: HudPointerRouter,
+    hud_focus: HudFocus,
+    turn_hint: TurnHint,
     fonts: Option<Arc<FontSet>>,
     /// Fingers that look around on the scene, with their last place.
     drags: BTreeMap<u32, [f32; 2]>,
@@ -108,6 +186,8 @@ impl NativeHost {
             hud_scene: None,
             hud: None,
             hud_router: HudPointerRouter::default(),
+            hud_focus: HudFocus::default(),
+            turn_hint: TurnHint::default(),
             fonts: None,
             drags: BTreeMap::new(),
             aiming: false,
@@ -291,11 +371,10 @@ impl NativeHost {
                 _ => None,
             };
             self.aiming = aim.is_some();
-            self.hud_router.set_scale(
-                game.project
-                    .manifest
-                    .hud_scale(display.viewport, display.hud_scale),
-            );
+            self.hud_router.set_scale(game.project.manifest.hud_scale(
+                game.play_region(display.viewport).viewport,
+                display.hud_scale,
+            ));
             // These HUDs move with one hand and look around with the other.
             let pads = self
                 .hud
@@ -371,6 +450,10 @@ impl NativeHost {
             saved: self.saved.take(),
             pointers,
             viewport: Some(display.viewport),
+            camera_areas: self
+                .game
+                .session()
+                .map_or_else(Default::default, |game| game.frame.camera_areas.clone()),
             touch: self.touch,
             calendar: calendar(),
             locale: self.locale.take(),
@@ -483,19 +566,68 @@ impl NativeHost {
     pub fn show_controls(&mut self, open: bool) {
         if open && !self.controls.is_open() {
             self.cancel_pointers();
+            self.hud_focus.selected = None;
         }
         self.controls.show(open);
     }
 
     /// A key of a hardware keyboard. F1 opens and closes the controls menu.
     pub fn key(&mut self, code: &str, text: &str, down: bool, repeat: bool) {
+        match code {
+            "ShiftLeft" => self.hud_focus.shift[0] = down,
+            "ShiftRight" => self.hud_focus.shift[1] = down,
+            _ => {}
+        }
         if code == "F1" && self.controls.configurable() {
             if down && !repeat {
                 self.show_controls(!self.controls.is_open());
             }
-        } else {
-            self.controls.key(code, text, down, repeat);
+            return;
         }
+        if self.active && self.idle() && !self.captured && !self.controls.is_open() {
+            // A game that binds Tab keeps it.
+            if code == "Tab"
+                && !self.hud_focus.buttons.is_empty()
+                && !self
+                    .controls
+                    .mapper()
+                    .is_some_and(|mapper| mapper.uses_key(code))
+            {
+                if down && !repeat {
+                    self.controls.clear();
+                    self.hud_focus.step();
+                }
+                return;
+            }
+            if let Some(id) = &self.hud_focus.selected {
+                if code == "Escape" && down {
+                    self.hud_focus.selected = None;
+                    return;
+                }
+                if matches!(code, "Enter" | "NumpadEnter" | "Space") {
+                    if down
+                        && !repeat
+                        && let Some(button) = self
+                            .hud_focus
+                            .buttons
+                            .iter()
+                            .find(|button| &button.id == id)
+                    {
+                        if let Some(HudControl::Locale(tag)) = &button.control {
+                            self.select_locale(tag.clone());
+                        } else if let Some(action) = button.action.clone() {
+                            if action == OPEN_CONTROLS {
+                                self.show_controls(true);
+                            } else {
+                                self.controls.action(&action);
+                            }
+                        }
+                    }
+                    return;
+                }
+            }
+        }
+        self.controls.key(code, text, down, repeat);
     }
 
     /// Apply the results of a finished step. Returns whether to present it.
@@ -505,7 +637,9 @@ impl NativeHost {
             return Ok(false);
         };
         if self.hud_scene.as_deref() != Some(game.frame.scene.as_str()) {
-            self.hud_router.clear();
+            self.hud_router = HudPointerRouter::default();
+            self.hud_focus.selected = None;
+            self.hud_focus.buttons.clear();
             self.drags.clear();
             if self.fonts.is_none() {
                 self.fonts = Some(FontSet::of_project(&game.project)?);
@@ -649,6 +783,7 @@ impl NativeHost {
         }
         self.cancel_pointers();
         self.controls.clear();
+        self.hud_focus = HudFocus::default();
         self.active = false;
         if self.lifecycle.take().is_none() {
             self.lifecycle = Some(Lifecycle::Suspend);
@@ -681,35 +816,90 @@ impl NativeHost {
             return Ok(None);
         };
         let manifest = &game.project.manifest;
-        let scale = manifest.hud_scale(display.viewport, display.hud_scale);
+        let region = game.play_region(display.viewport);
+        let scale = manifest.hud_scale(region.viewport, display.hud_scale);
         let contacts = self.hud_router.contacts(scale);
+        let scrolls = self.hud_router.scrolls();
         let source = HudSource {
             state: game.hud_values(),
             localization: game.project.manifest.localization.as_ref(),
             selected: Some(game.frame.locale.as_str()).filter(|tag| !tag.is_empty()),
             inputs: self.controls.mapper(),
             contacts: Some(&contacts),
+            scrolls: Some(&scrolls),
         };
-        hud.layout_native(display.viewport, scale, source).map(Some)
+        hud.layout_native(region, scale, source).map(Some)
+    }
+
+    /// Fit the cameras to the HUD of this frame.
+    fn place_camera_areas(&mut self, hud: Option<&HudLayout>, display: Display) -> Result<()> {
+        let fits = self.game.session().is_some_and(Session::fits_cameras);
+        if let Some(hud) = hud.filter(|_| fits) {
+            self.game
+                .place_camera_areas(&hud.camera_areas(display.viewport))?;
+        }
+        Ok(())
+    }
+
+    /// Players of phones and tablets call this for every frame. `turn` counts
+    /// the quarters clockwise that would turn the screen upright for the
+    /// person who holds the device, if the system can tell.
+    pub fn follow_rotation(&mut self, display: Display, turn: Option<u8>) {
+        if let Some(game) = self.game.session() {
+            let wanted = game.project.rotation_hint(&game.frame.scene);
+            self.turn_hint.follow(wanted, display, turn, Instant::now());
+        }
+    }
+
+    /// Whether [`Self::follow_rotation`] needs to know how the device is held.
+    pub fn wants_rotation(&self) -> bool {
+        self.turn_hint.waits()
     }
 
     /// The HUD to draw, with the controls menu when it is open.
     pub fn shown_hud(&mut self, display: Display) -> Result<Option<HudLayout>> {
-        let hud = self.hud_layout(display)?;
+        let mut hud = self.hud_layout(display)?;
+        let focus = !self.controls.is_open() && !self.captured;
+        if std::mem::take(&mut self.hud_focus.moved)
+            && let Some(layout) = &hud
+            && let Some(node) = layout
+                .nodes
+                .iter()
+                .find(|node| Some(&node.id) == self.hud_focus.selected.as_ref())
+            && self.hud_router.reveal(layout, node)
+        {
+            hud = self.hud_layout(display)?;
+        }
+        self.place_camera_areas(hud.as_ref(), display)?;
+        self.hud_focus.refresh(hud.as_mut().filter(|_| focus));
         let has_button = self.hud.as_ref().is_some_and(HudDocument::opens_controls);
         let hud = self.controls.decorate(hud, display, has_button)?;
         let Some(loading) = self.loading_layout(display, false)? else {
-            return Ok(hud);
+            // The HUD returns when the device is turned.
+            return Ok(self.turn_hint.layout(display, Instant::now()).or(hud));
         };
         let mut hud = hud.unwrap_or_default();
         hud.nodes.extend(loading.nodes);
         Ok(Some(hud))
     }
 
+    /// Turn the mouse wheel over the HUD by physical pixels.
+    pub fn wheel(&mut self, display: Display, place: [f32; 2], down: f32) -> Result<()> {
+        if self.active
+            && !self.captured
+            && !self.controls.is_open()
+            && let Some(layout) = self.hud_layout(display)?
+        {
+            self.hud_router.wheel(&layout, place, down);
+        }
+        Ok(())
+    }
+
     pub fn queue_pointer(&mut self, pointer: Pointer) {
         if self.active {
             match pointer.phase {
                 PointerPhase::Down => {
+                    self.hud_focus.selected = None;
                     self.held.insert(pointer.id);
                     self.touch = self.touches.values().any(|id| *id == pointer.id);
                 }
@@ -725,6 +915,11 @@ impl NativeHost {
     pub fn queue_touch(&mut self, touch: Touch) {
         let (id, phase) = match touch.phase {
             PointerPhase::Down => {
+                if self.active && self.turn_hint.shows() {
+                    // This tap belongs to the hint, including its eventual release.
+                    self.turn_hint.dismiss();
+                    return;
+                }
                 let id = self.next_touch;
                 self.next_touch = self.next_touch.wrapping_add(1).max(2);
                 self.touches.insert(touch.id, id);
@@ -1506,7 +1701,9 @@ capabilities = ["scene-state"]
         let eye = |host: &NativeHost| {
             let game = host.session().unwrap();
             let scene = &game.project.scenes[&game.frame.scene];
-            game.shown_camera(scene.main_view()).0.x
+            game.shown_camera(scene.main_view(), game.frame.viewport)
+                .eye
+                .x
         };
         let tick = host.session().unwrap().frame.tick as f32;
         assert!(tick >= 3.);
@@ -1523,6 +1720,59 @@ capabilities = ["scene-state"]
 
     fn state(host: &NativeHost, key: &str) -> serde_json::Value {
         host.session().unwrap().frame.state[key].clone()
+    }
+
+    #[test]
+    fn the_keyboard_reaches_hud_buttons_and_leaves_the_game_its_keys() -> Result<()> {
+        const HUD: &str = "<style>button{position:absolute;width:50px;height:50px;top:0}</style>\
+<button data-locale='pt' style='left:0'>PT</button>\
+<button data-action='interact' style='left:100px'>Use</button>";
+        let selected = |host: &mut NativeHost| -> Result<bool> {
+            let hud = host.shown_hud(DISPLAY)?.expect("a HUD");
+            Ok(hud
+                .nodes
+                .iter()
+                .any(|node| node.id.starts_with("rgine-hud-focus-")))
+        };
+        let press = |host: &mut NativeHost, code: &str, text: &str| -> Result<()> {
+            host.key(code, text, true, false);
+            host.key(code, text, false, false);
+            let now = host.next_tick();
+            advance(host, now)?;
+            Ok(())
+        };
+        let data = tempfile::tempdir()?;
+        let mut host = pads(data.path(), HUD)?;
+        start(&mut host)?;
+        assert!(!selected(&mut host)?);
+        // Space is the game's key until a button has the focus.
+        press(&mut host, "Space", " ")?;
+        assert_eq!(state(&host, "jumps"), 1);
+
+        press(&mut host, "Tab", "Tab")?;
+        assert!(selected(&mut host)?);
+        press(&mut host, "Enter", "Enter")?;
+        assert_eq!(locale(&host), "pt");
+        press(&mut host, "Tab", "Tab")?;
+        press(&mut host, "Space", " ")?;
+        assert_eq!(state(&host, "interacts"), 1);
+        assert_eq!(state(&host, "jumps"), 1);
+
+        // Shift+Tab goes back, and a repeated press of Enter does nothing more.
+        host.key("ShiftLeft", "Shift", true, false);
+        press(&mut host, "Tab", "Tab")?;
+        host.key("ShiftLeft", "Shift", false, false);
+        press(&mut host, "Tab", "Tab")?;
+        host.key("Enter", "Enter", true, true);
+        let now = host.next_tick();
+        advance(&mut host, now)?;
+        assert_eq!(state(&host, "interacts"), 1);
+
+        press(&mut host, "Escape", "Escape")?;
+        assert!(!selected(&mut host)?);
+        press(&mut host, "Space", " ")?;
+        assert_eq!(state(&host, "jumps"), 2);
+        Ok(())
     }
 
     #[test]
@@ -1558,6 +1808,32 @@ capabilities = ["scene-state"]
             true
         );
         assert_eq!(touched(&|host| host.queue_pointer(mouse))?, false);
+        Ok(())
+    }
+
+    #[test]
+    fn a_touch_that_dismisses_the_rotation_hint_stays_out_of_the_game() -> Result<()> {
+        let data = tempfile::tempdir()?;
+        let mut host = host(data.path())?;
+        start(&mut host)?;
+        let now = Instant::now();
+        let orientation = rgine_runtime::Orientation::Landscape;
+        host.turn_hint.follow(orientation, DISPLAY, Some(3), now);
+        host.turn_hint
+            .follow(orientation, DISPLAY, Some(3), now + Duration::from_secs(1));
+        assert!(host.turn_hint.shows());
+
+        let touch = |phase| Touch {
+            id: 7,
+            phase,
+            x: 10.,
+            y: 10.,
+        };
+        host.queue_touch(touch(PointerPhase::Down));
+        host.queue_touch(touch(PointerPhase::Move));
+        host.queue_touch(touch(PointerPhase::Up));
+        assert!(!host.turn_hint.shows());
+        assert!(host.pointers.is_empty());
         Ok(())
     }
 

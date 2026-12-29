@@ -44,9 +44,12 @@ impl GameModuleV1 for LoggingProbe {
         state: StateV1,
     ) -> std::result::Result<TickOutputV1, ModuleErrorV1> {
         let mut output = TickOutputV1::state(state.into_value());
-        if input.phase == PhaseV1::Step {
-            output.request(CommandV1::Log("fixed message".into()))?;
-        }
+        let message = match input.phase {
+            PhaseV1::Enter => "entered",
+            PhaseV1::Reload => "reloaded",
+            PhaseV1::Step => "fixed message",
+        };
+        output.request(CommandV1::Log(message.into()))?;
         Ok(output)
     }
 }
@@ -66,8 +69,8 @@ fn rgine_game_modules() -> &'static [LinkedModule] {
     &LINKED
 }
 
-fn allocations(prepare: impl Fn(&mut Session)) -> Result<(u64, usize)> {
-    let project = Project::read(|path| {
+fn project() -> Result<Project> {
+    Project::read(|path| {
         Ok(match path {
             "game.toml" => br#"version=1
 name="Logging"
@@ -86,8 +89,21 @@ scenes=["stage"]
             "stage.json" => br#"{"version":1,"id":"stage","gameplay":"logging"}"#.to_vec(),
             _ => anyhow::bail!("unexpected source {path}"),
         })
-    })?;
-    let mut game = Session::start(project, 7)?;
+    })
+}
+
+#[test]
+fn entering_and_reloading_a_scene_keep_their_messages() -> Result<()> {
+    let mut game = Session::start(project()?, 7)?;
+    game.step(&Input::default())?;
+    game.reload(project()?)?;
+    let texts: Vec<_> = game.log().records().map(|r| &*r.message).collect();
+    assert_eq!(texts, ["entered", "fixed message", "reloaded"]);
+    Ok(())
+}
+
+fn allocations(prepare: impl Fn(&mut Session)) -> Result<(u64, usize)> {
+    let mut game = Session::start(project()?, 7)?;
     prepare(&mut game);
     let mut cursor = 0;
     let mut play = |ticks| -> Result<()> {
@@ -108,11 +124,14 @@ scenes=["stage"]
 #[test]
 fn release_logging_allocates_nothing_per_frame() -> Result<()> {
     let (disabled, records) = allocations(Session::disable_script_log)?;
-    assert_eq!(records, 0);
+    assert_eq!(
+        records, 1,
+        "only the first scene entry, before it was disabled"
+    );
     let (release, records) = allocations(|game| game.set_mode(BuildMode::Release))?;
     assert_eq!(records, 0);
     assert_eq!(release, disabled);
     let (_, records) = allocations(|_| {})?;
-    assert_eq!(records, 1, "repeated messages are coalesced");
+    assert_eq!(records, 2, "repeated messages are coalesced");
     Ok(())
 }

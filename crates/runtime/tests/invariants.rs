@@ -1,6 +1,7 @@
 //! Exercise public behavior independently of the rendering and scripting backends.
 use anyhow::Result;
 use rgine_runtime::{AudioMixer, PixelGrid, PixelLock, PresentationPool, Viewport};
+#[cfg(any(feature = "sqlite", feature = "game-modules"))]
 use serde_json::json;
 
 #[test]

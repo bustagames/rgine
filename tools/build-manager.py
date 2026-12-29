@@ -128,6 +128,13 @@ def desktop(cli, project, allow_override):
         run_button.configure(state="normal" if artifact and artifact["compatible"] and not running else "disabled")
         if artifact:
             notes = [artifact["id"]]
+            if artifact["applicationVersion"]:
+                version = artifact["applicationVersion"]
+                if artifact["buildNumber"]:
+                    version = f"{version} ({artifact['buildNumber']})"
+                notes.append(version)
+            if artifact["signature"]:
+                notes.append(f"Signature: {artifact['signature']}")
             if artifact["inspector"]:
                 notes.append("Scene inspector")
             if artifact["reason"]:
@@ -142,7 +149,7 @@ def desktop(cli, project, allow_override):
         pending = set(model.get("pendingExportTargets", ()))
         target_ids = (profile["targets"] if profile else
                       [key for key in manager.TARGET_LABELS
-                       if key not in pending and (key != "ios" or sys.platform == "darwin")])
+                       if key not in pending and (key not in {"ios", "ios-device"} or sys.platform == "darwin")])
         labels = [manager.TARGET_LABELS[key] for key in target_ids]
         if profile:
             labels.insert(0, "All targets")
@@ -157,13 +164,14 @@ def desktop(cli, project, allow_override):
             custom_mode = mode_value.get()
         target = target_for_label.get(target_value.get())
         pending_selection = pending.intersection([target] if target else target_ids)
-        includes_ios = target == "ios" or target is None and "ios" in target_ids
-        ios_problem = ""
-        if includes_ios:
-            if sys.platform != "darwin":
-                ios_problem = "iOS Simulator packaging requires macOS with Xcode."
-            elif mode_value.get() != "development":
-                ios_problem = "iOS Simulator packaging requires development mode."
+        selected = {target} if target else set(target_ids)
+        platform_problem = ""
+        if selected.intersection({"ios", "ios-device"}) and sys.platform != "darwin":
+            platform_problem = "iOS packaging requires macOS with Xcode."
+        elif "ios" in selected and mode_value.get() != "development":
+            platform_problem = "iOS Simulator packaging requires development mode."
+        elif "android-bundle" in selected and mode_value.get() != "release":
+            platform_problem = "Android App Bundles require release mode."
         web = target in {"web-static", "itch-html5-zip"}
         for widget in (profiles, targets):
             widget.configure(state="disabled" if running else "readonly")
@@ -176,7 +184,7 @@ def desktop(cli, project, allow_override):
             options = profile.get("options", {}).get(target, {})
             encrypt_value.set(options.get("encrypt_assets", False))
             inspector_value.set(options.get("inspector", False))
-            flagged = [ios_problem] if ios_problem else []
+            flagged = [platform_problem] if platform_problem else []
             for key in target_ids:
                 if target and key != target:
                     continue
@@ -190,12 +198,12 @@ def desktop(cli, project, allow_override):
                 flagged.append(f"Packaging pending for {names}.")
             protection_value.set("   ".join(flagged))
         else:
-            protection_value.set(ios_problem)
+            protection_value.set(platform_problem)
             if not web or reset_target:
                 encrypt_value.set(False)
             if not debug or reset_target:
                 inspector_value.set(False)
-        build_button.configure(state="normal" if project and not running and not pending_selection and not ios_problem else "disabled")
+        build_button.configure(state="normal" if project and not running and not pending_selection and not platform_problem else "disabled")
         refresh_button.configure(state="normal" if project and not running else "disabled")
         open_button.configure(state="disabled" if running else "normal")
         update_run()

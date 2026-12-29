@@ -14,6 +14,16 @@ pub struct CrowdControlV1 {
     pub tick: Option<f64>,
 }
 
+/// One figure of a crowd that the module moves itself.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct CrowdFigureV1 {
+    pub position: [f32; 3],
+    /// Rotation around Y in degrees, as in [`PoseV1`].
+    pub yaw: f32,
+    /// How far the figure is through its mesh frames, from 0 to 1.
+    pub cycle: f32,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ServiceRequestV1 {
     pub capability: String,
@@ -53,6 +63,22 @@ pub struct ParticleBurstV1 {
     pub emitter: String,
     pub position: [f32; 2],
     pub count: usize,
+}
+
+/// Scalar or two-to-four-component material parameter.
+#[derive(Clone, Debug, PartialEq)]
+pub enum MaterialParamV1 {
+    Number(f32),
+    Vector(Vec<f32>),
+}
+
+/// The part of the world or the sprites that a camera keeps in its HUD area.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct CameraFitV1 {
+    /// Center and size of a box in the world.
+    pub volume: Option<[[f32; 3]; 2]>,
+    /// Left, top, width and height in the coordinates of the sprites.
+    pub rect: Option<[f32; 4]>,
 }
 
 /// A rectangle with an optional alternate atlas and drawing transforms.
@@ -127,8 +153,18 @@ pub enum CommandV1 {
     Tiles(Vec<TileEditV1>),
     /// Drive named crowds with deterministic counts and clocks. Needs `presentation`.
     Crowds(Map<String, CrowdControlV1>),
+    /// Place every figure of a crowd for this tick, instead of walking it along
+    /// its paths. A figure keeps its look and its motion between ticks by its
+    /// place in the list. Needs `presentation`.
+    CrowdFigures {
+        crowd: String,
+        figures: Vec<CrowdFigureV1>,
+    },
     /// Set the poses of secondary cameras. Needs `presentation`.
     Cameras(Map<String, [f64; 5]>),
+    /// Change what a camera shows in its HUD area, for this tick. The camera needs a
+    /// `fit` in its scene. Needs `presentation`.
+    FitCamera { camera: String, fit: CameraFitV1 },
     /// Select a skeleton clip for one entity. Needs `presentation`.
     Animation { entity: String, play: ClipPlayV1 },
     /// Outline scene entities in the listed order. Needs `presentation`.
@@ -166,7 +202,13 @@ pub enum CommandV1 {
     SpatialSound { asset: String, position: [f64; 3] },
     /// Emit scene particles. Needs `presentation`.
     EmitParticles(Vec<ParticleBurstV1>),
-    /// Write a bounded development log entry after a step commits.
+    /// Set one entity's material overrides for this frame. Needs `presentation`.
+    MaterialParams {
+        entity: String,
+        params: Map<String, MaterialParamV1>,
+    },
+    /// Write a bounded development log entry after its step, scene entry or
+    /// reload commits. Release players drop it.
     Log(String),
     /// Apply a batch of declared physics body commands. Needs `physics`.
     Physics(Map<String, PhysicsCommandV1>),

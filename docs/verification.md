@@ -1005,7 +1005,7 @@ For example, run `target/release/rgine --project samples/gallery profile --scena
 ## Asynchronous jobs and high-resolution showcase
 
 - The engine CLI passed Clippy and the 10 CLI plus 13 runtime contract tests. The new [MCP job probe](../tools/test-jobs.py) passed queued and running cancellation, same-operation retries, stale-revision rejection, play preview during a long profile, revision-pinned replay/profile/cook, local web and itch exports, immutable manifests, exact archive extraction, output cleanup and server disconnect cleanup.
-- [Verdant Reach](../samples/gallery/game/verdant-walk/report.md) runs at 1280 × 720 without a pixel grid. Its 396-tick route reaches the overlook and requests audio. The Chrome probe checks cloud contrast, shadow across the trail, animated water pixels and textured surfaces on WebGPU and WebGL2. Native offscreen Metal profiles cover a route cycle and query slot reuse. Timestamps span all enabled passes from the sun depth map through the reflection, sky and main view. Triangle counts include the additional submissions. GPU asset bytes exclude depth maps and other render targets.
+- [Verdant Reach](../samples/gallery/game/verdant-walk/report.md) runs at 1280 × 720 without a pixel grid. Its 396-tick route reaches the overlook beside the falls. The Chrome probe checks cloud contrast, shadow across the trail, animated water pixels and textured surfaces on WebGPU and WebGL2. Native offscreen Metal profiles cover a route cycle and query slot reuse. Timestamps span all enabled passes from the sun depth map through the reflection, sky and main view. Triangle counts include the additional submissions. GPU asset bytes exclude depth maps and other render targets.
 
 ## Scene edit latency
 
@@ -1471,6 +1471,25 @@ audio output, detailed touch and safe-area behavior, failure handling,
 controller input, sustained memory and performance remain untested on that
 device. The ported module fixture was packaged as a signed IPA but was not
 run on the phone.
+
+### Full games on physical phones
+
+On 2026-12-29 the owner played a separate full game, built with engine 0.4.0 at
+`59808d752f72`, on two phones. On an iPhone 16 it worked as expected. On an
+Android phone the screen was not locked to landscape and the picture stopped at
+the safe area. Engine 0.4.9 and 0.4.10 change both on Android, but that game
+has not been rebuilt and tried again.
+
+The same day a development APK of the gallery, built from engine 0.4.10 with an
+unreleased sample added, was installed on a Samsung SM-S948B with Android 17.
+The menu opened, filled the display and hid the system bars, and one game was
+played in landscape. The owner then reported that the menu and some HUDs ignore
+the safe area, that the menu grid is off center and does not scroll, and that
+most games do not lock to landscape. Engine 0.4.16 changes all of these. They
+still need a recorded check on a phone.
+
+Neither test covers an upgrade in place, checkpoints, controllers or measured
+performance, so the 0.4 items for physical installs stay open.
 
 ## Rust migration verification on macOS
 

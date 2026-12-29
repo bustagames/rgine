@@ -1,6 +1,6 @@
 # Gallery music and effects
 
-The menu and each of the 16 games have their own instrumental loop. In a
+The menu and each of the 17 games have their own instrumental loop. In a
 browser, press an arrow key to start the menu audio or select a game to
 hear its track. Press Escape to return. The [sound catalog](sounds.md)
 lists individual effects, takes and instructions for replacing them.
@@ -17,8 +17,8 @@ asset so a scene change keeps the playhead moving.
 | [Sunwake](game/sunwake/README.md) · `sunwake-title`, `hall`, `court`, `sunrise` | [music-sunwake](game/sunwake/assets/audio/music-sunwake.wav) · 48 s · 0.21 | Slow harp figures and warm sustained chords | Ratchet as a mirror turns, glass when a beam connects, chime on pickup and a plucked flourish at sunrise. |
 | [Target Run](game/target-run/README.md) · `range` | [music-range](game/target-run/assets/audio/music-range.wav) · 32 s · 0.14 | Clarinet-led fairground swing | Cork on a miss. A plank, pad, brass bell or wing flutter identifies cover, a hit, a bullseye or an owl. |
 | [Lantern Isles](game/lantern-isles/README.md) · `isles` | [music-isles](game/lantern-isles/assets/audio/music-isles.wav) · 40 s · 0.14 | Lilting flute over picked strings | Paw push-off, varied landings, spring twang and shell tap. Each lantern has a higher bell. |
-| [Crosswalk City](game/crosswalk-city/README.md) · `city`, `city-noon`, `city-evening` | [music-city](game/crosswalk-city/assets/audio/music-city.wav) · 40 s · 0.17 | Syncopated bass, rim taps and a horn reply | Relay for signal changes, whistle at shift start, impatient horn, ambulance siren and a small reward for clearing the junction. |
-| [Verdant Reach](game/verdant-walk/README.md) · `meadow` | [music-meadow](game/verdant-walk/assets/audio/music-meadow.wav) · 64 s · 0.31 | Quiet, widely spaced piano with long decays | Grass footsteps follow distance travelled. Interact at the overlook for five seconds of close water. |
+| [Crosswalk City](game/crosswalk-city/README.md) · `city` | [music-city](game/crosswalk-city/assets/audio/music-city.wav) · 40 s · 0.17 | Syncopated bass, rim taps and a horn reply | None. The simulation has no effects. |
+| [Verdant Reach](game/verdant-walk/README.md) · `meadow` | [music-meadow](game/verdant-walk/assets/audio/music-meadow.wav) · 64 s · 0.16 | Quiet, widely spaced piano with long decays | Falls, shore, hive and birds play from their places and grow as you approach. Birds call and beat their wings when they fly off. |
 | [Pocket Orchard](game/pocket-orchard/README.md) · `orchard` | [music-orchard](game/pocket-orchard/assets/audio/music-orchard.wav) · 48 s · 0.2 | Gentle fingerpicked acoustic folk | Soil scrape, two watering takes, three harvests, crow call, till coins and a fair flourish. |
 | [Ember Depths](game/ember-depths/README.md) · `depths` | [music-depths](game/ember-depths/assets/audio/music-depths.wav) · 40 s · 0.18 | Low strings and driving percussion | Bolt variations, scatter blast, air launch and delayed explosion. Keys, gate and lift each have a different sound. |
 | [Cloudstep](game/cloudstep/README.md) · `jump` | [music-jump](game/cloudstep/assets/audio/music-jump.wav) · 24 s · 0.17 | Skipping bass and handclaps | Soft jump, metallic bounce, padded stomp and distinct coin, star and checkpoint sounds. |
@@ -30,14 +30,16 @@ asset so a scene change keeps the playhead moving.
 | [Sky Steps](game/sky-steps/README.md) · `leap`, `leap-2`, `leap-3` | [music-leap](game/sky-steps/assets/audio/music-leap.wav) · 24 s · 0.17 | Bright kalimba and airy flute | Paw lift, hard landing, crumbling stone, springboard and checkpoint. |
 | [Mesa Karts](game/mesa-karts/README.md) · `kart` | [music-kart](game/mesa-karts/assets/audio/music-kart.wav) · 32 s · 0.17 | Wide guitar chords over floor toms | Shared start and lap cues, rev, suspension impact, coins and skids. |
 | [Grove Quest](game/grove-quest/README.md) · `grove`, `grove-2`, `grove-3` | [music-grove](game/grove-quest/assets/audio/music-grove.wav) · 32 s · 0.17 | Quick mandolin strokes and fiddle | Two short swings, a wide third strike, slime hits, guardian impact, keys, gate and shrine chime. |
+| [Monster Match](game/monster-match/README.md) · `monsters` | [music-monsters](game/monster-match/assets/audio/music-monsters.wav) · 32 s · 0.12 | Bouncy marimba over plucked bass, then a whistled tune | Swap whoosh, wobble for a swap without a match, and bubble pops that rise with each cascade. |
 
 ## Mix and playback
 
-The recordings are the ones in the [sound credits](SOUND-CREDITS.md). They replaced
+Monster Match uses a [synthesized score](game/monster-match/source/audio.py). The other
+recordings are the ones in the [sound credits](SOUND-CREDITS.md). They replaced
 the first set, which this page describes, so lengths can differ. We edited
 the scores to length, blended the tails into the openings and matched levels.
-All music is stereo PCM16 at 32 kHz. The 17 loops total 608 seconds and
-74.2 MiB. The longest, Verdant Reach, counts as 15.6 MiB of decoded samples
+All music is stereo PCM16 at 32 kHz. The 18 loops total 640 seconds and
+78.1 MiB. The longest, Verdant Reach, counts as 15.6 MiB of decoded samples
 on native at that rate. Browser decoding can resample to the output device.
 See [audio memory](../../docs/architecture.md#memory-rules).
 
@@ -54,7 +56,8 @@ track RPM in these samples. For recording choices and mix settings see
   through. Play across two loop boundaries. Check suspension and resume.
 - In Pocket Orchard, pick several times, then water and sell. In Target Run,
   compare a miss, a plank and a bullseye at full speed. In Verdant Reach,
-  stop moving at the overlook and listen to the falls.
+  walk to the falls and then to the hive. Each should grow evenly, without a
+  gap or a bump where a loop repeats.
 - Check the packaged build too. The [streaming test](../../tools/test-stream.mjs)
   checks that only menu audio loads at startup. The
   [score check](../../tools/acceptance/test_gallery_audio.py) verifies scene

@@ -8,6 +8,7 @@ use crate::workspace::{
 };
 use anyhow::{Context, Result, ensure};
 use clap::{Args, ValueEnum};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -20,8 +21,9 @@ use std::{
 const MAX_SOURCE_BYTES: usize = 4 * 1024 * 1024;
 const MAX_REPORT_BYTES: usize = 64 * 1024 * 1024;
 const ADAPTER_VERSION: u32 = 1;
+const REPORT_VERSION: u32 = 1;
 
-#[derive(Clone, Copy, ValueEnum, Serialize)]
+#[derive(Clone, Copy, ValueEnum, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 enum Adapter {
     Godot,
@@ -47,8 +49,9 @@ impl Adapter {
     }
 }
 
-#[derive(Args)]
-pub struct Options {
+#[derive(Args, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Request {
     #[arg(long, value_enum)]
     adapter: Adapter,
     /// Project-relative path to the original source file.
@@ -64,6 +67,12 @@ pub struct Options {
     /// Rust gameplay module for a new scene. Defaults to the entry scene's owner.
     #[arg(long)]
     gameplay: Option<String>,
+}
+
+#[derive(Args)]
+pub struct Options {
+    #[command(flatten)]
+    request: Request,
     #[arg(long, conflicts_with = "apply", required_unless_present = "apply")]
     plan: bool,
     #[arg(long)]
@@ -74,6 +83,28 @@ pub struct Options {
     /// Require the starting revision returned by a previous plan.
     #[arg(long, requires = "apply")]
     revision: Option<String>,
+    /// Require the candidate revision returned by a previous plan.
+    #[arg(long, requires = "apply")]
+    next_revision: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Apply {
+    /// The adapter, source, and destination used to plan the import.
+    request: Request,
+    /// The original and sidecar digest returned by the plan.
+    source_hash: String,
+    /// The project revision returned by the plan.
+    revision: String,
+    /// The candidate revision returned by the plan.
+    next_revision: String,
+}
+
+struct Expectations<'a> {
+    source_hash: Option<&'a str>,
+    revision: Option<&'a str>,
+    next_revision: Option<&'a str>,
 }
 
 #[derive(Deserialize)]
@@ -181,6 +212,35 @@ fn fingerprint(document: &Value) -> Result<String> {
 }
 
 pub fn run(workspace: &Workspace, options: Options) -> Result<Value> {
+    let apply = options.apply.then_some(Expectations {
+        source_hash: options.source_hash.as_deref(),
+        revision: options.revision.as_deref(),
+        next_revision: options.next_revision.as_deref(),
+    });
+    execute(workspace, options.request, apply)
+}
+
+pub fn plan(workspace: &Workspace, request: Request) -> Result<Value> {
+    execute(workspace, request, None)
+}
+
+pub fn apply(workspace: &Workspace, apply: Apply) -> Result<Value> {
+    execute(
+        workspace,
+        apply.request,
+        Some(Expectations {
+            source_hash: Some(&apply.source_hash),
+            revision: Some(&apply.revision),
+            next_revision: Some(&apply.next_revision),
+        }),
+    )
+}
+
+fn execute(
+    workspace: &Workspace,
+    options: Request,
+    apply: Option<Expectations<'_>>,
+) -> Result<Value> {
     let source = Path::new(&options.source);
     ensure!(
         source
@@ -199,18 +259,19 @@ pub fn run(workspace: &Workspace, options: Options) -> Result<Value> {
     let unreal_sidecar = unreal_sidecar
         .to_str()
         .context("invalid Unreal sidecar path")?;
-    let read_metadata = || match options.adapter {
-        Adapter::Godot => Ok(None),
-        Adapter::Unity => read_sidecar(workspace, &unity_sidecar),
-        Adapter::Unreal => read_sidecar(workspace, unreal_sidecar),
+    let sidecar_path = match options.adapter {
+        Adapter::Godot => None,
+        Adapter::Unity => Some(unity_sidecar.as_str()),
+        Adapter::Unreal => Some(unreal_sidecar),
     };
+    let read_metadata = || sidecar_path.map_or(Ok(None), |path| read_sidecar(workspace, path));
     let read_input =
         || read_source(workspace, &options.source).with_context(|| options.source.clone());
     let bytes = read_input()?;
     let sidecar = read_metadata()?;
     let hash = source_digest(&bytes, sidecar.as_deref());
-    if let Some(expected) = &options.source_hash {
-        ensure!(*expected == hash, "import source changed since plan");
+    if let Some(expected) = apply.as_ref().and_then(|plan| plan.source_hash) {
+        ensure!(expected == hash, "import source changed since plan");
     }
     let (mapping, source_guid) = (|| match options.adapter {
         Adapter::Godot => Ok((godot::read(std::str::from_utf8(&bytes)?)?, None)),
@@ -231,10 +292,15 @@ pub fn run(workspace: &Workspace, options: Options) -> Result<Value> {
     ReportSize::default().check(&mapping.findings)?;
     let scene = options.scene;
     validate_import_scene_id(&scene)?;
+    if apply.is_some() {
+        workspace.recover()?;
+    }
     let project = workspace.load()?;
-    if let Some(revision) = &options.revision {
+    if let Some(plan) = &apply {
         ensure!(
-            *revision == project.revision,
+            plan.revision
+                .is_none_or(|revision| revision == project.revision)
+                || plan.next_revision == Some(project.revision.as_str()),
             "import project changed since plan"
         );
     }
@@ -355,16 +421,32 @@ pub fn run(workspace: &Workspace, options: Options) -> Result<Value> {
         project_plan["revision"] == project.revision,
         "project changed during import planning"
     );
+    let change = if project_plan["revision"] == project_plan["nextRevision"] {
+        "unchanged"
+    } else if project.manifest.scenes.contains_key(&scene) {
+        "refresh"
+    } else {
+        "create"
+    };
+    let sidecar_report = sidecar_path.map(|path| {
+        json!({"path":path,"present":sidecar.is_some(),
+            "bytes":sidecar.as_ref().map(Vec::len),
+            "hash":sidecar.as_deref().map(digest)})
+    });
     let mut result = json!({
+        "reportVersion":REPORT_VERSION,
         "adapter":options.adapter, "adapterVersion":ADAPTER_VERSION, "sourceHash":hash,
         "scenePath":path, "gameplay":gameplay, "ids":ids, "sourceIds":source_ids,
+        "inputs":{"original":{"path":options.source,"bytes":bytes.len(),"hash":digest(&bytes)},
+            "sidecar":sidecar_report},
+        "summary":{"change":change,"nodes":mapping.nodes.len(),"findings":mapping.findings.len()},
         "findings":mapping.findings, "revision":project_plan["revision"],
-        "nextRevision":project_plan["nextRevision"], "applied":options.apply
+        "nextRevision":project_plan["nextRevision"], "applied":apply.is_some()
     });
     if let Some(guid) = source_guid {
         result["sourceGuid"] = json!(guid);
     }
-    if options.apply {
+    if let Some(plan) = apply {
         let current_sidecar = read_metadata()?;
         ensure!(
             source_digest(&read_input()?, current_sidecar.as_deref()) == hash,
@@ -374,6 +456,11 @@ pub fn run(workspace: &Workspace, options: Options) -> Result<Value> {
         let next_revision = project_plan["nextRevision"]
             .as_str()
             .context("missing candidate revision")?;
+        ensure!(
+            plan.next_revision
+                .is_none_or(|expected| expected == next_revision),
+            "import result changed since plan"
+        );
         if revision != next_revision {
             workspace.apply_batch(BatchCommit {
                 batch,

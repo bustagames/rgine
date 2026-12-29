@@ -8,8 +8,8 @@ use crate::ui_layout::{
 };
 use anyhow::{Context, Result, ensure};
 use rgine_runtime::{
-    Defect, HudValues, InputMapper, Localization, MAX_PLAYERS, Project, Session, TextDirection,
-    Viewport,
+    Defect, HudValues, InputMapper, Localization, MAX_PLAYERS, Manifest, Project, Region,
+    Residency, Session, Snapshot, TextDirection, Viewport,
 };
 use serde_json::Value;
 #[cfg(not(target_arch = "wasm32"))]
@@ -44,6 +44,7 @@ const ATTRIBUTES: &[&str] = &[
     "data-fake-review",
     "data-service-diagnostic",
     "data-safe-area",
+    "data-camera-area",
     "data-image",
     "data-opacity",
     "data-reference",
@@ -93,6 +94,8 @@ pub struct HudSource<'a> {
     pub inputs: Option<&'a InputMapper>,
     /// See [`crate::ui_layout::HudPointerRouter::contacts`].
     pub contacts: Option<&'a BTreeMap<String, crate::ui_layout::HeldControl>>,
+    /// See [`crate::ui_layout::HudPointerRouter::scrolls`].
+    pub scrolls: Option<&'a BTreeMap<String, f32>>,
 }
 
 fn any_visible(nodes: &[HudNode], state: HudValues<'_>, wanted: &dyn Fn(&HudNode) -> bool) -> bool {
@@ -207,6 +210,19 @@ impl HudDocument {
         keys
     }
 
+    /// Names of the elements that cameras can fit.
+    fn camera_areas(&self) -> Vec<String> {
+        fn collect(nodes: &[HudNode], areas: &mut Vec<String>) {
+            for node in nodes {
+                areas.extend(node.area.clone());
+                collect(&node.children, areas);
+            }
+        }
+        let mut areas = Vec::new();
+        collect(&self.nodes, &mut areas);
+        areas
+    }
+
     /// Assets named by `data-image`.
     pub fn images(&self) -> Vec<String> {
         fn collect(nodes: &[HudNode], images: &mut Vec<String>) {
@@ -253,12 +269,13 @@ impl HudDocument {
         self.layout_scaled(viewport, 1.)
     }
 
-    pub fn layout_scaled(&self, viewport: Viewport, scale: f32) -> Result<HudLayout> {
+    pub fn layout_scaled(&self, region: impl Into<Region>, scale: f32) -> Result<HudLayout> {
+        let region = region.into();
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(flow) = &self.flow {
-            return self.flow_layout(flow, viewport, scale, &Default::default());
+            return self.flow_layout(flow, region, scale, &Default::default());
         }
-        layout_hud_scaled(&self.nodes, viewport, scale)
+        layout_hud_scaled(&self.nodes, region, scale)
     }
 
     pub fn layout_state(&self, viewport: Viewport, scale: f32, state: &Value) -> Result<HudLayout> {
@@ -267,16 +284,17 @@ impl HudDocument {
 
     pub fn layout_localized<'a>(
         &self,
-        viewport: Viewport,
+        region: impl Into<Region>,
         scale: f32,
         state: impl Into<HudValues<'a>>,
         localization: Option<&Localization>,
         selected: Option<&str>,
         inputs: Option<&InputMapper>,
     ) -> Result<HudLayout> {
+        let region = region.into();
         #[cfg(not(target_arch = "wasm32"))]
         return self.layout_native(
-            viewport,
+            region,
             scale,
             HudSource {
                 state: state.into(),
@@ -284,12 +302,13 @@ impl HudDocument {
                 selected,
                 inputs,
                 contacts: None,
+                scrolls: None,
             },
         );
         #[cfg(target_arch = "wasm32")]
         layout_hud_localized(
             &self.nodes,
-            viewport,
+            region,
             scale,
             state.into(),
             localization,
@@ -302,7 +321,7 @@ impl HudDocument {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn layout_native(
         &self,
-        viewport: Viewport,
+        region: Region,
         scale: f32,
         source: HudSource<'_>,
     ) -> Result<HudLayout> {
@@ -313,12 +332,13 @@ impl HudDocument {
                 selected: source.selected,
                 inputs: source.inputs,
                 contacts: source.contacts,
+                scrolls: source.scrolls,
             };
-            return self.flow_layout(flow, viewport, scale, &source);
+            return self.flow_layout(flow, region, scale, &source);
         }
         let mut layout = layout_hud_localized(
             &self.nodes,
-            viewport,
+            region,
             scale,
             source.state,
             source.localization,
@@ -338,13 +358,13 @@ impl HudDocument {
     fn flow_layout(
         &self,
         flow: &crate::ui_flow::Flow,
-        viewport: Viewport,
+        region: Region,
         scale: f32,
         source: &crate::ui_flow::Source<'_>,
     ) -> Result<HudLayout> {
         let bundled = crate::ui_shape::FontSet::bundled()?;
         flow.layout(
-            viewport,
+            region,
             scale,
             source,
             self.fonts.as_ref().unwrap_or(&bundled),
@@ -442,6 +462,7 @@ impl HudDocument {
                             | "class"
                             | "data-action"
                             | "data-safe-area"
+                            | "data-camera-area"
                             | "data-bind"
                             | "data-l10n"
                             | "data-visible"
@@ -694,6 +715,16 @@ impl Parser<'_> {
                             && attributes["data-safe-area"].is_empty()
                             && !inside_safe,
                         "data-safe-area requires a non-nested div or section"
+                    );
+                }
+                if let Some(name) = attributes.get("data-camera-area") {
+                    ensure!(
+                        !name.is_empty()
+                            && name.len() <= 128
+                            && name.bytes().all(|byte| {
+                                byte.is_ascii_alphanumeric() || b"_:-.".contains(&byte)
+                            }),
+                        "data-camera-area needs a name of letters, digits, _, :, - or ."
                     );
                 }
                 if let Some(value) = attributes.get("data-reference") {
@@ -1063,6 +1094,47 @@ fn declarations(source: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+/// The HUD of a session without a player, on the display of its last input and at
+/// scale 1. `None` if its scene has no HUD.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn session_layout(game: &Session) -> Result<Option<HudLayout>> {
+    let manifest = &game.project.manifest;
+    let id = format!("ui-{}", game.frame.scene);
+    if !manifest.assets.contains_key(&id) {
+        return Ok(None);
+    }
+    let bytes = game
+        .assets
+        .payload(&id)
+        .with_context(|| format!("HUD asset {id} is not resident"))?;
+    let region = game.play_region(game.surface_viewport());
+    let fonts = crate::ui_shape::FontSet::of_project(&game.project)?;
+    HudDocument::parse(bytes, &manifest.actions)?
+        .with_fonts(fonts)
+        .layout_localized(
+            region,
+            manifest.hud_scale(region.viewport, 1.),
+            game.hud_values(),
+            manifest.localization.as_ref(),
+            Some(&game.frame.locale),
+            Some(&InputMapper::new(manifest, None)?),
+        )
+        .map(Some)
+}
+
+/// Fit the cameras of a session without a player to its HUD, as a player does for
+/// every frame.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn place_camera_areas(game: &mut Session) -> Result<()> {
+    if game.fits_cameras()
+        && let Some(hud) = session_layout(game)?
+    {
+        let areas = hud.camera_areas(game.surface_viewport());
+        game.place_camera_areas(&areas)?;
+    }
+    Ok(())
+}
+
 /// Reports HUD attributes that name a key the committed scene state lacks.
 /// Every host runs it after a tick, so a misspelled key stops play and replays.
 #[derive(Default)]
@@ -1072,8 +1144,7 @@ pub struct HudStateCheck {
     keys: Vec<(&'static str, String)>,
 }
 
-fn check_prompts(game: &Session, prompts: &[(u8, String)]) -> Result<(), String> {
-    let manifest = &game.project.manifest;
+fn check_prompts(manifest: &Manifest, prompts: &[(u8, String)]) -> Result<(), String> {
     let settings = manifest.input.clone().unwrap_or_default();
     let channels = settings.channels(&manifest.actions);
     for (player, control) in prompts {
@@ -1094,26 +1165,46 @@ fn check_prompts(game: &Session, prompts: &[(u8, String)]) -> Result<(), String>
 
 impl HudStateCheck {
     pub fn check(&mut self, game: &Session) -> Result<()> {
-        if self.scene != game.frame.scene || self.revision != game.project.revision {
-            let id = format!("ui-{}", game.frame.scene);
-            self.keys = match game.assets.payload(&id) {
+        self.check_frame(&game.project, &game.frame, &game.assets)
+    }
+
+    pub fn check_frame(
+        &mut self,
+        project: &Project,
+        frame: &Snapshot,
+        assets: &Residency,
+    ) -> Result<()> {
+        if self.scene != frame.scene || self.revision != project.revision {
+            let id = format!("ui-{}", frame.scene);
+            self.keys = match assets.payload(&id) {
                 Some(bytes) => {
-                    let document = HudDocument::parse(bytes, &game.project.manifest.actions)
+                    let document = HudDocument::parse(bytes, &project.manifest.actions)
                         .with_context(|| id.clone())?;
-                    check_prompts(game, &document.prompts())
+                    check_prompts(&project.manifest, &document.prompts())
                         .map_err(|message| Defect::new(Defect::HUD, format!("{id}: {message}")))?;
+                    let areas = document.camera_areas();
+                    let fits = project.scenes[&frame.scene].views.iter();
+                    for (view, fit) in fits.filter_map(|view| Some((view, view.fit.as_ref()?))) {
+                        if !areas.contains(&fit.area) {
+                            let message = format!(
+                                "{id}: camera {} fits the area {}, but no element has data-camera-area=\"{}\"",
+                                view.id, fit.area, fit.area
+                            );
+                            return Err(Defect::new(Defect::HUD, message).into());
+                        }
+                    }
                     document.state_keys()
                 }
                 None => Vec::new(),
             };
-            self.scene.clone_from(&game.frame.scene);
-            self.revision.clone_from(&game.project.revision);
+            self.scene.clone_from(&frame.scene);
+            self.revision.clone_from(&project.revision);
         }
-        let values = game.frame.hud_values();
+        let values = frame.hud_values();
         for (attribute, key) in &self.keys {
             if values.get(key).is_none() {
                 let id = format!("ui-{}", self.scene);
-                let path = game.project.manifest.assets.get(&id);
+                let path = project.manifest.assets.get(&id);
                 let message = format!(
                     "{}: {attribute}=\"{key}\" names a key missing from the state of scene {}",
                     path.map_or(id.as_str(), |asset| asset.path.as_str()),
@@ -1467,6 +1558,7 @@ fn layout_nodes(markup: &[HudMarkupNode], rules: &[CssRule]) -> Vec<HudNode> {
                 node.visible = element.attributes.get("data-visible").cloned();
                 node.image = element.attributes.get("data-image").cloned();
                 node.opacity = element.attributes.get("data-opacity").cloned();
+                node.area = element.attributes.get("data-camera-area").cloned();
                 node.shift = element.attributes.get("data-shift").cloned();
                 node.reference = element
                     .attributes
@@ -1802,32 +1894,30 @@ mod tests {
     }
 
     #[test]
-    fn parses_engine_owned_sample_huds() {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-        for area in ["samples", "fixtures"] {
-            for project in fs::read_dir(root.join(area)).unwrap() {
-                let project = project.unwrap().path();
-                let manifest = project.join("game.toml");
-                if !manifest.exists() {
-                    continue;
-                }
-                let manifest: toml::Value =
-                    toml::from_str(&fs::read_to_string(manifest).unwrap()).unwrap();
-                let actions: Vec<String> = manifest["actions"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .map(|action| action.as_str().unwrap().to_owned())
-                    .collect();
-                for file in fs::read_dir(&project).unwrap() {
-                    let file = file.unwrap().path();
-                    if file
-                        .extension()
-                        .is_some_and(|extension| extension == "html")
-                    {
-                        HudDocument::parse(&fs::read(&file).unwrap(), &actions)
-                            .unwrap_or_else(|error| panic!("{}: {error:#}", file.display()));
-                    }
+    fn parses_fixture_huds() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+        for project in fs::read_dir(root).unwrap() {
+            let project = project.unwrap().path();
+            let manifest = project.join("game.toml");
+            if !manifest.exists() {
+                continue;
+            }
+            let manifest: toml::Value =
+                toml::from_str(&fs::read_to_string(manifest).unwrap()).unwrap();
+            let actions: Vec<String> = manifest["actions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|action| action.as_str().unwrap().to_owned())
+                .collect();
+            for file in fs::read_dir(&project).unwrap() {
+                let file = file.unwrap().path();
+                if file
+                    .extension()
+                    .is_some_and(|extension| extension == "html")
+                {
+                    HudDocument::parse(&fs::read(&file).unwrap(), &actions)
+                        .unwrap_or_else(|error| panic!("{}: {error:#}", file.display()));
                 }
             }
         }

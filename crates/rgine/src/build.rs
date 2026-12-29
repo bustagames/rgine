@@ -17,6 +17,9 @@ use std::{
 pub(crate) const PENDING_EXPORT_TARGETS: [ExportTarget; 0] = [];
 
 pub fn parse_target(value: &str) -> std::result::Result<ExportTarget, String> {
+    if value == "web" {
+        return Ok(ExportTarget::WebStatic);
+    }
     serde_json::from_value(json!(value)).map_err(|error| error.to_string())
 }
 
@@ -35,7 +38,11 @@ fn desktop(target: ExportTarget) -> Option<DesktopTarget> {
         ExportTarget::Linux => Some(DesktopTarget::Linux),
         ExportTarget::Windows => Some(DesktopTarget::Windows),
         ExportTarget::Ios => Some(DesktopTarget::Ios),
-        ExportTarget::WebStatic | ExportTarget::ItchHtml5Zip | ExportTarget::Android => None,
+        ExportTarget::IosDevice => Some(DesktopTarget::IosDevice),
+        ExportTarget::WebStatic
+        | ExportTarget::ItchHtml5Zip
+        | ExportTarget::Android
+        | ExportTarget::AndroidBundle => None,
     }
 }
 
@@ -90,7 +97,9 @@ impl<'a> Selection<'a> {
             ExportTarget::Linux => "linux",
             ExportTarget::Windows => "windows",
             ExportTarget::Android => "android",
+            ExportTarget::AndroidBundle => "android-bundle",
             ExportTarget::Ios => "Game-ios.app",
+            ExportTarget::IosDevice => "ios-device",
         }
     }
 
@@ -136,7 +145,7 @@ impl<'a> Selection<'a> {
             "the player has no symbols, build it again with tools/build-{}",
             match self.target {
                 ExportTarget::WebStatic | ExportTarget::ItchHtml5Zip => "web",
-                ExportTarget::Android => "android",
+                ExportTarget::Android | ExportTarget::AndroidBundle => "android",
                 target => desktop(target).map_or("web", DesktopTarget::name),
             }
         );
@@ -162,7 +171,7 @@ impl<'a> Selection<'a> {
     fn host(&self, workspace: &Workspace, engine: &Value) -> PathBuf {
         let name = match (self.target, desktop(self.target)) {
             (_, Some(target)) => target.name(),
-            (ExportTarget::Android, _) => "android",
+            (target, _) if target.is_android() => "android",
             _ if self.options.inspector => "web-inspector",
             _ => "web",
         };
@@ -173,7 +182,7 @@ impl<'a> Selection<'a> {
     fn player_symbols(&self, project: &Project, host: &Path) -> PathBuf {
         let name = match (self.target, desktop(self.target)) {
             (_, Some(target)) => target.symbols(),
-            (ExportTarget::Android, _) => "librgine_render.so",
+            (target, _) if target.is_android() => "librgine_render.so",
             _ => "rgine_render_bg.wasm",
         };
         host.join(project.web_features()).join("symbols").join(name)
@@ -217,7 +226,7 @@ impl<'a> Selection<'a> {
             }
             .run(workspace, project, engine, progress);
         }
-        if self.target == ExportTarget::Android {
+        if self.target.is_android() {
             ensure!(
                 !self.options.encrypt_assets,
                 "asset encryption currently requires a web target"
@@ -226,6 +235,7 @@ impl<'a> Selection<'a> {
                 host,
                 output,
                 development,
+                app_bundle: self.target == ExportTarget::AndroidBundle,
                 profile_name: self.name,
             }
             .run(workspace, project, engine, progress);

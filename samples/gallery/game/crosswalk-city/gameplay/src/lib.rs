@@ -1,576 +1,211 @@
-use std::collections::BTreeMap;
+//! Crosswalk City: a city whose people and cars all move on their own.
+pub mod avoidance;
+pub mod cars;
+pub mod city;
+pub mod people;
+pub mod signals;
+pub mod simulation;
+pub mod store;
 
 use rgine_module_api::{
-    CommandV1, CrowdControlV1, GameModuleV1, LifecycleV1, ModuleErrorV1, PhaseV1, PointerPhaseV1,
-    PoseV1, StateV1, TickInputV1, TickOutputV1, Value, export_module, json, math,
+    CommandV1, CrowdFigureV1, GameModuleV1, LifecycleV1, Map, ModuleErrorV1, PhaseV1,
+    PointerPhaseV1, PoseV1, StateV1, TickInputV1, TickOutputV1, Value, export_module, json, math,
 };
+use signals::Phase;
+use simulation::City;
 
 #[derive(Default)]
 struct CrosswalkCity;
 
-fn n(v: &Value) -> f64 {
-    v.as_f64().unwrap_or(0.)
+fn n(value: &Value) -> f64 {
+    value.as_f64().unwrap_or(0.)
 }
-fn i(v: &Value) -> i64 {
-    v.as_i64().unwrap_or(0)
-}
-fn yes(v: &Value) -> bool {
-    v.as_bool().unwrap_or(false)
-}
-fn seq(v: &Value) -> &[Value] {
-    v.as_array().map(Vec::as_slice).unwrap_or(&[])
-}
-fn name(v: &Value) -> &str {
-    v.as_str().unwrap_or("")
-}
-fn half(kind: &str) -> f64 {
-    if kind == "bus" {
-        5.
-    } else if kind == "ambulance" {
-        2.6
-    } else {
-        2.1
-    }
-}
-fn seats(kind: &str) -> i64 {
-    if kind == "bus" { 30 } else { 2 }
-}
-fn thousands(number: i64) -> String {
+
+fn thousands(number: u64) -> String {
     if number < 1000 {
         number.to_string()
     } else {
         format!("{},{:03}", number / 1000, number % 1000)
     }
 }
-fn place(lane: usize, at: f64, y: f64) -> [f64; 4] {
-    let sides = [3., -3., -3., 3.];
-    let ways = [-1., 1., -1., 1.];
-    let yaws = [0., 180., -90., 90.];
-    let along = at * ways[lane];
-    if lane < 2 {
-        [sides[lane], y, along, yaws[lane]]
-    } else {
-        [along, y, sides[lane], yaws[lane]]
+
+/// One of the numbers that the scene offers, and whether there is a lower and a
+/// higher one.
+fn option(state: &Value, name: &str) -> (usize, bool, bool) {
+    let options = state["options"][name].as_array();
+    let options = options.map(Vec::as_slice).unwrap_or(&[]);
+    let last = options.len().saturating_sub(1);
+    let level = (state["levels"][name].as_u64().unwrap_or(0) as usize).min(last);
+    let number = options.get(level).and_then(Value::as_u64).unwrap_or(0);
+    (number as usize, level > 0, level < last)
+}
+
+fn choose(state: &mut Value, name: &str, up: bool) {
+    let (_, lower, higher) = option(state, name);
+    let level = state["levels"][name].as_u64().unwrap_or(0);
+    if up && higher {
+        state["levels"][name] = json!(level + 1);
+    } else if !up && lower {
+        state["levels"][name] = json!(level - 1);
     }
 }
-fn fresh(saves: Value, record: Value, level: Value) -> Value {
-    json!({"saves":saves,"record":record,"level":level,"ready":true,"paused":false,
-        "over":false,"won":false,"turn":0.,"zoom":0.,"drag":null,"clock":0,"since":0,
-        "roads":[[],[],[],[]],"sent":[0,0,0,0],"busy":[],"open":0,"want":0,"walk":0,
-        "crossings":0,"walked":0.,"waiting":20.,"mood":[0.,0.,0.],"complaints":0,
-        "moved":0,"notice":"","noticeEnd":0,"stars":0,"newBest":false})
-}
-fn notify(s: &mut Value, text: impl Into<String>) {
-    s["notice"] = json!(text.into());
-    s["noticeEnd"] = json!(i(&s["clock"]) + 150);
-}
-fn complain(s: &mut Value, text: &str) {
-    s["complaints"] = json!(i(&s["complaints"]) + 1);
-    notify(s, text);
-    s["sound"] = json!("oops");
-}
-fn finish(s: &mut Value, won: bool) {
-    s["over"] = json!(true);
-    s["won"] = json!(won);
-    s["sound"] = json!(if won { "awaken" } else { "oops" });
-    if !won {
-        return;
+
+/// Turn and zoom with the keys, the mouse, a finger or a stick.
+fn look(input: &TickInputV1, s: &mut Value, idle: bool) {
+    let mut drag = input.controls.look.map(f64::from);
+    for pointer in &input.pointers {
+        let at = [f64::from(pointer.x), f64::from(pointer.y)];
+        if pointer.phase == PointerPhaseV1::Down {
+            s["drag"] = json!({"id":pointer.id, "x":at[0], "y":at[1]});
+        } else if s["drag"]["id"].as_u64() == Some(pointer.id.into()) {
+            if pointer.phase != PointerPhaseV1::Cancel {
+                drag[0] += (at[0] - n(&s["drag"]["x"])) * 0.25;
+                drag[1] -= (at[1] - n(&s["drag"]["y"])) * 0.25;
+                s["drag"]["x"] = json!(at[0]);
+                s["drag"]["y"] = json!(at[1]);
+            }
+            if pointer.phase != PointerPhaseV1::Move {
+                s["drag"] = Value::Null;
+            }
+        }
     }
-    let shift = i(&s["level"]["shift"]) as usize;
-    s["stars"] = json!(3 - i(&s["complaints"]));
-    s["newBest"] = json!(i(&s["moved"]) > i(&s["record"]["best"][shift]));
-    s["record"]["best"][shift] = json!(i(&s["record"]["best"][shift]).max(i(&s["moved"])));
-    s["record"]["stars"][shift] = json!(i(&s["record"]["stars"][shift]).max(i(&s["stars"])));
-    s["saves"]["crosswalk_city"] = s["record"].clone();
+    let movement = input.controls.movement.map(f64::from);
+    let drift = if idle { 0. } else { 0.015 };
+    s["turn"] = json!((n(&s["turn"]) + movement[0] * 0.8 - drag[0] + drift).rem_euclid(360.));
+    s["zoom"] = json!((n(&s["zoom"]) - movement[1] * 0.02 - drag[1] * 0.01).clamp(-1., 1.));
 }
-fn restart(s: &mut Value) {
-    let turn = s["turn"].clone();
-    let zoom = s["zoom"].clone();
-    let arrivals = s["arrivals"].clone();
-    let pool = s["pool"].clone();
-    *s = fresh(s["saves"].clone(), s["record"].clone(), s["level"].clone());
-    s["arrivals"] = arrivals;
-    s["pool"] = pool;
-    s["turn"] = turn;
-    s["zoom"] = zoom;
-    s["ready"] = json!(false);
-    s["sound"] = json!("whistle");
-}
-fn drive(s: &mut Value, lane: usize, green: bool) -> bool {
-    let mut cars = s["roads"][lane].clone();
-    let next = i(&s["sent"][lane]) as usize;
-    if next < seq(&s["arrivals"][lane]).len() && i(&s["since"]) >= i(&s["arrivals"][lane][next][0])
-    {
-        let kind = name(&s["arrivals"][lane][next][1]).to_owned();
-        let room = if seq(&cars).is_empty() {
-            99.
-        } else {
-            let last = &cars[seq(&cars).len() - 1];
-            n(&last["at"]) + 66. - half(name(&last["kind"])) - half(&kind) - 1.6
+
+fn draw(city: &City, s: &Value, out: &mut TickOutputV1) -> Result<(), ModuleErrorV1> {
+    let figures = city.people.iter().map(|person| {
+        let [x, z] = person.at;
+        CrowdFigureV1 {
+            position: [x, city::ground(person.at), z],
+            yaw: person.yaw,
+            cycle: person.cycle,
+        }
+    });
+    out.request(CommandV1::CrowdFigures {
+        crowd: "people".into(),
+        figures: figures.collect(),
+    })?;
+    let pose = |[x, z]: [f32; 2], y: f64, yaw: f32| PoseV1 {
+        position: [x.into(), y, z.into()],
+        yaw: yaw.into(),
+    };
+    let mut poses = Map::new();
+    for (index, car) in city.cars.iter().enumerate() {
+        let place = car.place();
+        poses.insert(format!("car-{index}"), pose(place.at, 0., place.yaw));
+    }
+    for number in 0..city::SIGNALS {
+        let (at, yaw) = city::signal(number);
+        let entity = format!("signal-{number}");
+        poses.insert(entity.clone(), pose(at, 0.12, yaw));
+        // The mesh frames: red, amber, green, and red with the people's green.
+        let index = match (city.signals[number / 4].phase, number % 4 < 2) {
+            (Phase::Street, true) | (Phase::Avenue, false) => 2,
+            (Phase::StreetClears, true) | (Phase::AvenueClears, false) => 1,
+            (Phase::Walk, _) => 3,
+            _ => 0,
         };
-        if room > 0. {
-            let busy_items = s["busy"].clone();
-            let busy = seq(&busy_items);
-            let available = |item: &&Value| !busy.iter().any(|id| id == &item["id"]);
-            let pool_items = s["pool"].clone();
-            let pool = seq(&pool_items);
-            let slot = pool
-                .iter()
-                .find(|item| name(&item["kind"]) == kind && available(item))
-                .or_else(|| {
-                    pool.iter()
-                        .find(|item| name(&item["kind"]).starts_with("car") && available(item))
-                });
-            if let Some(chosen) = slot {
-                s["busy"]
-                    .as_array_mut()
-                    .expect("busy")
-                    .push(chosen["id"].clone());
-                cars.as_array_mut()
-                    .expect("cars")
-                    .push(json!({"id":chosen["id"],"kind":chosen["kind"],
-                    "at":-66.,"speed":(room*0.035).min(0.17),"held":0}));
-                s["sent"][lane] = json!(next + 1);
-            }
-        }
+        out.request(CommandV1::Frame { entity, index })?;
     }
-    let mut inside = false;
-    let mut ahead: f64 = 999.;
-    let mut held = 0;
-    for index in 0..seq(&cars).len() {
-        let mut car = cars[index].clone();
-        let kind = name(&car["kind"]).to_owned();
-        let size = half(&kind);
-        let mut free = ahead - size - 1.6 - n(&car["at"]);
-        let line = -10.8 - size - n(&car["at"]);
-        if !green && line > -0.6 {
-            free = free.min(line);
-        }
-        let goal = (if kind == "ambulance" {
-            0.24_f64
-        } else {
-            0.17_f64
-        })
-        .min(free * 0.035)
-        .max(0.);
-        car["speed"] = json!(n(&car["speed"]) + (goal - n(&car["speed"])).clamp(-0.014, 0.004));
-        if free < 0.05 {
-            car["speed"] = json!(0.);
-        }
-        let before = n(&car["at"]);
-        car["at"] = json!(n(&car["at"]) + n(&car["speed"]));
-        if before < 0. && n(&car["at"]) >= 0. {
-            s["moved"] = json!(i(&s["moved"]) + seats(&kind));
-            if kind == "ambulance" {
-                notify(s, "The ambulance is through");
-                s["moved"] = json!(i(&s["moved"]) + 50);
-                s["sound"] = json!("coin-sound");
-            }
-        }
-        if line <= -0.6 && n(&car["at"]) - size < 10. {
-            inside = true;
-        }
-        if line > -0.6 && n(&car["speed"]) < 0.03 {
-            car["held"] = json!(i(&car["held"]) + 1);
-            held += if kind == "bus" { 2 } else { 1 };
-            if kind == "ambulance" && i(&car["held"]) == 480 {
-                complain(s, "The ambulance is stuck!");
-            }
-        }
-        ahead = n(&car["at"]) - size;
-        cars[index] = car;
-    }
-    if !seq(&cars).is_empty() && n(&cars[0]["at"]) > 66. {
-        let gone = cars.as_array_mut().expect("cars").remove(0)["id"].clone();
-        s["busy"]
-            .as_array_mut()
-            .expect("busy")
-            .retain(|id| id != &gone);
-    }
-    s["roads"][lane] = cars;
-    let road = lane / 2;
-    s["mood"][road] = json!(n(&s["mood"][road]) + held as f64 * 0.0118);
-    inside
-}
-
-fn step(s: &mut Value) {
-    s["clock"] = json!(i(&s["clock"]) + 1);
-    s["since"] = json!(i(&s["since"]) + 1);
-    let level = s["level"].clone();
-    if i(&s["walk"]) > 0 {
-        s["walk"] = json!(i(&s["walk"]) - 1);
-        s["walked"] = json!((i(&s["crossings"]) * 600) as f64 + (375 - i(&s["walk"])) as f64 * 1.6);
-        if i(&s["walk"]) == 0 {
-            s["crossings"] = json!(i(&s["crossings"]) + 1);
-            s["moved"] = json!(i(&s["moved"]) + n(&s["waiting"]) as i64);
-            s["waiting"] = json!(0.);
-            s["open"] = json!(-1);
-            if i(&s["want"]) == 2 {
-                s["want"] = json!(-1);
-            }
-        }
-    }
-    let mut inside = false;
-    for lane in 0..4 {
-        if drive(s, lane, i(&s["open"]) == lane as i64 / 2) {
-            inside = true;
-        }
-    }
-    if i(&s["open"]) != i(&s["want"]) && i(&s["walk"]) == 0 {
-        if i(&s["open"]) >= 0 && i(&s["open"]) < 2 {
-            s["open"] = json!(-1);
-        } else if !inside {
-            s["open"] = s["want"].clone();
-            if i(&s["open"]) == 2 {
-                s["walk"] = json!(375);
-            }
-            if s["sound"].is_null() {
-                s["sound"] = json!("relay");
-            }
-        }
-    }
-    let share = i(&s["since"]) as f64 / i(&level["length"]) as f64;
-    if i(&s["walk"]) == 0 {
-        s["waiting"] =
-            json!((n(&s["waiting"]) + n(&level["people"]) * (0.055 + 0.04 * share)).min(192.));
-        s["mood"][2] = json!(n(&s["mood"][2]) + n(&s["waiting"]) * 0.00062);
-    } else {
-        s["mood"][2] = json!((n(&s["mood"][2]) - 0.4).max(0.));
-    }
-    if i(&s["open"]) == 0 || i(&s["open"]) == 1 {
-        let open = i(&s["open"]) as usize;
-        s["mood"][open] = json!((n(&s["mood"][open]) - 0.3).max(0.));
-    }
-    for index in 0..3 {
-        if n(&s["mood"][index]) < 100. {
-            continue;
-        }
-        s["mood"][index] = json!(45.);
-        complain(
-            s,
-            [
-                "Harbor Street waited too long",
-                "Garden Avenue waited too long",
-                "The people waited too long",
-            ][index],
-        );
-    }
-    for lane in 0..4 {
-        let cars = s["roads"][lane].clone();
-        for car in seq(&cars) {
-            if name(&car["kind"]) == "ambulance"
-                && n(&car["at"]) < 0.
-                && i(&s["clock"]) > i(&s["noticeEnd"])
-                && s["sound"].is_null()
-            {
-                notify(
-                    s,
-                    format!(
-                        "Ambulance on {}",
-                        ["Harbor Street", "Garden Avenue"][lane / 2]
-                    ),
-                );
-                s["sound"] = json!("siren");
-            }
-        }
-    }
-    let tense = n(&s["mood"][0]).max(n(&s["mood"][1]));
-    if s["sound"].is_null() && tense > 60. && i(&s["clock"]) % 210 == 0 {
-        s["sound"] = json!("horn");
-    }
-    if i(&s["complaints"]) >= 3 {
-        finish(s, false);
-    } else if i(&s["since"]) >= i(&level["length"]) {
-        finish(s, true);
-    }
-}
-
-fn transition(scene: &str, state: Value) -> Result<TickOutputV1, ModuleErrorV1> {
-    let mut out = TickOutputV1::state(state.clone());
-    out.request(CommandV1::SceneState(state))?;
-    out.request(CommandV1::Transition(scene.into()))?;
-    Ok(out)
+    out.request(CommandV1::Poses(poses))?;
+    let angle = (45. + n(&s["turn"])).to_radians();
+    let zoom = n(&s["zoom"]);
+    let (reach, high) = (36. + zoom * 17., 31. + zoom * 17.);
+    out.request(CommandV1::Camera([
+        math::sin(angle) * reach,
+        high,
+        math::cos(angle) * reach,
+        -angle.to_degrees(),
+        -math::atan(high / reach).to_degrees() + 2.,
+    ]))
 }
 
 impl GameModuleV1 for CrosswalkCity {
     fn update(&self, input: TickInputV1, state: StateV1) -> Result<TickOutputV1, ModuleErrorV1> {
         let mut s = state.into_value();
         if input.action("Escape") {
-            return transition("menu", json!({"saves":s["saves"]}));
+            let state = json!({"saves":s["saves"]});
+            let mut out = TickOutputV1::state(state.clone());
+            out.request(CommandV1::SceneState(state))?;
+            out.request(CommandV1::Transition("menu".into()))?;
+            return Ok(out);
         }
-        if input.phase == PhaseV1::Enter {
-            let saves = input
-                .scene_state
-                .as_ref()
-                .and_then(|v| v.get("saves"))
-                .cloned()
-                .or_else(|| s.get("saves").cloned())
-                .unwrap_or_else(|| json!({}));
-            let record = if saves["crosswalk_city"].is_null() {
-                json!({"version":1,"best":[0,0,0],"stars":[0,0,0]})
-            } else {
-                if i(&saves["crosswalk_city"]["version"]) != 1 {
-                    return Err(ModuleErrorV1::new(
-                        "save-version",
-                        "Unsupported Crosswalk City save version",
-                    ));
-                }
-                saves["crosswalk_city"].clone()
-            };
-            let turn = input
-                .scene_state
-                .as_ref()
-                .and_then(|v| v.get("turn"))
-                .cloned()
-                .or_else(|| s.get("turn").cloned())
-                .unwrap_or_else(|| json!(0.));
-            let zoom = input
-                .scene_state
-                .as_ref()
-                .and_then(|v| v.get("zoom"))
-                .cloned()
-                .or_else(|| s.get("zoom").cloned())
-                .unwrap_or_else(|| json!(0.));
-            s = fresh(
-                saves,
-                record,
-                input.data.as_deref().cloned().unwrap_or(Value::Null),
-            );
-            s["turn"] = turn;
-            s["zoom"] = zoom;
+        let enter = input.phase == PhaseV1::Enter;
+        if enter {
+            // Records of the other games pass through untouched.
+            let shared = input.scene_state.as_ref().and_then(|v| v.get("saves"));
+            let saves = shared.or_else(|| s.get("saves")).cloned();
+            s = json!({"saves":saves.unwrap_or_else(|| json!({})), "levels":{},
+                "turn":0., "zoom":0., "drag":null, "paused":false});
         }
-        if input.phase != PhaseV1::Step {
-            if let Some(data) = &input.data {
-                s["level"] = data.as_ref().clone();
-                s["arrivals"] = s["level"]
-                    .as_object_mut()
-                    .and_then(|o| o.remove("arrivals"))
-                    .unwrap_or(Value::Null);
-                s["pool"] = s["level"]
-                    .as_object_mut()
-                    .and_then(|o| o.remove("pool"))
-                    .unwrap_or(Value::Null);
+        if let Some(data) = &input.data {
+            s["options"] = json!({"people":data["people"], "cars":data["cars"]});
+            if enter {
+                s["levels"] = data["start"].clone();
             }
         }
-        let level = s["level"].clone();
-        s["sound"] = Value::Null;
-        let mut checkpoint = false;
-        if yes(&s["ready"]) || yes(&s["over"]) {
-            for shift in 0..3 {
-                if input.action(&format!("shift_{}", shift + 1))
-                    && (shift == 0 || i(&s["record"]["stars"][shift - 1]) > 0)
-                    && shift as i64 != i(&level["shift"])
-                {
-                    return transition(
-                        name(&level["scenes"][shift]),
-                        json!({"saves":s["saves"],"turn":s["turn"],"zoom":s["zoom"]}),
-                    );
-                }
+        for (action, name, up) in [
+            ("1", "people", false),
+            ("2", "people", true),
+            ("3", "cars", false),
+            ("4", "cars", true),
+        ] {
+            // The menu opens this scene with a number, too.
+            if !enter && input.action(action) {
+                choose(&mut s, name, up);
             }
-            if yes(&s["ready"]) && input.action("start") {
-                s["ready"] = json!(false);
-                s["sound"] = json!("whistle");
-            } else if yes(&s["over"])
-                && yes(&s["won"])
-                && i(&level["shift"]) < 2
-                && (input.action("next") || input.action("start"))
-            {
-                return transition(
-                    name(&level["scenes"][(i(&level["shift"]) + 1) as usize]),
-                    json!({"saves":s["saves"],"turn":s["turn"],"zoom":s["zoom"]}),
-                );
-            } else if yes(&s["over"]) && (input.action("restart") || input.action("start")) {
-                restart(&mut s);
-            }
+        }
+        if !enter && input.action("p") {
+            s["paused"] = json!(s["paused"] != true);
+        }
+        let ((people, ..), (cars, ..)) = (option(&s, "people"), option(&s, "cars"));
+        let mut city = if enter {
+            City::new(people, cars, input.seed)
         } else {
-            if input.action("p") {
-                s["paused"] = json!(!yes(&s["paused"]));
-            }
-            if input.action("restart") && yes(&s["paused"]) {
-                restart(&mut s);
-            }
-            for shift in 0..3 {
-                if !yes(&s["paused"]) && input.action(&(shift + 1).to_string()) {
-                    s["want"] = json!(shift);
-                }
-            }
+            City::load(&s["city"])
+        };
+        let run = input.phase == PhaseV1::Step
+            && s["paused"] != true
+            && input.lifecycle != Some(LifecycleV1::Suspend);
+        if run {
+            city.step(people, cars);
         }
-        if input.phase == PhaseV1::Step
-            && !yes(&s["ready"])
-            && !yes(&s["paused"])
-            && !yes(&s["over"])
-            && input.lifecycle != Some(LifecycleV1::Suspend)
-        {
-            step(&mut s);
-            if yes(&s["over"]) && yes(&s["won"]) {
-                checkpoint = true;
-            }
+        look(&input, &mut s, !run);
+        // The HUD gets the numbers. Only the module needs the agents.
+        let mut hud = json!({"saves":s["saves"], "paused":s["paused"], "turn":s["turn"],
+            "zoom":s["zoom"], "clock":city.clock, "walking":city.people.len(),
+            "driving":city.cars.len(),
+            "pauseLabel":if s["paused"] == true { "Resume" } else { "Pause" }});
+        for (name, text, less, more) in [
+            ("people", "peopleText", "fewerPeople", "morePeople"),
+            ("cars", "carsText", "fewerCars", "moreCars"),
+        ] {
+            let (number, lower, higher) = option(&s, name);
+            hud[name] = json!(number);
+            hud[text] = json!(thousands(number as u64));
+            hud[less] = json!(lower);
+            hud[more] = json!(higher);
         }
-        let mut drag = [
-            f64::from(input.controls.look[0]),
-            f64::from(input.controls.look[1]),
-        ];
-        for pointer in &input.pointers {
-            if pointer.phase == PointerPhaseV1::Down {
-                s["drag"] = json!({"id":pointer.id,"x":pointer.x,"y":pointer.y});
-            } else if !s["drag"].is_null() && i(&s["drag"]["id"]) == i64::from(pointer.id) {
-                if pointer.phase == PointerPhaseV1::Move || pointer.phase == PointerPhaseV1::Up {
-                    drag[0] += (f64::from(pointer.x) - n(&s["drag"]["x"])) * 0.25;
-                    drag[1] -= (f64::from(pointer.y) - n(&s["drag"]["y"])) * 0.25;
-                    s["drag"]["x"] = json!(pointer.x);
-                    s["drag"]["y"] = json!(pointer.y);
-                }
-                if pointer.phase != PointerPhaseV1::Move {
-                    s["drag"] = Value::Null;
-                }
-            }
-        }
-        s["turn"] = json!(
-            (n(&s["turn"]) + f64::from(input.controls.movement[0]) * 0.8 - drag[0])
-                .clamp(-60., 60.)
-        );
-        s["zoom"] = json!(
-            (n(&s["zoom"]) - f64::from(input.controls.movement[1]) * 0.02 - drag[1] * 0.01)
-                .clamp(-1., 1.)
-        );
-        let mut poses = BTreeMap::new();
-        let angle = (45. + n(&s["turn"])).to_radians();
-        s["hidden"] = json!({});
-        let display_pool = s["pool"].clone();
-        for item in seq(&display_pool) {
-            s["hidden"][name(&item["id"])] = json!(true);
-        }
-        let bob = math::sin(i(&s["clock"]) as f64 * 0.12) * 0.35;
-        for lane in 0..4 {
-            let cars = s["roads"][lane].clone();
-            for car in seq(&cars) {
-                poses.insert(name(&car["id"]).into(), place(lane, n(&car["at"]), 0.));
-                s["hidden"][name(&car["id"])] = json!(false);
-            }
-            let green = i(&s["open"]) == lane as i64 / 2;
-            s["hidden"][format!("stop-{lane}")] = json!(green);
-            s["hidden"][format!("go-{lane}")] = json!(!green);
-            poses.insert(format!("stop-{lane}"), place(lane, -10.3, 0.));
-            poses.insert(format!("go-{lane}"), place(lane, -10.3, 0.));
-            poses.insert(format!("arrow-{lane}"), place(lane, -14.5, 0.));
-            s["hidden"][format!("alert-{lane}")] = json!(n(&s["mood"][lane / 2]) < 66.);
-            let mut spot = place(lane, -13.5, 5.2 + bob);
-            spot[3] = angle.to_degrees();
-            poses.insert(format!("alert-{lane}"), spot);
-        }
-        s["hidden"]["walk-on"] = json!(i(&s["walk"]) == 0);
-        poses.insert("walk-on".into(), [0., 0., 0., 0.]);
-        s["hidden"]["alert-people"] = json!(n(&s["mood"][2]) < 66.);
-        poses.insert(
-            "alert-people".into(),
-            [8.2, 4.6 + bob, 8.2, angle.to_degrees()],
-        );
-        let minutes = i(&level["start"]) * 60 + i(&s["since"]) * 120 / i(&level["length"]);
-        s["time"] = json!(format!("{}:{:02}", minutes / 60, minutes % 60));
-        s["shiftText"] = json!(format!("Shift {}", i(&level["shift"]) + 1));
-        s["title"] = level["title"].clone();
-        s["text"] = level["text"].clone();
-        s["playing"] = json!(!yes(&s["ready"]) && !yes(&s["paused"]) && !yes(&s["over"]));
-        s["message"] = json!(yes(&s["playing"]) && i(&s["clock"]) < i(&s["noticeEnd"]));
-        s["movedText"] = json!(thousands(i(&s["moved"])));
-        for index in 0..3 {
-            let mood = n(&s["mood"][index]);
-            let pips = if mood < 6. {
-                0
-            } else {
-                (1 + (mood / 20.) as i64).min(5)
-            };
-            for pip in 0..5 {
-                s[format!("m{index}{pip}")] = json!((pip as i64) < pips);
-            }
-            s[format!("on{index}")] = json!(i(&s["open"]) == index as i64);
-            s[format!("next{index}")] =
-                json!(i(&s["want"]) == index as i64 && i(&s["open"]) != index as i64);
-            s[format!("mark{index}")] = json!((index as i64) < i(&s["complaints"]));
-            s[format!("star{index}")] = json!((index as i64) < i(&s["stars"]));
-            let free = index == 0 || i(&s["record"]["stars"][index.saturating_sub(1)]) > 0;
-            s[format!("free{index}")] = json!(free);
-            s[format!("locked{index}")] = json!(!free);
-            s[format!("here{index}")] = json!(i(&level["shift"]) == index as i64);
-            s[format!("best{index}")] = json!(if i(&s["record"]["stars"][index]) == 0 {
-                "Not finished".into()
-            } else {
-                format!("{} of 3 stars", i(&s["record"]["stars"][index]))
-            });
-        }
-        s["panel"] = json!(yes(&s["ready"]) || yes(&s["over"]));
-        s["lost"] = json!(yes(&s["over"]) && !yes(&s["won"]));
-        s["success"] = json!(yes(&s["over"]) && yes(&s["won"]));
-        s["canNext"] = json!(yes(&s["success"]) && i(&level["shift"]) < 2);
-        s["result"] = json!(match i(&s["complaints"]) {
-            0 => "Not a single complaint!",
-            1 => "Only one complaint.",
-            _ => "Two complaints. That was close.",
-        });
-        s["bestText"] = json!(if yes(&s["newBest"]) {
-            "Your best shift so far!".into()
-        } else {
-            format!(
-                "Best {}",
-                thousands(i(&s["record"]["best"][i(&level["shift"]) as usize]))
-            )
-        });
-        let reach = 34. + n(&s["zoom"]) * 14.;
-        let high = 35. + n(&s["zoom"]) * 13.;
-        let camera = [
-            math::sin(angle) * reach,
-            high,
-            math::cos(angle) * reach,
-            -angle.to_degrees(),
-            -math::atan(high / reach).to_degrees() + 1.,
-        ];
-        let clock = i(&s["clock"]) as f64;
-        let crowds = BTreeMap::from([
-            (
-                "strollers".into(),
-                CrowdControlV1 {
-                    count: Some(i(&level["strollers"]) as u32),
-                    tick: Some(clock),
-                },
-            ),
-            (
-                "plaza".into(),
-                CrowdControlV1 {
-                    count: None,
-                    tick: Some(clock),
-                },
-            ),
-            (
-                "crossers".into(),
-                CrowdControlV1 {
-                    count: None,
-                    tick: Some(n(&s["walked"])),
-                },
-            ),
-        ]);
+        // Parked cars of the pool stay out of sight.
+        let most = s["options"]["cars"].as_array().and_then(|all| all.last());
+        let parked = city.cars.len()..most.and_then(Value::as_u64).unwrap_or(0) as usize;
+        hud["hidden"] = parked
+            .map(|index| (format!("car-{index}"), json!(true)))
+            .collect();
+        s["city"] = city.save();
         let mut out = TickOutputV1::state(s.clone());
-        out.request(CommandV1::SceneState(s.clone()))?;
-        for (entity, pose) in poses {
-            out.request(CommandV1::Pose {
-                entity,
-                pose: PoseV1 {
-                    position: [pose[0], pose[1], pose[2]],
-                    yaw: pose[3],
-                },
-            })?;
-        }
-        out.request(CommandV1::Crowds(crowds))?;
-        out.request(CommandV1::Camera(camera))?;
-        if let Some(sound) = s["sound"].as_str() {
-            out.request(CommandV1::Sound(sound.into()))?;
-        }
-        if checkpoint {
-            out.request(CommandV1::CheckpointData(
-                json!({"version":1,"games":s["saves"]}),
-            ))?;
-        }
+        out.request(CommandV1::SceneState(hud))?;
+        draw(&city, &s, &mut out)?;
         Ok(out)
+    }
+
+    /// Version 1 was a game about running the lights. A city starts afresh.
+    fn migrate(&self, _: u32, _: StateV1) -> Result<StateV1, ModuleErrorV1> {
+        Ok(StateV1::default())
     }
 }
 
-export_module!("gallery-crosswalk-city", state_version = 1, CrosswalkCity);
+export_module!("gallery-crosswalk-city", state_version = 2, CrosswalkCity);

@@ -7,6 +7,7 @@ pub(super) struct Solid {
     pub pipeline: wgpu::RenderPipeline,
     pub smooth: wgpu::RenderPipeline,
     pub shadow: wgpu::RenderPipeline,
+    pub local_shadow: wgpu::RenderPipeline,
     pub local_lights: local_lights::LocalLights,
 }
 
@@ -64,11 +65,35 @@ impl Solid {
         );
         let local = group(
             "solid local lights",
-            &[(wgpu::ShaderStages::FRAGMENT, uniform)],
+            &[
+                (wgpu::ShaderStages::FRAGMENT, uniform),
+                (
+                    wgpu::ShaderStages::FRAGMENT,
+                    wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                ),
+            ],
+        );
+        let array_image = wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+            view_dimension: wgpu::TextureViewDimension::D2Array,
+            multisampled: false,
+        };
+        let production = group(
+            "mesh surface maps",
+            &[
+                (wgpu::ShaderStages::FRAGMENT, uniform),
+                (wgpu::ShaderStages::FRAGMENT, array_image),
+                (wgpu::ShaderStages::FRAGMENT, array_image),
+                (wgpu::ShaderStages::FRAGMENT, filtering),
+            ],
         );
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("solid geometry bindings"),
-            bind_group_layouts: &[&scene, &sun, &local],
+            bind_group_layouts: &[&scene, &sun, &local, &production],
             push_constant_ranges: &[],
         });
         // The depth pass samples the atlas for cutouts, but does not read lighting.
@@ -77,7 +102,8 @@ impl Solid {
             bind_group_layouts: &[&scene],
             push_constant_ranges: &[],
         });
-        let make_geometry = |depth_only: bool, smooth: bool| {
+        let local_targets = [Some(wgpu::TextureFormat::Rgba8Unorm.into())];
+        let make_geometry = |depth_only: bool, smooth: bool, local_shadow: bool| {
             let legacy_layout = geometry_layout();
             let basis_layout = geometry_basis_layout();
             let buffers: &[wgpu::VertexBufferLayout<'_>] = if smooth {
@@ -121,23 +147,32 @@ impl Solid {
                 }),
                 fragment: Some(wgpu::FragmentState {
                     module: &shader,
-                    entry_point: Some(if depth_only {
+                    entry_point: Some(if local_shadow {
+                        "local_shadow_fragment"
+                    } else if depth_only {
                         "shadow_fragment"
-                    } else if format.is_srgb() {
+                    } else if linear_attachment(format) {
                         "fragment"
                     } else {
                         "encode_srgb"
                     }),
                     compilation_options: Default::default(),
-                    targets: if depth_only { &[] } else { &targets },
+                    targets: if local_shadow {
+                        &local_targets
+                    } else if depth_only {
+                        &[]
+                    } else {
+                        &targets
+                    },
                 }),
             })
         };
-        let pipeline = make_geometry(false, false);
+        let pipeline = make_geometry(false, false, false);
         Self {
             local_lights: local_lights::LocalLights::new(device, &pipeline),
-            smooth: make_geometry(false, true),
-            shadow: make_geometry(true, false),
+            smooth: make_geometry(false, true, false),
+            shadow: make_geometry(true, false, false),
+            local_shadow: make_geometry(true, false, true),
             pipeline,
             shader,
         }
@@ -173,7 +208,7 @@ fn water(
         multisample: Default::default(),
         fragment: Some(wgpu::FragmentState {
             module: shader,
-            entry_point: Some(if format.is_srgb() {
+            entry_point: Some(if linear_attachment(format) {
                 "fragment"
             } else {
                 "encode_srgb"
@@ -205,7 +240,7 @@ fn sky(
         multisample: Default::default(),
         fragment: Some(wgpu::FragmentState {
             module: shader,
-            entry_point: Some(if format.is_srgb() {
+            entry_point: Some(if linear_attachment(format) {
                 "fragment"
             } else {
                 "encode_srgb"

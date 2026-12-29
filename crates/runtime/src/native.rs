@@ -294,6 +294,14 @@ impl BundlePlayer {
         self.game.project.manifest.tiers()
     }
 
+    /// See [`Session::place_camera_areas`].
+    pub fn place_camera_areas(&mut self, areas: &crate::CameraAreas) -> Result<()> {
+        if self.entered {
+            self.game.place_camera_areas(areas)?;
+        }
+        Ok(())
+    }
+
     pub fn session(&self) -> Option<&Session> {
         self.entered.then_some(&self.game)
     }

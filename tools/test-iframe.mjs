@@ -1,10 +1,18 @@
 // Exercise a packaged game below a nested path, embedded by a different origin.
 import assert from "node:assert/strict";
 import {createServer} from "node:http";
-import {hostBuild, launchChrome, patience} from "./browser-host.mjs";
+import {createHash} from "node:crypto";
+import {readFile, writeFile} from "node:fs/promises";
+import {join} from "node:path";
+import {hostBuild, launchBrowser, patience} from "./browser-host.mjs";
 
+const [packagePath, browserName = "chrome", reportPath] = process.argv.slice(2);
+const project = JSON.parse(await readFile(join(packagePath, "project.json"), "utf8"));
+const report = {kind:"browser", commit:process.env.RGINE_EVIDENCE_COMMIT, browser:browserName,
+    clean:process.env.RGINE_EVIDENCE_CLEAN === "1", revision:project.revision,
+    buildId:project.buildId, cases:[]};
 const mount = "/releases/123/game/";
-const {base, server} = await hostBuild(process.argv[2], mount);
+const {base, server} = await hostBuild(packagePath, mount);
 const parent = createServer((request, response) => {
     const mode = request.url === "/gl" ? "webgl2" : "default";
     response.writeHead(200, {"Content-Type":"text/html"}).end(
@@ -15,8 +23,9 @@ let browser;
 try {
     await new Promise(resolve => parent.listen(0, "127.0.0.1", resolve));
     const origin = "http://127.0.0.1:" + parent.address().port;
-    browser = await launchChrome();
-    for (const mode of ["default","gl"]) {
+    browser = await launchBrowser(browserName);
+    report.version = browser.version();
+    for (const mode of browserName === "chrome" ? ["default", "gl"] : ["gl"]) {
         const page = await browser.newPage({hasTouch:true});
         const errors = [];
         page.on("pageerror", error => errors.push(String(error)));
@@ -60,6 +69,7 @@ try {
             return save.payload.points;
         }), 19);
         assert.deepEqual(errors, []);
+        report.cases.push({backend, status:"passed", input:true, resize:true, audio:true, storage:"IndexedDB"});
         console.log(backend, "nested iframe input, resize, audio and save relaunch passed");
         await page.close();
     }
@@ -67,4 +77,9 @@ try {
     await browser?.close();
     server.close();
     parent.close();
+}
+if (reportPath) {
+    const wasm = await readFile(join(packagePath, "rgine_render_bg.wasm"));
+    report.playerSha256 = createHash("sha256").update(wasm).digest("hex");
+    await writeFile(reportPath, JSON.stringify(report, null, 2) + "\n");
 }

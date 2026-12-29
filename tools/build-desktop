@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 platform=${1:-}
 shift
 case "$(uname -s):$platform" in
-    Darwin:ios|Darwin:macos|Linux:linux) executable=rgine-player ;;
+    Darwin:ios|Darwin:ios-device|Darwin:macos|Linux:linux) executable=rgine-player ;;
     MINGW*:windows|MSYS*:windows) executable=rgine-player.exe ;;
     *) echo "build the $platform player on its target OS" >&2; exit 2 ;;
 esac
@@ -50,7 +50,7 @@ export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
 case "$platform" in
     linux) export CARGO_PROFILE_RELEASE_STRIP=none ;;
     windows) export CARGO_PROFILE_RELEASE_STRIP=symbols ;;
-    macos|ios)
+    macos|ios|ios-device)
         export CARGO_PROFILE_RELEASE_STRIP=symbols
         export CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO=packed
         ;;
@@ -64,6 +64,10 @@ if [ "$platform" = ios ]; then
         *) echo "unsupported iOS Simulator host architecture" >&2; exit 2 ;;
     esac
     export SDKROOT="$(xcrun --sdk iphonesimulator --show-sdk-path)"
+    export IPHONEOS_DEPLOYMENT_TARGET=15.0
+elif [ "$platform" = ios-device ]; then
+    triple=aarch64-apple-ios
+    export SDKROOT="$(xcrun --sdk iphoneos --show-sdk-path)"
     export IPHONEOS_DEPLOYMENT_TARGET=15.0
 fi
 case "$triple" in
@@ -85,7 +89,7 @@ case "$platform" in
         cp "$built/$executable" "$host/$executable"
         cp "$built/rgine_player.pdb" "$host/symbols/rgine_player.pdb"
         ;;
-    macos|ios)
+    macos|ios|ios-device)
         cp "$built/$executable" "$host/$executable"
         # Cargo names this file after the crate, some versions with a hash.
         cp "$built/$executable.dSYM/Contents/Resources/DWARF/"* "$host/symbols/$executable"

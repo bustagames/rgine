@@ -4,7 +4,7 @@ use crate::{MeshLod, Pbr};
 use anyhow::{Result, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::{collections::HashMap, rc::Rc};
 
 pub const MAX_CROWD: u32 = 8192;
 const MAX_PATHS: usize = 256;
@@ -17,10 +17,14 @@ pub struct Crowd {
     /// Figures shown when the script does not choose a number, and its upper limit.
     pub count: u32,
     pub members: Vec<CrowdMember>,
+    /// Loops to walk along. Leave them out if a module places the figures.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub paths: Vec<CrowdPath>,
     /// Slowest and fastest walk in world units per second.
+    #[serde(default)]
     pub speed: [f32; 2],
     /// Distance walked during one cycle of the mesh frames.
+    #[serde(default = "one")]
     pub stride: f32,
     /// Keep the figures in groups instead of spreading them over the paths.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -75,6 +79,59 @@ pub struct CrowdControl {
     /// Clock of the crowd in ticks. Without it the crowd follows the scene clock.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tick: Option<f64>,
+}
+
+fn one() -> f32 {
+    1.
+}
+
+/// One figure that a module placed: its position, its yaw in degrees and its
+/// place in the walk cycle.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CrowdFigure {
+    pub position: [f32; 3],
+    pub yaw: f32,
+    pub cycle: f32,
+}
+
+/// All placed figures of a crowd in one tick, shared between snapshots.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CrowdFigures(Rc<[CrowdFigure]>);
+
+impl std::ops::Deref for CrowdFigures {
+    type Target = [CrowdFigure];
+    fn deref(&self) -> &[CrowdFigure] {
+        &self.0
+    }
+}
+
+impl Serialize for CrowdFigures {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.0.len().serialize(serializer)
+    }
+}
+
+impl CrowdFigures {
+    pub(crate) fn finite(&self) -> bool {
+        self.iter().all(|figure| {
+            let [x, y, z] = figure.position;
+            [x, y, z, figure.yaw, figure.cycle]
+                .iter()
+                .all(|value| value.is_finite())
+        })
+    }
+}
+
+#[cfg(feature = "game-modules")]
+impl From<Vec<rgine_module_api::CrowdFigureV1>> for CrowdFigures {
+    fn from(figures: Vec<rgine_module_api::CrowdFigureV1>) -> Self {
+        let figure = |figure: rgine_module_api::CrowdFigureV1| CrowdFigure {
+            position: figure.position,
+            yaw: figure.yaw,
+            cycle: figure.cycle,
+        };
+        Self(figures.into_iter().map(figure).collect())
+    }
 }
 
 /// Where one figure stands and how far it is through its walk cycle, from 0 to 1.
@@ -174,9 +231,8 @@ impl Crowd {
             "crowd count must be from 1 to {MAX_CROWD}"
         );
         ensure!(
-            (1..=MAX_MEMBERS).contains(&self.members.len())
-                && (1..=MAX_PATHS).contains(&self.paths.len()),
-            "a crowd needs 1 to {MAX_MEMBERS} members and 1 to {MAX_PATHS} paths"
+            (1..=MAX_MEMBERS).contains(&self.members.len()) && self.paths.len() <= MAX_PATHS,
+            "a crowd needs 1 to {MAX_MEMBERS} members and up to {MAX_PATHS} paths"
         );
         let [slow, fast] = self.speed;
         ensure!(
@@ -199,7 +255,11 @@ impl Crowd {
         Ok(())
     }
 
+    /// Figures that walk along the paths. A crowd without paths has none.
     pub fn shown(&self, control: CrowdControl) -> u32 {
+        if self.paths.is_empty() {
+            return 0;
+        }
         control.count.unwrap_or(self.count)
     }
 
@@ -235,6 +295,20 @@ impl Crowd {
             position,
             facing: [x / length, z / length],
             cycle: (walked / f64::from(self.stride)).rem_euclid(1.) as f32,
+        }
+    }
+}
+
+impl CrowdFigure {
+    /// The figure as the renderer draws it. Members are shared out by index.
+    pub fn pose(&self, crowd: &Crowd, index: usize) -> CrowdPose {
+        let (sin, cos) = crate::math::sin_cos(self.yaw.to_radians());
+        CrowdPose {
+            member: index % crowd.members.len(),
+            position: self.position,
+            // Meshes face negative Z, and a yaw of 90 degrees faces positive X.
+            facing: [sin, -cos],
+            cycle: self.cycle.rem_euclid(1.),
         }
     }
 }

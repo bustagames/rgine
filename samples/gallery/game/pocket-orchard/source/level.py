@@ -6,16 +6,16 @@ SCENE = Path(__file__).resolve().parents[1] / "scenes/orchard.json"
 # Name, seconds for each fruit, price of a fruit, price of a seed, orders until it is known.
 FRUITS = [("apple", 8, 3, 5, 0), ("pear", 14, 7, 20, 3), ("orange", 22, 13, 45, 8), ("cherry", 34, 22, 90, 13)]
 A, P, O, C = range(4)
-GUESTS = ["rabbit", "bear", "cat", "pig", "fox", "mouse"]
+GUESTS = ["rabbit", "bear", "cat", "pig", "patches", "mouse"]
 # Who comes, what they say and what they want. New fruits appear two orders after they are known.
 ORDERS = [
     ("mouse", "A snack for the road", [(A, 2)]), ("bear", "Breakfast, please", [(A, 3)]), ("pig", "Apple pie tonight", [(A, 5)]),
-    ("cat", "Jam for two", [(A, 6)]), ("fox", "A gift for grandma", [(A, 8)]), ("mouse", "I smell pears!", [(P, 2)]),
+    ("cat", "Jam for two", [(A, 6)]), ("patches", "A gift for grandma", [(A, 8)]), ("mouse", "I smell pears!", [(P, 2)]),
     ("bear", "Fruit salad", [(A, 4), (P, 3)]), ("pig", "Second breakfast", [(P, 5)]), ("cat", "Pear cake", [(P, 6)]),
-    ("fox", "A picnic basket", [(A, 6), (P, 5)]), ("bear", "Fresh juice", [(O, 3)]), ("mouse", "Party for ten mice", [(A, 9), (O, 2)]),
-    ("pig", "Marmalade season", [(O, 6)]), ("cat", "Sweet and sour", [(P, 6), (O, 4)]), ("fox", "For the whole den", [(A, 8), (O, 6)]),
+    ("patches", "A picnic basket", [(A, 6), (P, 5)]), ("bear", "Fresh juice", [(O, 3)]), ("mouse", "Party for ten mice", [(A, 9), (O, 2)]),
+    ("pig", "Marmalade season", [(O, 6)]), ("cat", "Sweet and sour", [(P, 6), (O, 4)]), ("patches", "For the whole litter", [(A, 8), (O, 6)]),
     ("mouse", "One cherry on top", [(C, 2)]), ("bear", "The big feast", [(P, 8), (O, 6)]), ("cat", "Cherry tart", [(C, 5)]),
-    ("pig", "Prize-winning pie", [(A, 10), (C, 4)]), ("fox", "Opening the fair", [(O, 6), (C, 6)])]
+    ("pig", "Prize-winning pie", [(A, 10), (C, 4)]), ("patches", "Opening the fair", [(O, 6), (C, 6)])]
 PLOTS = [(x, z) for z in (4.9, 1., -2.9) for x in (0, -4.4, 4.4)]
 CLEAR = [0, 0, 0, 15, 35, 60, 100, 150, 220]  # Price to clear each plot.
 HIVES = [40, 130, 300]
@@ -58,6 +58,8 @@ def main():
     scene = {
         "version": 1, "id": "orchard", "gameplay": "gallery-pocket-orchard", "fixed_camera": True, "free_mouse": True,
         "vertical_fov": 34, "min_horizontal_fov": 32,
+        # The plots, the queue of guests and the paths of the gardener stay in the free part of the HUD.
+        "cameras": [{"id": "main", "main": True, "fit": {"area": "orchard", "box": {"center": [0, 1, 0], "size": [11.6, 2, 14.4]}}}],
         "music": {"asset": "music-orchard", "gain": 0.2},
         "required": ["ui-orchard", "light-sound", "oops", "turn", "water-sound", "caw", "awaken",
                      *(f"fruit-{name}" for name, *_ in FRUITS), "fruit-coin", "fruit-water",

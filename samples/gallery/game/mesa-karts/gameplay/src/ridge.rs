@@ -541,8 +541,8 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
     let vh = i64::from(input.viewport[1]);
     let mut draw = Vec::new();
     if vw > 210 {
-        let mx = 6;
-        let my = 44;
+        let mx = 6 + i64::from(input.viewport_insets[3]);
+        let my = 44 + i64::from(input.viewport_insets[0]);
         draw.push([
             (number(&state["at"]) * 72) as i32,
             32,

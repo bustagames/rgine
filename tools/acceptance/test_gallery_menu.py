@@ -1,4 +1,4 @@
-"""Check the authored gallery filter against the real session and menu state."""
+"""Check the authored gallery filter and HUDs against the real session and menu state."""
 import json
 import subprocess
 import unittest
@@ -7,16 +7,21 @@ from project import CLI, ROOT
 
 
 class GalleryMenu(unittest.TestCase):
+    def invoke(self, *args, timeout=180):
+        proc = subprocess.run([CLI, "--project", ROOT / "samples/gallery", *args],
+                              cwd=ROOT, text=True, capture_output=True, timeout=timeout)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        return proc.stdout
+
+    def setUp(self):
+        self.invoke("modules", "build", timeout=900)
+
+    def test_gallery_huds_work_without_a_browser(self):
+        warnings = json.loads(self.invoke("validate"))["warnings"]
+        self.assertEqual([line for line in warnings if "native players ignore" in line], [])
+
     def test_gallery_tag_filters(self):
         scenario = ROOT / "samples/gallery/game/menu/tests/filters.json"
         assertions = sum(len(step.get("expect", {})) for step in json.loads(scenario.read_text())["steps"])
-        command = [CLI, "--project", ROOT / "samples/gallery"]
-        build = subprocess.run([*command, "modules", "build"], cwd=ROOT,
-                               text=True, capture_output=True, timeout=900)
-        self.assertEqual(build.returncode, 0, build.stderr)
-        proc = subprocess.run(
-            [*command, "test", "--scenario", "filters"],
-            cwd=ROOT, text=True, capture_output=True, timeout=180,
-        )
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertEqual(json.loads(proc.stdout)["assertions"], assertions)
+        report = json.loads(self.invoke("test", "--scenario", "filters"))
+        self.assertEqual(report["assertions"], assertions)

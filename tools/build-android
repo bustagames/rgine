@@ -51,6 +51,10 @@ printf 'development\n' > "$receipt"
 export CC_aarch64_linux_android="$toolchain/bin/aarch64-linux-android26-clang"
 export AR_aarch64_linux_android="$toolchain/bin/llvm-ar"
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_aarch64_linux_android"
+# Native players also run on Android devices using 16 KiB memory pages.
+separator=$(printf '\037')
+flags=${CARGO_ENCODED_RUSTFLAGS:-$(printf '%s' "${RUSTFLAGS:-}" | tr ' ' '\037')}
+export CARGO_ENCODED_RUSTFLAGS="${flags:+$flags$separator}-Clink-arg=-Wl,-z,max-page-size=16384"
 # Function names and lines go to a file that exports keep out of the package.
 export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
 export CARGO_PROFILE_RELEASE_STRIP=none

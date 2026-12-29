@@ -5,12 +5,15 @@ mod assets;
 mod audio;
 mod audio_cue;
 mod build_profile;
+mod camera_fit;
 mod controls;
 mod crowd;
 mod display;
 mod failure;
 mod foot_ik;
+pub mod formats;
 mod gamepad;
+mod graphics;
 mod input_map;
 mod input_settings;
 #[cfg(feature = "scene-inspector")]
@@ -59,10 +62,18 @@ pub use assets::*;
 #[cfg(not(target_arch = "wasm32"))]
 pub use audio::*;
 pub use audio_cue::{AudioCue, SoundPlayback};
-pub use build_profile::{BuildMode, BuildOptions, BuildProfile, ExportTarget};
+pub use build_profile::{
+    BuildMode, BuildOptions, BuildProfile, Distribution, ExportTarget, Orientation,
+    valid_android_id,
+};
+pub use camera_fit::{
+    CAMERA_FAR, CAMERA_NEAR, CameraAreas, CameraFit, FitBox, FitTarget, Fitted, Lens,
+    MAX_CAMERA_AREAS, ShownCamera, SpriteFit,
+};
 pub use controls::{ActionSource, AxisValue, PlayerInput, PlayerStatus};
 pub use crowd::{
-    Crowd, CrowdControl, CrowdGroups, CrowdMember, CrowdPath, CrowdPose, MAX_CROWD, avoid_overlaps,
+    Crowd, CrowdControl, CrowdFigure, CrowdFigures, CrowdGroups, CrowdMember, CrowdPath, CrowdPose,
+    MAX_CROWD, avoid_overlaps,
 };
 pub use display::*;
 pub use failure::{
@@ -71,6 +82,7 @@ pub use failure::{
 };
 pub use foot_ik::FootIk;
 pub use gamepad::{Gamepad, STANDARD_BUTTONS};
+pub use graphics::*;
 pub use input_map::{
     ControlRow, DeviceClass, InputMapper, MappingReport, MenuStep, PREFERENCES, PlayerReport,
 };
@@ -85,15 +97,22 @@ pub use lights::{Light2d, LightSpace2d, Lighting2d, LocalLight, MAX_LOCAL_LIGHTS
 pub use loading::*;
 pub use log::{Level, Log, LoggedError, Record};
 pub use material::{
-    Blend, CustomMaterial, MAX_MATERIAL_PARAMS, MaterialParam, MaterialTier, ShaderMaterial,
+    Blend, CustomMaterial, MAX_MATERIAL_PARAMS, MaterialOverrides, MaterialParam, MaterialTier,
+    ShaderMaterial,
 };
-pub use memory::{GPU_POSE_BYTES, GPU_VERTEX_BYTES, GpuWork, MemoryLimits, scene_gpu_bytes};
+pub use memory::{
+    GPU_MATERIAL_LIGHT_BYTES, GPU_PARTICLE_RECORD_BYTES, GPU_POSE_BYTES, GPU_VERTEX_BYTES, GpuWork,
+    MemoryLimits, scene_gpu_bytes,
+};
 #[cfg(feature = "game-modules")]
 pub use modules::{LinkedModule, linked_modules};
 pub use modules::{MODULE_CAPABILITIES, ModuleCost, NativeModule};
 #[cfg(not(target_arch = "wasm32"))]
 pub use native::*;
-pub use particles::{ContinuousEmission, Emitter, ParticleBurst, ParticleDraw, Particles};
+pub use particles::{
+    ContinuousEmission, Emitter, ParticleBurst, ParticleDraw, ParticleRevision, ParticleSpawn,
+    ParticleVisual, Particles,
+};
 #[cfg(any(feature = "physics-2d", feature = "physics-3d"))]
 pub use physics_events::{PhysicsEvent, PhysicsEventKind};
 #[cfg(all(

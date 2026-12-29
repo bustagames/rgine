@@ -1,12 +1,14 @@
 //! Commands that start a project and add or move its files.
-use crate::workspace::{Batch, Change, Workspace, ignore::add_new_project_rules};
+use crate::workspace::{Batch, Change, Workspace, atomic_create, ignore::add_new_project_rules};
 use anyhow::{Context, Result, ensure};
 use clap::{Args, Subcommand};
 use rgine_runtime::{Components, Project};
+use schemars::JsonSchema;
+use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     fs,
-    io::Write,
+    io::ErrorKind,
     path::{Path, PathBuf},
 };
 
@@ -78,6 +80,13 @@ const REPLAY: &str = r#"{
 pub struct New {
     /// Folder of the new project. It can exist, for example as an empty Git repository.
     folder: PathBuf,
+    #[command(flatten)]
+    project: NewProject,
+}
+
+#[derive(Args, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NewProject {
     /// Defaults to the folder's name.
     #[arg(long)]
     name: Option<String>,
@@ -86,6 +95,17 @@ pub struct New {
 /// Write a small working project in the recommended layout.
 pub fn new(options: New) -> Result<Value> {
     let folder = std::path::absolute(options.folder)?;
+    let name = project_name(&folder, options.project)?;
+    fs::create_dir_all(&folder)?;
+    initialize(&Workspace::open(&folder)?, name)
+}
+
+pub fn new_in_workspace(workspace: &Workspace, options: NewProject) -> Result<Value> {
+    let name = project_name(&workspace.0, options)?;
+    initialize(workspace, name)
+}
+
+fn project_name(folder: &Path, options: NewProject) -> Result<String> {
     let name = match options.name {
         Some(name) => name,
         None => folder
@@ -95,6 +115,11 @@ pub fn new(options: New) -> Result<Value> {
             .to_owned(),
     };
     ensure!(!name.trim().is_empty(), "the project needs a name");
+    Ok(name)
+}
+
+fn initialize(workspace: &Workspace, name: String) -> Result<Value> {
+    let folder = &workspace.0;
     let manifest = format!(
         r#"version = 1
 name = {}
@@ -111,6 +136,10 @@ ui-main = {{ path = "game/ui/main.html" }}
 [tests]
 start = "game/tests/start.json"
 
+[build_profiles.playtest]
+mode = "development"
+targets = ["web-static", "itch-html5-zip"]
+
 [[modules]]
 id = "main"
 crate = "game/gameplay"
@@ -121,39 +150,46 @@ scenes = ["main"]
         toml_edit::Value::from(name.as_str())
     );
     let files = [
-        ("game.toml", manifest.as_str()),
         ("game/scenes/main.json", SCENE),
         ("game/gameplay/Cargo.toml", GAME_CARGO),
         ("game/gameplay/src/lib.rs", GAME_RUST),
         ("game/ui/main.html", HUD),
         ("game/tests/start.json", REPLAY),
+        // Publish the manifest last so readers never see an incomplete project.
+        ("game.toml", manifest.as_str()),
     ];
-    let project = Project::read(|path| {
+    Project::read(|path| {
         let file = files.iter().find(|(name, _)| *name == path);
         Ok(file.context("missing template file")?.1.into())
     })?;
-    for (path, _) in files {
-        ensure!(
-            fs::symlink_metadata(folder.join(path)).is_err(),
-            "{} already exists",
-            folder.join(path).display()
-        );
+    let (_transactions, _lock) = workspace.write_lock()?;
+    let mut missing = Vec::new();
+    for (name, content) in files {
+        let path = workspace.edit_path(name)?;
+        match fs::symlink_metadata(&path) {
+            Ok(_) => ensure!(
+                name != "game.toml" && fs::read(&path)? == content.as_bytes(),
+                "{} already exists",
+                path.display()
+            ),
+            Err(error) if error.kind() == ErrorKind::NotFound => missing.push((name, content)),
+            Err(error) => return Err(error).with_context(|| path.display().to_string()),
+        }
     }
-    fs::create_dir_all(&folder)?;
-    add_new_project_rules(&folder)?;
-    for (path, content) in files {
-        let path = folder.join(path);
+    add_new_project_rules(folder)?;
+    for (name, content) in missing {
+        let path = workspace.edit_path(name)?;
         fs::create_dir_all(path.parent().expect("file inside the project"))?;
-        fs::File::create_new(&path)
-            .and_then(|mut file| file.write_all(content.as_bytes()))
+        atomic_create(&workspace.edit_path(name)?, content.as_bytes())
             .with_context(|| path.display().to_string())?;
     }
-    Workspace::open(&folder)?.artifacts()?;
+    let project = workspace.read_project(None)?;
     Ok(json!({
         "project":folder, "name":name, "revision":project.revision,
         "files":files.map(|(path, _)| path),
         "next":["rgine --project PROJECT modules build", "rgine --project PROJECT test --scenario start",
-            "rgine --project PROJECT preview"]
+            "rgine --project PROJECT modules build --target web", "rgine --project PROJECT preview",
+            "rgine --project PROJECT build --profile playtest"]
     }))
 }
 

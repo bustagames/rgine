@@ -49,7 +49,7 @@ try{
         // A tap on the front tree picks its fruit. The ray follows the camera of the scene.
         await page.evaluate(()=>window.setCalendar(1015));
         await step(1);
-        await page.mouse.click(450,500);
+        await page.mouse.click(450,540);
         await step(1);
         assert.equal(await text("basket0"),"3","a tap on the middle tree should pick three apples");
         await press("claim");

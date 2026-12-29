@@ -4,7 +4,9 @@ cd "$(dirname "$0")/.."
 : "${RGINE_MODULE_TARGET_DIR:=$PWD/target/module-runners}"
 export RGINE_MODULE_TARGET_DIR
 python3 tools/check-tree.py
+python3 tools/check-samples.py
 python3 tools/test-test-suite.py
+python3 tools/test-build-times.py
 tools/cargo fmt --all --check
 python3 tools/licenses.py
 tools/cargo clippy --locked --workspace --all-targets -- -D warnings

@@ -64,6 +64,7 @@ export_module!("fixture-audio-variation", state_version = 1, Audio);
 `);
     const cli = (...args) => JSON.parse(execFileSync("target/debug/rgine",
         ["--project",root,...args],{encoding:"utf8"}));
+    await writeFile(join(root,"probe.json"),JSON.stringify({seed:42,steps:[{expect:{"/tick":1}}]}));
     cli("modules","build");
     const expected = [];
     for (let count=1;count<=8;count++) {

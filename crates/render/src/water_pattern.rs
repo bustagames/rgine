@@ -48,7 +48,7 @@ impl PatternedWater {
             multisample: Default::default(),
             fragment: Some(wgpu::FragmentState {
                 module: shader,
-                entry_point: Some(if format.is_srgb() {
+                entry_point: Some(if crate::linear_attachment(format) {
                     "fragment"
                 } else {
                     "encode_srgb"

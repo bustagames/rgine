@@ -1,11 +1,94 @@
 use crate::Viewport;
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 /// Cameras that one scene can draw.
 pub const MAX_CAMERAS: usize = 8;
+
+/// Keeps a scene readable on displays that are wider than its layout.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PlayArea {
+    /// The widest shape of the area, as width and height. `[9, 16]` keeps a
+    /// portrait scene portrait. A narrower display shows the scene on all of it.
+    pub max_aspect: [f32; 2],
+    /// PNG asset that repeats over the rest of the display, which is black without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern: Option<String>,
+    /// Height of one repetition as a fraction of the display's height.
+    #[serde(default = "pattern_size")]
+    pub pattern_size: f32,
+}
+
+fn pattern_size() -> f32 {
+    0.25
+}
+
+impl PlayArea {
+    pub(crate) fn validate(&self) -> Result<()> {
+        let [width, height] = self.max_aspect;
+        ensure!(
+            width > 0. && height > 0. && (0.1..=10.).contains(&(width / height)),
+            "play_area: max_aspect needs a positive width and height with a ratio from 0.1 to 10"
+        );
+        ensure!(
+            (0.01..=4.).contains(&self.pattern_size),
+            "play_area: pattern_size must be in [0.01,4]"
+        );
+        Ok(())
+    }
+
+    /// The centred part of a display that the scene uses.
+    pub fn region(&self, display: Viewport) -> Region {
+        let [width, height] = self.max_aspect.map(f64::from);
+        let widest = (f64::from(display.height) * width / height).round() as u32;
+        let width = widest.clamp(1, display.width.max(1));
+        let left = (display.width - width.min(display.width)) / 2;
+        Region::new(display, [left, 0], [width, display.height])
+    }
+}
+
+/// A part of a display, with the insets that reach into it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Region {
+    pub left: u32,
+    pub top: u32,
+    pub viewport: Viewport,
+}
+
+impl Region {
+    fn new(display: Viewport, [left, top]: [u32; 2], [width, height]: [u32; 2]) -> Self {
+        let [t, r, b, l] = display.insets;
+        Self {
+            left,
+            top,
+            viewport: Viewport {
+                width,
+                height,
+                insets: [
+                    t.saturating_sub(top).min(height),
+                    (left + width + r).saturating_sub(display.width).min(width),
+                    (top + height + b)
+                        .saturating_sub(display.height)
+                        .min(height),
+                    l.saturating_sub(left).min(width),
+                ],
+            },
+        }
+    }
+}
+
+impl From<Viewport> for Region {
+    fn from(viewport: Viewport) -> Self {
+        Self {
+            left: 0,
+            top: 0,
+            viewport,
+        }
+    }
+}
 
 /// How a camera draws. A camera without one uses the style of its scene.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, JsonSchema)]
@@ -60,6 +143,15 @@ pub struct Camera {
     /// Vertical field of view in degrees. Defaults to that of the scene.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vertical_fov: Option<f32>,
+    /// Makes the camera orthographic: distance does not change the size of things.
+    /// The value is the height of its view in world units. A fitted camera sets its
+    /// own height.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub orthographic_height: Option<f32>,
+    /// Keeps a box of the world, or a rectangle of the sprites, inside an element of
+    /// the HUD on every screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fit: Option<crate::CameraFit>,
     /// Whether it draws the 3D world. Without it, the main camera shows the
     /// cameras behind it wherever it has no sprite.
     #[serde(default = "yes")]
@@ -83,7 +175,10 @@ pub struct SceneView {
     pub area: [f32; 4],
     pub pose: Option<[f64; 5]>,
     pub vertical_fov: Option<f32>,
+    pub orthographic_height: Option<f32>,
+    pub fit: Option<crate::CameraFit>,
     pub world: bool,
+    play_area: Option<PlayArea>,
 }
 
 impl SceneView {
@@ -91,6 +186,7 @@ impl SceneView {
         project: Option<PixelGrid>,
         scene: Option<ViewStyle>,
         cameras: &[Camera],
+        play_area: Option<&PlayArea>,
     ) -> Result<Vec<Self>> {
         let default = scene.map_or(project, ViewStyle::grid);
         let positive = |grid: Option<PixelGrid>| {
@@ -109,7 +205,10 @@ impl SceneView {
                 area: whole(),
                 pose: None,
                 vertical_fov: None,
+                orthographic_height: None,
+                fit: None,
                 world: true,
+                play_area: play_area.cloned(),
             }]);
         }
         ensure!(
@@ -152,6 +251,26 @@ impl SceneView {
                 "camera {id}: vertical_fov must be in [1,150] degrees"
             );
             ensure!(
+                camera
+                    .orthographic_height
+                    .is_none_or(|height| (0.001..=1.0e6).contains(&height)),
+                "camera {id}: orthographic_height must be in [0.001,1000000] world units"
+            );
+            ensure!(
+                camera.orthographic_height.is_none() || camera.vertical_fov.is_none(),
+                "camera {id}: vertical_fov does not apply to an orthographic camera"
+            );
+            if let Some(fit) = &camera.fit {
+                ensure!(
+                    crate::project::valid_id(&fit.area),
+                    "camera {id}: fit needs the name of a camera area"
+                );
+                fit.target()
+                    .validate()
+                    .and_then(|()| check_fit(fit.target(), main, camera.world))
+                    .with_context(|| format!("camera {id}"))?;
+            }
+            ensure!(
                 main || camera.world,
                 "camera {id}: only the main camera can leave out the world"
             );
@@ -164,14 +283,22 @@ impl SceneView {
                 area: camera.area,
                 pose: camera.pose,
                 vertical_fov: camera.vertical_fov,
+                orthographic_height: camera.orthographic_height,
+                fit: camera.fit.clone(),
                 world: camera.world,
+                play_area: play_area.cloned(),
             });
         }
         Ok(views)
     }
 
     /// Where this camera draws on a surface, and at which resolution.
-    pub fn layout(&self, surface: Viewport) -> Presentation {
+    pub fn layout(&self, display: Viewport) -> Presentation {
+        let play = self
+            .play_area
+            .as_ref()
+            .map_or(display.into(), |area| area.region(display));
+        let surface = play.viewport;
         let span = |size: u32, start: f32, length: f32| {
             let at = |v: f64| (f64::from(size) * v).round().clamp(0., f64::from(size)) as u32;
             let (start, length) = (f64::from(start), f64::from(length));
@@ -181,20 +308,7 @@ impl SceneView {
         let [x, y, w, h] = self.area;
         let (left, width) = span(surface.width, x, w);
         let (top, height) = span(surface.height, y, h);
-        let [t, r, b, l] = surface.insets;
-        let region = Viewport {
-            width,
-            height,
-            // The part of each unsafe edge that reaches into this area.
-            insets: [
-                t.saturating_sub(top).min(height),
-                (left + width + r).saturating_sub(surface.width).min(width),
-                (top + height + b)
-                    .saturating_sub(surface.height)
-                    .min(height),
-                l.saturating_sub(left).min(width),
-            ],
-        };
+        let region = Region::new(surface, [left, top], [width, height]).viewport;
         let mut layout = self.grid.map_or(
             Presentation {
                 viewport: region,
@@ -204,10 +318,23 @@ impl SceneView {
             },
             |grid| grid.layout(region),
         );
-        layout.left += left;
-        layout.top += top;
+        layout.left += play.left + left;
+        layout.top += play.top + top;
         layout
     }
+}
+
+/// Whether a camera draws what it is asked to fit.
+pub(crate) fn check_fit(target: crate::FitTarget, main: bool, world: bool) -> Result<()> {
+    ensure!(
+        main || target.rect.is_none(),
+        "only the main camera draws sprites, so only it can fit a rect"
+    );
+    ensure!(
+        world || target.volume.is_none(),
+        "a camera without the world cannot fit a box"
+    );
+    Ok(())
 }
 
 pub(crate) fn valid_pose(pose: &[f64; 5]) -> bool {
@@ -360,7 +487,65 @@ impl UiScale {
 
 #[cfg(test)]
 mod tests {
-    use super::{UiLock, UiScale};
+    use super::{PlayArea, SceneView, UiLock, UiScale};
+    use crate::Viewport;
+
+    #[test]
+    fn a_play_area_narrows_only_wider_displays() {
+        let area: PlayArea = serde_json::from_str(r#"{"max_aspect":[9,16]}"#).unwrap();
+        area.validate().unwrap();
+        let place = |width, height, insets| {
+            let region = area.region(Viewport {
+                width,
+                height,
+                insets,
+            });
+            let view = region.viewport;
+            (
+                [region.left, region.top, view.width, view.height],
+                view.insets,
+            )
+        };
+        assert_eq!(place(1600, 900, [0; 4]), ([547, 0, 506, 900], [0; 4]));
+        // Insets beside the area do not reach into it.
+        assert_eq!(
+            place(1600, 900, [10, 60, 20, 550]),
+            ([547, 0, 506, 900], [10, 0, 20, 3])
+        );
+        for (width, height) in [(900, 1600), (390, 844), (1, 1)] {
+            let insets = if width > 1 { [40, 0, 30, 0] } else { [0; 4] };
+            assert_eq!(
+                place(width, height, insets),
+                ([0, 0, width, height], insets)
+            );
+        }
+        // A camera's own area is a part of the play area.
+        let cameras = serde_json::from_str::<Vec<super::Camera>>(
+            r#"[{"id":"main"},{"id":"corner","area":[0.5,0.5,0.5,0.5]}]"#,
+        )
+        .unwrap();
+        let views = SceneView::resolve(None, None, &cameras, Some(&area)).unwrap();
+        let corner = views[1].layout(Viewport {
+            width: 1600,
+            height: 900,
+            insets: [0; 4],
+        });
+        assert_eq!([corner.left, corner.top], [800, 450]);
+        assert_eq!([corner.viewport.width, corner.viewport.height], [253, 450]);
+    }
+
+    #[test]
+    fn a_play_area_rejects_unusable_shapes() {
+        for settings in [
+            r#"{"max_aspect":[0,16]}"#,
+            r#"{"max_aspect":[9,-16]}"#,
+            r#"{"max_aspect":[1,100]}"#,
+            r#"{"max_aspect":[9,16],"pattern_size":0}"#,
+        ] {
+            let area: PlayArea = serde_json::from_str(settings).unwrap();
+            assert!(area.validate().is_err(), "{settings}");
+        }
+    }
 
     fn scale(lock: UiLock, width: f32, height: f32) -> f32 {
         let design = UiScale {

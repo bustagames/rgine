@@ -1,4 +1,4 @@
-import { chromium } from "../.toolchain/node_modules/playwright-core/index.mjs";
+import { chromium, firefox, webkit } from "../.toolchain/node_modules/playwright-core/index.mjs";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
@@ -89,10 +89,22 @@ export async function launchChrome({args = []} = {}) {
             const create = browser[open].bind(browser);
             browser[open] = async options => {
                 const target = await create(options);
+                // Software rendering can leave screenshots and other page operations
+                // waiting behind GPU work. Tests can still set their own timeout.
+                target.setDefaultTimeout(30000 * patience);
                 await target.addInitScript(waitForGpu);
                 return target;
             };
         }
     }
     return browser;
+}
+
+export function launchBrowser(name) {
+    if (name === "chrome") return launchChrome();
+    if (name === "firefox") {
+        return firefox.launch({headless:true, firefoxUserPrefs:{"webgl.force-enabled":true}});
+    }
+    if (name === "webkit") return webkit.launch({headless:true});
+    throw Error(`Unknown browser ${name}`);
 }

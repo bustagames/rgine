@@ -63,10 +63,19 @@ declared module. A project that uses the
 [recommended layout](architecture.md#recommended-project-layout) gets
 `game/scenes/imported.json`; others get `import-imported.json` at the root.
 Pass `--folder game/puzzle` to place the scene under its `scenes/` folder.
-The result reports `scenePath` and `gameplay`. Pass `--source-hash` and `--revision`
-from the plan to require that exact input. Re-import preserves the owner
+The result reports `scenePath` and `gameplay`. Pass `--source-hash`,
+`--revision` and `--next-revision` from the plan to require the same inputs
+and result. Re-import preserves the owner
 and refuses to overwrite a scene that has been edited since the last import.
 The existing entry scene and source assets stay intact.
+
+Godot, Unity and Unreal imports share a versioned JSON report. `inputs`
+lists the original and optional sidecar, with project-relative paths, byte
+counts and content digests. `summary` identifies a create, refresh or
+unchanged result and counts the mapped nodes and findings. `sourceIds`
+maps source keys to Rgine entities. MCP callers use the same report through
+[`import_plan` and `import_apply`](mcp.md#tool-surface). Open an imported scene
+with `rgine preview --scene ID` or give `scene` to `preview_start`.
 
 You can move or rename the scene, with
 [`rgine move`](architecture.md#creating-and-moving-files) or by hand, and run

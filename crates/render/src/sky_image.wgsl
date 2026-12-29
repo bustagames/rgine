@@ -13,6 +13,13 @@ struct SkyPoint {
     let right = vec3<f32>(scene[0].x, scene[1].x, scene[2].x);
     let up = vec3<f32>(scene[0].y, scene[1].y, scene[2].y);
     let forward = vec3<f32>(scene[0].w, scene[1].w, scene[2].w);
+    if dot(forward,forward) == 0. {
+        // Parallel rays would all meet one colour of the sky. Draw it as a
+        // perspective camera with the same direction would see it.
+        let ahead = normalize(vec3<f32>(scene[0].z, scene[1].z, scene[2].z));
+        let wide = right * p.x * length(up) / dot(right,right) + normalize(up) * p.y;
+        return SkyPoint(vec4<f32>(p, .999, 1.), ahead + .6 * wide);
+    }
     let ray = forward + right * p.x / dot(right,right) + up * p.y / dot(up,up);
     return SkyPoint(vec4<f32>(p, .999, 1.), ray);
 }

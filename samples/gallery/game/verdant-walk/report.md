@@ -1,5 +1,24 @@
 # Verdant Reach measurements
 
+## Cost of the natural materials and wildlife
+
+On 2026-12-29 the version with photographed materials, a refracting lake, birds and bees was compared with the one before it, engine 0.4.19 at `b2ca636`. Both ran the `walk` scenario from the debug CLI and its release module runner at 1280 × 720 on the advanced tier, on Linux with Mesa's software Vulkan driver. Memory and triangle counts do not depend on the driver.
+
+| Peak | Limit | Meadow before | Meadow now | Pilot before | Pilot now |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| GPU assets | 64 MiB | 51.5 MiB | 55.7 MiB | **65.9 MiB** | 63.8 MiB |
+| CPU assets | 64 MiB | 46.4 MiB | 54.3 MiB | 46.5 MiB | 54.3 MiB |
+| Render targets | 64 MiB | 21.3 MiB | 36.2 MiB | 53.2 MiB | 60.2 MiB |
+| Triangles, all passes | | 544,209 | 1,748,609 | 1,950,950 | 4,719,273 |
+
+The pilot is back under its GPU limit with 0.2 MiB to spare. The render targets of the meadow grew because it now uses HDR and the lake reads a copy of the image. The triangles are mostly leaf sprays, drawn in the main, shadow and reflected views.
+
+On the software driver, the median time to draw a frame rose from 489 to 807 ms in the meadow and from 1,051 to 1,441 ms in the pilot. These numbers only show the direction. Frame times on a real GPU, and on phones, have not been measured for this version. The Metal results below belong to the earlier art.
+
+The browser probe passed in Chrome on WebGL2 with software rendering. On WebGPU the software adapter left the canvas empty, in this scene and in one that did not change, so WebGPU still needs a run on a real GPU. Nobody has listened to the new sounds through speakers yet.
+
+## Earlier measurements
+
 Recorded before this sample moved into the gallery, when it was a separate
 project. Package sizes, revisions and tick counts refer to that project.
 
@@ -51,3 +70,23 @@ Peak submitted geometry was 543,249 triangles including shadow casters, reflecte
 ## Shadow cost
 
 Before adding metal/roughness lighting and atmosphere, two 2,400-frame runs on the same machine varied only the directional shadow setting. The disabled run measured 0.336 ms median and 0.470 ms p95 with 366,328 peak triangles. The 2048 × 2048 run measured 0.562 ms median and 0.915 ms p95 with 543,249 peak triangles. Both returned all 2,400 GPU intervals. These single runs give a rough cost estimate for the scene.
+
+## Production pilot
+
+On 2026-12-29 the pilot scene ran on an Apple M3 Max with macOS and Metal, from clean engine 0.4.12 at `c935d183f413`. The project revision was `000bd3547b4e`. Each profile used the release module runner, the `walk` scenario with seed 73, 1280 × 720 offscreen, 120 warmup ticks and 600 measured frames. Every tier ran three times, in the order advanced, standard, portable. The table gives the largest p95 of the three runs. Other desktop programs were open.
+
+| Metric | Limit | Advanced | Standard | Portable |
+| --- | ---: | ---: | ---: | ---: |
+| CPU update | 4 ms | 0.10 ms | 0.09 ms | 0.09 ms |
+| CPU render submission | 6 ms | 3.17 ms | 1.36 ms | 1.08 ms |
+| GPU render passes | 16.7 ms | 3.05 ms | 2.11 ms | 1.80 ms |
+| Peak CPU assets | 64 MiB | 46.5 MiB | 46.5 MiB | 46.5 MiB |
+| Peak GPU assets | 64 MiB | **65.9 MiB** | **65.9 MiB** | **65.9 MiB** |
+| Peak render targets | 64 MiB | 53.2 MiB | 41.2 MiB | 24.8 MiB |
+| Peak triangles | | 2,014,540 | 813,466 | 613,287 |
+
+GPU timestamps covered all 600 frames of every run. GPU assets are over their limit by 1.9 MiB. The atlas takes 32.0 MiB and geometry 33.8 MiB. The limit is provisional, so either the scene or the limit has to change.
+
+The slowest single submission took 13 to 16 ms in eight runs and 39.6 ms in the other. The limits apply to p95, so these spikes do not break them, but their cause is not known.
+
+Captures of the three tiers at tick 120 show the same scene. The portable tier draws without HDR, dynamic bounce or local shadows, and its markers look paler. All three tiers ran on Metal, so this says nothing about WebGL2 or an adapter that needs the SDR fallback. Phones were not measured.

@@ -109,7 +109,9 @@ targets = ["android", "ios"]
 
     folder = succeed(tool("build_export", operation="web", **dict(build,target="web-static")))
     static = Path(folder["path"])
-    assert static.parent == builds and (static/"index.html").exists()
+    # Windows spells the paths of the engine with the prefix \\?\, so continue with its spelling.
+    assert static.parent.samefile(builds) and (static/"index.html").exists()
+    builds = static.parent
     manifest = json.loads((static/"project.json").read_bytes())
     assert manifest["revision"] == new and manifest["buildProfile"] == "development"
     queued = tool("build_export", operation="zip", **build)
@@ -121,9 +123,15 @@ targets = ["android", "ios"]
     assert package.parent == builds and set(builds.iterdir()) == {static,package}
     with zipfile.ZipFile(package) as archive:
         assert archive.testzip() is None
-        assert manifest == json.loads(archive.read("project.json"))
+        packed = json.loads(archive.read("project.json"))
+        assert (manifest["target"], packed["target"]) == ("web-static", "itch-html5-zip")
+        # The build ID identifies the whole index, so it differs with the target.
+        assert manifest["buildId"] != packed["buildId"]
+        assert {**manifest, "target": None, "buildId": None} == {**packed, "target": None, "buildId": None}
+        manifest = packed
         for name in archive.namelist():
-            assert archive.read(name) == (static / name).read_bytes()
+            if name != "project.json":
+                assert archive.read(name) == (static / name).read_bytes()
     hardened = succeed(tool("build_export", operation="protected", encryptAssets=True, **build))
     compact_package = Path(hardened["path"])
     compact_manifest = json.loads(rpc("resources/read", uri=hardened["manifestUri"])["contents"][0]["text"])
@@ -162,7 +170,7 @@ targets = ["android", "ios"]
     assert set(builds.iterdir()) == published
     project_file.write_text(source)
     until(tool("build_export", operation="disconnect", **dict(build,revision=tool("project_inspect")["revision"])), "compress")
-    return published
+    return {path.name for path in published}
 
 
 def main():
@@ -201,7 +209,7 @@ def main():
             finally:
                 process.stdin.close()
                 assert process.wait(timeout=15) == 0
-        assert set((root/".rgine/builds").iterdir()) == keep, "disconnect leaked staging"
+        assert {path.name for path in (root/".rgine/builds").iterdir()} == keep, "disconnect leaked staging"
         print("MCP background work, live editing, retry, cancellation and publication passed.")
 
 

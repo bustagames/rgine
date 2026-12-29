@@ -1,60 +1,57 @@
 # Crosswalk City
 
-You run the lights of one busy crossing. Open it with **4** in the gallery menu.
-Choose who may go: Harbor Street, Garden Avenue or the people. The five marks on
-each button show how impatient that side is. Whoever waits too long complains,
-and three complaints end the shift. Finish without a complaint for three stars.
-
-| Shift | What is new |
-| --- | --- |
-| Morning | Light traffic, to learn the lights |
-| Midday | More cars and people, and ambulances that must not wait |
-| Evening | The city after a match, with 4,000 people on the pavements |
+A crowd simulator. Open it with **4** in the gallery menu, choose how many people
+and cars share the city, and watch. There is no score and nothing to win.
 
 | Input | Action |
 | --- | --- |
-| 1, 2, 3 or the buttons | Let Harbor Street, Garden Avenue or the people go |
+| 1, 2 or the buttons | Fewer or more people: 100, 200, 400, 600, 900 or 1,200 |
+| 3, 4 or the buttons | Fewer or more cars: 10, 20, 30, 45, 60 or 70 |
 | A, D or drag | Turn the view |
 | W, S or drag | Zoom |
 | P | Pause |
 
-A light turns green only when the crossing is empty, so every change costs a
-moment. People who start to cross always finish. A bus moves 30 people and grows
-impatient faster than a car. The best result and the stars of each shift are
-saved, and a finished shift opens the next one.
+## How it works
 
-It is the engine's sample for [crowds](../../../../docs/architecture.md#crowds).
-The scenes list walking paths, eight kinds of people and their meshes. The
-engine places every figure from its index and one clock, and draws figures that
-share a mesh together. [city.rhai](scripts/city.rhai) moves the cars and only sets
-the number of people and the clock of the crosswalks, so its cost does not
-grow with the crowd. Far figures use simpler meshes.
-Each crowd opts into bounded personal-space steering. Walkers keep their
-authored sidewalk or crosswalk route while shifting sideways around nearby
-walkers, including those from another crowd group. The steering has no saved
-per-person state and is not a navmesh or obstacle planner.
+Nobody directs the crowd. Each person, driver and traffic light follows its own
+rules and knows only what is around it. Lanes of people, queues at the curb and
+waves of cars appear on their own.
 
-| Crowd | Figures | Moves |
-| --- | --- | --- |
-| `strollers` | 1,000, 2,000 or 4,000 | Always, around the blocks |
-| `plaza` | 40 | Always, in the square |
-| `crossers` | 96 spread across four crosswalk flows | While the people cross |
+| Part | What it does by itself |
+| --- | --- |
+| [signals.rs](gameplay/src/signals.rs) | Each of nine junctions runs its own lights: one street, the other street, then people on all sides. The next side starts only when the junction is empty. |
+| [people.rs](gameplay/src/people.rs) | Each person chooses a way at every corner, waits for the light, avoids long queues and turns around before a full corner. |
+| [avoidance.rs](gameplay/src/avoidance.rs) | Looks for the free direction closest to the goal, ten times per second for each person. It knows nothing about the city, so another method can replace it. |
+| [cars.rs](gameplay/src/cars.rs) | Each driver watches the car ahead, the light, the people on the crosswalk and the room behind the junction, and prefers the emptier road. |
+| [city.rs](gameplay/src/city.rs) | The map: sidewalks, crosswalks, trees, benches and posts. |
 
-The crosswalk flows bend around each curb. Pedestrians start at different places
-and walk at different speeds, so they do not form synchronized packs in the
-junction. There is no diagonal route through traffic.
+Steering makes people walk around each other. A second rule guarantees it: every
+step is checked against everybody nearby, and a step that would touch somebody is
+not taken. People step on the road only while their light is green, and cars wait
+until the last one has left it.
+
+The scene draws the people as one [crowd](../../../../docs/architecture.md#crowds)
+whose figures the module places. The whole city is saved in the module's state, so
+a replay repeats it exactly.
+
+The pavements have room for 1,200 people. With 1,500, corners sometimes blocked
+for more than a minute.
+
+## Tests
 
 ```sh
 target/debug/rgine --project samples/gallery test --scenario traffic
-target/debug/rgine --project samples/gallery test --scenario evening
-target/debug/rgine --project samples/gallery test --scenario gridlock
-target/debug/rgine --project samples/gallery profile --scenario evening --warmup 5 --frames 60 --render
+python3 tools/test-gallery-crosswalk-city.py --minutes 10 --seeds 1 2 3
+target/debug/rgine --project samples/gallery profile --scenario traffic --warmup 1300 --frames 300 --render
 python3 samples/gallery/game/crosswalk-city/source/placeholders.py
 python3 samples/gallery/game/crosswalk-city/source/level.py
 ```
 
-`traffic` plays the morning shift to three stars, `evening` finishes the last
-shift from a save, and `gridlock` pauses, loses and starts again.
+`traffic` changes both numbers, pauses and leaves.
+[long_run.rs](gameplay/tests/long_run.rs) runs the fewest and the most people and
+cars, and measures them from outside. It fails if two people overlap, a car
+touches a person or a car, somebody stands for a minute, or a wait at a light
+takes two minutes.
+
 [placeholders.py](source/placeholders.py) builds the meshes.
-[level.py](source/level.py) writes the traffic and the light of the three scenes.
-Mobile devices have not been measured.
+[level.py](source/level.py) writes the scene and holds the numbers to choose from.

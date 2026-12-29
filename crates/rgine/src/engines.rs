@@ -95,6 +95,9 @@ struct Survey<'a> {
     unreadable: &'a [PathBuf],
     running: &'a Path,
     include_inactive: bool,
+    installed: &'a [installed::Engine],
+    /// The user named the engine, so a recent build does not keep it.
+    named: bool,
 }
 
 #[derive(Default)]
@@ -144,7 +147,8 @@ fn run_from(options: Options, running: &Path, file: &Path) -> Result<Value> {
     if is_engine(&running) {
         found.engines.insert(running.clone());
     }
-    let known = installed::read(file)?;
+    // Take over the builds noted since the last command.
+    let known = installed::update(file, |_| Ok(()))?;
     for project in &known.projects {
         if project.path.is_dir() {
             search(&project.path, 0, &mut found);
@@ -202,6 +206,8 @@ fn run_from(options: Options, running: &Path, file: &Path) -> Result<Value> {
         unreadable: &found.unreadable,
         running: &running,
         include_inactive,
+        installed: &known.engines,
+        named: matches!(options.command, Request::Remove { .. }),
     };
     let engines = found.engines;
     let mut report = match options.command {
@@ -637,6 +643,11 @@ fn removable(engine: &Path, survey: &Survey) -> Result<String> {
             .collect::<Vec<_>>()
             .join(", ")
     );
+    let mut installed = survey.installed.iter();
+    let row = installed.find(|row| !survey.named && row.path == engine);
+    if let Some(built) = row.and_then(installed::Engine::recent_build) {
+        bail!("it was built on {built}, so someone may be working in it");
+    }
     // An unreadable setting or folder could hide a game that needs this engine.
     if let Some(game) = survey.games.iter().find(|game| game.problem.is_some()) {
         bail!(
@@ -958,6 +969,63 @@ mod tests {
         fs::write(fixture.file(), next_day).unwrap();
         assert!(!check(10_000_000));
         assert!(fixture.main.join("target/debug/deps/rgine-1").exists());
+    }
+
+    #[test]
+    fn a_build_in_any_folder_is_listed_and_kept_while_recent() {
+        let fixture = fixture();
+        let elsewhere = tempdir().unwrap();
+        let destination = elsewhere.path().join("copy");
+        git(
+            &fixture.main,
+            &["clone", "-q", ".", destination.to_str().unwrap()],
+        );
+        let copy = destination.canonicalize().unwrap();
+        let copy_text = copy.to_str().unwrap();
+        let note = fixture.file().with_file_name("builds").join("cli-1.txt");
+        let file = || -> Value {
+            serde_json::from_str(&fs::read_to_string(fixture.file()).unwrap()).unwrap()
+        };
+        let row = |report: &Value| {
+            let rows = report["engines"].as_array().unwrap().clone();
+            rows.into_iter().find(|row| row["path"] == json!(copy))
+        };
+        assert!(row(&fixture.run(Request::List).unwrap()).is_none());
+
+        // The next command in any project adds the build to the file.
+        let game = fixture.root.join("game");
+        pin(&game, &fixture.root.join("old"));
+        let record = || installed::record(&fixture.file(), &game, &fixture.main).unwrap();
+        record();
+        write(&note, copy_text);
+        record();
+        assert!(!note.exists());
+        assert_eq!(
+            row(&file()).unwrap()["lastBuilt"],
+            json!(installed::today())
+        );
+
+        let prune = || Request::Prune {
+            include_inactive: false,
+            apply: true,
+        };
+        let kept = row(&fixture.run(Request::List).unwrap()).unwrap();
+        let reason = kept["keptBecause"].as_str().unwrap();
+        assert!(reason.contains("built on"), "{reason}");
+        fixture.run(prune()).unwrap();
+        assert!(copy.exists());
+
+        let later = file()
+            .to_string()
+            .replace(&installed::today(), "2020-01-31");
+        fs::write(fixture.file(), later).unwrap();
+        assert_eq!(
+            row(&fixture.run(Request::List).unwrap()).unwrap()["removable"],
+            true
+        );
+        fixture.run(prune()).unwrap();
+        assert!(!copy.exists());
+        assert!(row(&file()).is_none());
     }
 
     #[test]

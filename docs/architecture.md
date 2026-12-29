@@ -95,6 +95,11 @@ Support/Rgine` on macOS, `~/.local/share/rgine` on Linux and `%LOCALAPPDATA%\Rgi
 on Windows. Each command that opens a project updates it, and so does `rgine engines
 list`, which also searches for engines and games that never ran this version.
 
+Every build notes its checkout, in any folder, so forgotten copies show up. `build.rs`
+of the CLI does this, and so does `tools/cargo` for any other compilation. The note is a
+small file in `tools/builds`, and the next command that updates the list moves it into
+`tools/engines.json` as `lastBuilt`. Older versions of the engine do not leave notes.
+
 A project is **active** when its folder exists and Rgine ran in it in the last 90
 days. A project found for the first time counts from that day. It uses the engine
 that it links, or else the last one that ran in it. It also uses an engine at its
@@ -134,6 +139,8 @@ to review the exact reclaimable amount, then `rgine engines clean --apply` to fr
 skips a folder while Cargo builds in it. `prune` and `remove` keep the running engine
 and any engine with uncommitted, ignored or stashed files or with commits that exist
 nowhere else. They also stop when a folder or game setting could not be read.
+`prune` also keeps an engine that was built in the last 7 days, because someone may be
+working in it. `remove` deletes such an engine when you name it.
 Removing a worktree keeps its branch, and `git worktree add` restores the version.
 
 The search covers the folder that holds the running engine, up to four levels deep,
@@ -141,6 +148,16 @@ and Git worktrees. Pass `--search FOLDER` once per folder for a game elsewhere t
 never ran this version. Pins in older commits of a game do not count. Link games with
 the same pin to one checkout, and use a Git worktree for another version. These
 commands are only in the CLI, because an MCP session is limited to one project.
+
+### Release candidate evidence
+
+The [release candidate workflow](release-candidate.md) collects hosted
+check results and a pinned gallery ZIP for distribution review. Use the
+[compatibility report](release-candidate.md#compatibility) to compare save and
+module declarations across an upgrade. Package manifests declare their
+bundle format independently of the engine version. The original unversioned
+package header reads as format 1. Cook indexes are local artifacts and can
+be regenerated under the pinned engine when their format changes.
 
 ### Gallery on GitHub Pages
 
@@ -155,16 +172,16 @@ the pages in `site/`, which also holds the shared style and images. These are
 ordinary source files that the release workflow copies into the Pages artifact.
 The home page reads the latest published engine release from GitHub and the
 samples build label from `play/project.json`. These versions can differ. Add
-each public release to `site/changelog.html` and keep the home page's fallback
-release link in sync with that entry.
+each version to `site/changelog.html`, with a download link once its GitHub
+Release exists, and keep the home page's fallback version in sync with the latest
+download. Move a finished version from `site/roadmap.html` to the changelog.
 List a feature on
 `site/features.html` once it works, and planned work on `site/roadmap.html`, in
 line with the checklist. The empty `.nojekyll` makes
 Pages serve files as they are.
-The home page, its subpages and the checked-in gallery page use
-`assets/logo.svg` as their favicon. Fresh gallery exports package the copper
-Rgine icon as `favicon.png`. `assets/logo-cyan.svg` and `assets/logo-cyan.png`
-are alternatives.
+The home page and its subpages use the Small page of `assets/logo.svg` as
+their favicon. Fresh gallery exports package the Small PNG as `favicon.png`.
+`assets/logo-cyan.svg` and `assets/logo-cyan.png` are alternatives.
 
 The `release` branch workflow builds the gallery from its clean source commit,
 checks it under the published subpath, and deploys the generated site to GitHub
@@ -179,13 +196,13 @@ builds; follow the archive README to install its host. The workflow does not
 commit generated `play/` files. Pages may keep serving the previous files for
 about ten minutes after deployment.
 
-For a manual build, `tools/publish-gallery.py --publish` still replaces the
-versioned `play/` copy. Commit that copy only when the owner asks to update the
-source-controlled gallery. With Pages set to GitHub Actions, publishing from
-the `release` branch uses the generated site instead.
+`main` is the development branch. Its pushes run the checks and publish nothing.
+To release, the owner moves `release` to a checked commit of `main`.
 
-Manual `--publish` commits add changed files to Git history. The Actions
-deployment keeps generated files in a Pages artifact instead. The tool stops
+`tools/publish-gallery.py` builds the same site in the ignored `target/pages/site`
+for a local check. The `play/` folder holds an older copy that the site does not
+use once Pages is set to GitHub Actions. `--publish` replaces that copy and adds
+its files to Git history, so use it only when the owner asks. The tool stops
 at the Pages limits of 100 MB for a file and 1 GB for the site. The player
 needs no special HTTP headers and uses relative URLs, so it works in a
 subpath. Symbols stay in the ignored `target/pages-symbols` for
@@ -312,6 +329,12 @@ tracks, with a suggested ignore rule or index removal command. Export reports
 warn when an output inside the project is visible to Git. A release that writes
 its default symbol archive adds `/symbols/` only when that folder is not used
 by authored project files.
+
+`project_create` uses the same starter in the MCP server's project directory.
+Creation publishes `game.toml` after all starter files have been written.
+An interrupted create can reuse starter files whose bytes match the template.
+Conflicting authored files stop creation. The starter's `playtest` profile
+exports a web directory and an itch.io ZIP to the ignored build workspace.
 
 ## Simulation, scripting, and reload
 
@@ -522,8 +545,7 @@ uses a dynamic sphere and a fixed triangle-mesh floor.
   See the [movement script](../fixtures/physics/gate.rhai).
 - The script reads the last completed physics tick. The runtime validates
   the entire command map before applying it in ID order, then steps at 60 Hz.
-  `event.physics.active` is false on enter, reload and suspension. Commands
-  cannot accompany a transition. Asset retries and command errors leave the
+  Commands need an active step, and cannot accompany a transition. Asset retries and command errors leave the
   world unchanged. Reload preserves the simulation and pending events when
   the physics declaration matches. Changing the active declaration requires
   restarting the scene.
@@ -536,7 +558,8 @@ uses a dynamic sphere and a fixed triangle-mesh floor.
   `sensor_entered` and `sensor_exited` with the physics tick and a pair of
   body IDs. Rapier checks pairs before integration. Movement on tick 2 can
   produce an entry on tick 3, visible to the script on tick 4. An overlap
-  lasting multiple ticks generates one entry. Fast motion that crosses an
+  lasting multiple ticks generates one entry. Events wait through a reload or
+  a suspension, so a module receives each one once. Fast motion that crosses an
   entire sensor between checks can miss it. Sensors allow passage and solid
   ray queries ignore them. Snapshots expose the latest tick under `physics`.
 - Optional Rust features `physics-2d` and `physics-3d` use Rapier 0.36.1 with
@@ -621,6 +644,34 @@ fn update(state, event) {
 
 Refresh the tab to start again from the entry scene, for example after changing a spawn point or removing the active scene. Rebuild the affected binaries for Rust engine changes. Static exports and itch.io ZIPs capture a fixed revision and omit the preview watcher. Export again to distribute changes. Serve extracted web builds over HTTP or HTTPS. Opening `index.html` directly displays serving instructions before any game code is needed.
 
+### Address parameters
+
+A web game can read values from the address of its page, for example to open a level directly from a link. List the names in `game.toml`, before its first table:
+
+```toml
+parameters = ["level"]
+```
+
+`?level=2` and `#level=2` then both deliver `"2"` to the game. The hash wins if the address has both. The player ignores names that the game does not list. The names `backend`, `locale` and `stats` belong to the player, so a game cannot list them. A game can have up to 32 parameters, each with a value of up to 1,024 bytes of UTF-8. The player leaves out a longer value with a console warning.
+
+A Rust module reads them in `input.parameters`:
+
+```rust
+if let Some(level) = input.parameters.get("level").and_then(|text| text.parse::<u64>().ok()) {
+    // Check the range, then keep it in the state or request a transition.
+}
+```
+
+- The values arrive once, on a step of the entry scene. A saved game arrives on an earlier step, so its progress is already in the state. Copy what later ticks need into the state.
+- That step runs before the first frame. If it changes the scene, the player never sees the entry scene, and the loading indicator continues until the new scene is ready. The assets of the entry scene still load first.
+- Anyone can write a link. Treat each value as untrusted text, and ignore those the game does not know. If a module returns an error, the game starts without the parameters.
+- Changing the hash of an open page reloads the game when a listed value changes. Other hash changes do nothing.
+- In a replay, set `"parameters":{"level":"2"}` in the input of a step.
+- A page that embeds the game in an iframe must add the values to the iframe's address. itch.io [does not forward them](https://itch.io/t/4128461/pass-the-query-parameters-down-to-iframe) from its game pages, according to its users.
+- Native players have no address, so `input.parameters` stays empty there.
+
+The [gallery](../samples/gallery/README.md#links-to-a-game) opens its games this way, and `tools/test-parameters.mjs` checks it in the browser.
+
 ## Graphics and export targets
 
 Use **wgpu and WGSL** first. Give Vulkan priority on Windows, Linux, and supported Android hardware. Use Metal on Apple platforms, and allow a Windows D3D12 fallback through the same abstraction. Use WebAssembly with WebGPU first on the web, and a deliberately constrained WebGL2 path for the portable profile. Detect features and limits before selecting a profile. Profile real workloads before deciding if any backend needs lower-level integration. [wgpu backend features](https://wgpu.rs/doc/wgpu/documentation/features/index.html), [MDN WebGPU](https://developer.mozilla.org/en-US/docs/Web/API/WebGPU_API), [MDN WebGL2](https://developer.mozilla.org/en-US/docs/Web/API/WebGL2RenderingContext).
@@ -634,28 +685,50 @@ Use **wgpu and WGSL** first. Give Vulkan priority on Windows, Linux, and support
 | iOS | Metal | Xcode package/archive and provisioned device build |
 | Web | WebGPU, with WebGL2 fallback for portable games | Static HTML, JS, Wasm, and asset packs with browser capability detection |
 
-The web export must also run from a self-contained directory and as an HTML5 game ZIP on itch.io. `rgine export --itch` packages a root `index.html` and its relative assets as a ZIP. Keep the package within itch.io's published file-count, path-length, and extracted-size limits; avoid requiring external network resources for startup. Select itch.io's HTML game/browser-playable settings when uploading. Test the same build in browser automation and in a real itch draft before treating the target as validated. [itch.io HTML5 upload requirements](https://itch.io/docs/creators/html5).
+The web export must also run from a self-contained directory and as an HTML5
+game ZIP on itch.io. `rgine export --itch` packages a root `index.html` and
+its relative assets. It checks file count, path length, expanded size, and
+the 200 MB limit per file before writing the archive. Select the HTML game
+setting when uploading and use the same audited archive for browser automation
+and a hosted draft. [itch.io HTML5 upload requirements](https://itch.io/docs/creators/html5).
 
 The Android and iOS export adapters follow the platform packaging tools. Test installation and signing on reference devices with the project's credentials. [Android App Bundles](https://developer.android.com/guide/app-bundle), [Apple app distribution](https://developer.apple.com/documentation/xcode/distributing-your-app-for-beta-testing-and-releases/).
 
-Named build profiles accept `android` and `ios`. Both targets support cooking
-and replay in the native simulator. Android development exports package an
+Named build profiles accept `android` (APK), `android-bundle` (AAB),
+`ios` (Simulator app) and `ios-device` (IPA). The Android formats share the
+Android cook profile, and both Apple targets use the iOS cook profile.
+Android development exports package an
 arm64 NativeActivity player, cooked content and license notices into a signed
 APK. Set `ANDROID_HOME` and `ANDROID_NDK_HOME`, run `tools/build-android`, then
 use `rgine export --target android --development`. The build creates a local
 development signing key under the ignored `target/android-host` directory.
 The APK uses a stable application ID derived from the project's save ID or
-name and reports it as `applicationId`. The native player reads hashed assets
+name unless `distribution.android_application_id` is set. The native player reads hashed assets
 from the APK, advances fixed ticks, forwards wall-clock time and touch input,
 handles surface lifecycle events, plays WAV cues through the native mixer, and
 uses wgpu for rendering. Vulkan on device remains to be verified. The APK
 requires Android API 26 because the pinned
 native audio backend uses AAudio. A clean pinned Android host built with
-`tools/build-android` can also export an aligned, unsigned release APK with
-compact scripts. The package and report record `signature: "unsigned"`.
-Sign this APK with the project's own key before installation. Integrated
-release signing, AAB export, device playback, audio output and installed
-save validation remain open.
+`tools/build-android` can also export an aligned release APK. Set
+`RGINE_ANDROID_KEYSTORE` to an absolute path outside the engine and game
+checkouts and set `RGINE_ANDROID_KEY_ALIAS` and
+`RGINE_ANDROID_STORE_PASSWORD` in the build environment. Set
+`RGINE_ANDROID_KEY_PASSWORD` if the key has a separate password.
+The exporter passes password environment variable names to platform tools.
+It reports an unsigned APK when release signing is unconfigured. To keep
+installing development updates with the same certificate across rebuilds,
+point `RGINE_ANDROID_DEBUG_KEYSTORE` at a stable Android debug key.
+
+`rgine export --target android-bundle` requires the release key and
+`RGINE_ANDROID_BUNDLETOOL` pointing to a local `bundletool.jar`. It uses AAPT2
+and signs the AAB with JDK tools. The APK stores its player
+compressed and Android extracts it on installation, so any Build Tools version works. Set `distribution.android_target_sdk` to the required store or device
+target. The defaults are 34 for the APK and 35 for the bundle. The AAB is a
+store or bundletool input. Use `adb install -r Game.apk` to update an installed
+APK while retaining its local data.
+An APK can only replace an installed app signed with the same certificate.
+For Play-delivered upgrades, keep the app signing key used by Play consistent
+with the installed build.
 
 On macOS with Xcode, run `tools/build-ios`, then use `rgine export --target ios
 --development`. The exporter checks that the Mach-O player was linked for iOS
@@ -663,8 +736,81 @@ Simulator and stages an app bundle with an executable, `Info.plist`, cooked
 resources and notices at the bundle root. The package reports `ios-simulator`,
 and the build manager lists it as a Simulator app. A local iOS Simulator run
 installed, launched and presented a scene frame. An installed synthetic app
-also restored and migrated a SQLite checkpoint across launches. Signing,
-input, physical-device distribution and save validation on hardware remain open.
+also restored and migrated a SQLite checkpoint across launches.
+
+For an iPhone or iPad, run `rgine modules build --target ios --ios-device`
+and `rgine export --target ios-device`. An engine-only player can be built
+with `tools/build-ios --device`. Set `distribution.ios_bundle_id` and use an
+Apple provisioning profile that permits it. Supply the absolute profile
+path through `RGINE_IOS_PROVISIONING_PROFILE` and select the matching Keychain
+identity through `RGINE_IOS_SIGNING_IDENTITY`. The exporter embeds the
+provisioning profile, signs the staged app and writes `Game.ipa`. Use an
+Apple tool to install the provisioned build on a device included by the
+profile. Device installation and save upgrades remain verification gates.
+
+```toml
+[distribution]
+android_application_id = "org.example.mygame"
+ios_bundle_id = "org.example.mygame"
+version = "1.0.0"
+build_number = 1
+android_target_sdk = 35
+orientation = "landscape"
+```
+
+`distribution.orientation` is `dynamic`, `landscape` or `portrait` on Android and
+iOS. Dynamic is the default and follows the device. Landscape allows both wide
+sides. Set `orientation` in a scene file to override the project while that
+scene is active. Browsers and desktop players ignore it, so keep the layout
+usable in other shapes if the game also ships there, or limit the shape with a
+[play area](#play-area).
+
+Set `rotation_hint = true` to show the player how to turn the device when a scene
+opens that needs the other orientation. The picture is a phone that turns between
+two yellow arrows, so it needs no translation. It goes away when the device is
+turned, after four seconds, or with a tap, which does not reach the game. The
+setting is off by default, and a dynamic scene never shows the picture. Android
+and iOS request the scene orientation and read how the device is held. Android
+uses the accelerometer and iOS uses the device orientation. When a reading is
+unavailable, the display shape at scene entry is the fallback. Browsers use the
+page shape on devices whose main pointer is touch. The logic is in
+[turn_hint.rs](../crates/host/src/turn_hint.rs) and
+[turn-hint.js](../web/turn-hint.js), and `tools/test-touch-pages.mjs` checks the
+browser.
+
+#### Play area
+
+A scene can keep a tall or square shape on a wider display, on every platform:
+
+```json
+"orientation": "portrait",
+"play_area": {"max_aspect": [9, 16], "pattern": "wall-pattern", "pattern_size": 0.25}
+```
+
+`max_aspect` is the widest shape as width and height. A display that is not wider
+gives the scene all its space. On a wider one the scene takes the full height in the
+middle, and `pattern` fills both sides. The pattern is a PNG asset that repeats, so
+draw it without seams. `pattern_size` is the height of one repetition as a part of
+the display height. Without a pattern the sides stay black.
+
+Cameras, `input.viewport`, `input.viewport_insets` and pointers all use the play
+area as if it were the whole display. So does the HUD: `vw`, `vh`, `vmin`, `vmax`,
+`env(safe-area-inset-*)` and media queries about width, height, aspect ratio and
+orientation measure the play area. Replays give pointers in display pixels.
+
+To keep part of the world clear of the HUD instead, use a
+[camera area](#camera-areas).
+
+Android players cover the whole display, including the area around a camera
+cutout, and hide the system bars until the player swipes from an edge. The world
+fills the window. Place controls inside `data-safe-area` to keep them clear of the
+cutout, as in [the HUD rules](#ui-authoring).
+
+Keep the application IDs, signing identity and `save_id` stable across
+updates and increase the build number. The application version and build
+number appear in native package metadata and error reports. Android records
+early player startup failures in logcat under `Rgine`. Signing identities,
+passwords and provisioning inputs stay in the local build environment.
 
 Use one renderer boundary with two build-time profiles. **Portable** starts with static 3D mesh rendering, depth, UV-mapped PNG material atlases (RGM2), legacy vertex-colour meshes (RGM1), basic forward lighting, and 2D UI compositing for the standalone sample. It uses a conservative shader feature set and small memory budgets. **Advanced** can add higher-quality lighting, shadows, compute passes, and larger streaming budgets as benchmarks justify them. A portable build can omit advanced passes, shaders, and related assets. The exporter validates required features, cooks textures and assets for the target, and reports declared substitutes or incompatibilities. The preview displays the actual backend and feature profile. Start web delivery with an HTTPS static host, single-threaded baseline and feature detection. Set concrete browser and device floors after running standalone workloads.
 
@@ -676,14 +822,49 @@ Use the first-person interaction fixture to validate an optional portable object
 
 Set `icon = "game/assets/icon.png"` beside the game's name in `game.toml` to
 replace the engine icon in exports. The path is project-relative and must name
-a static square PNG from 256 to 2048 pixels per side. Without it, exports use
-the copper Rgine icon. Static and ZIP web builds package the chosen PNG as
+a static square PNG from 256 to 2048 pixels per side. When the project has no
+icon, Rgine uses Small for favicons and native sizes below 64 pixels, and Big
+for native sizes from 64 pixels and the Android adaptive foreground. Both
+variants come from `assets/logo.svg`. To update `assets/logo-big.png`, render
+the Big artwork at about 960 pixels tall and center it on a transparent
+1024-pixel square. Static and ZIP web builds package the chosen PNG as
 `favicon.png` with a content-specific link; live preview serves the same file.
 macOS bundles include an
-`AppIcon.icns`, iOS Simulator bundles include icon PNGs, and Android APKs
-declare an icon resource. Native desktop players set their window icon from
+`AppIcon.icns`, iOS Simulator bundles include icon PNGs, and Android packages
+declare an adaptive icon. Native desktop players set their window icon from
 the package. Windows exports also include `Game.ico` for shortcuts; embedding
 that icon in the exported executable is still open.
+
+Android builds its icon from two layers and cuts it to the shape of the device.
+Set both to control them:
+
+```toml
+icon_foreground = "game/assets/icon-foreground.png"
+icon_background = "game/assets/icon-background.png"
+```
+
+Each layer is a square PNG from 432 to 2048 pixels, and both have the same size.
+Follow [Android's grid](https://developer.android.com/develop/ui/views/launch/icon_design_adaptive):
+devices show about the middle two thirds of a layer, 72 of its 108 dp, and use the
+rest for motion. Keep the subject in the middle 66 dp, which no shape cuts.
+
+| Settings | Android | Other targets |
+| --- | --- | --- |
+| `icon` | The icon fills the visible part of the foreground. The background is empty. | `icon` |
+| `icon` and `icon_background` | The same foreground over the background | `icon` |
+| `icon_foreground`, with or without `icon_background` | The layers | The visible part of the layers as one generated image |
+| All three | The layers | `icon` |
+| None | The engine icon on white | The engine icon |
+
+Android paints black behind empty and transparent parts, so an `icon` with
+transparency usually needs an `icon_background`.
+
+`rgine preview-icons`, or the `icon_preview` tool, writes PNGs of 256 pixels to
+`.rgine/captures`: the Android icon as a `circle`, a `square` and a `squircle`,
+and `native`, the icon of the PC app. A sheet shows the four side by side. The
+images are drawn from the packaged layers with whole-number math, so the same
+project gives the same files on every computer. Device makers choose the final
+shape and may add their own effects.
 
 Run `tools/build-macos` on macOS, then `rgine export --target macos
 --development` from a game project. For projects with optional physics worlds,
@@ -720,12 +901,15 @@ has an `interact` action. That click waits for the button while one is visible,
 and does nothing in a scene with [`free_mouse`](#pointers-in-the-scene),
 and the mouse is released when an element with `data-capture` or `data-release` appears. A right click also captures it
 unless a control uses that button. Escape releases capture. It attempts native WAV output. The current player presents world
-geometry and sprites. When a project declares `save_id`, the player restores
+geometry, sprites and localized HUDs. Tab and Shift+Tab move focus across
+visible HUD buttons, Enter and Space activate them, and Escape clears the
+selection. Web canvas HUDs expose matching HTML buttons for keyboard and
+assistive input. When a project declares `save_id`, the player restores
 and writes a versioned SQLite checkpoint in the platform app data directory.
 The save file name is a stable digest of the game-owned ID. Writes replace the
 complete payload transactionally; an unsupported or invalid record prevents
-startup without overwriting it. Native HUD compositing, installed save upgrade
-validation, retro output scaling, and hardware audio acceptance are pending.
+startup without overwriting it. Installed save upgrade and hardware input,
+audio and accessibility coverage remain verification gates.
 
 Desktop, iOS and Android players share one simulation loop in
 `crates/host/src/native_host.rs`. It keeps 60 simulation ticks per second
@@ -756,7 +940,9 @@ Set `max_uncompressed_bytes` under the desktop target budget to cap the
 staged package size. Release export requires a clean pinned checkout and a matching player
 receipt. The macOS exporter signs the complete staged `.app` locally with an
 ad hoc signature after writing its resources, then verifies the seal before
-publishing. It uses no certificate or account. The export report
+publishing. For a release export, set `RGINE_MACOS_SIGNING_IDENTITY` to use a
+Developer ID identity in Keychain with hardened runtime signing. Notarization
+is an Apple distribution step. The export report
 states `signature` as `adhoc`, or null when the export ran on a host without
 `codesign` and the bundle is unsigned. Developer ID signing,
 notarization, and an OS and architecture
@@ -788,23 +974,23 @@ The [mock console](../crates/host/tests/console.rs) implements every interface i
 
 ### Rendering tiers
 
-Status **Partly implemented** · The setting, device limits, startup check and export check work. The lighting in the last column is planned, and so are consoles.
+Status **Implemented with verification pending** for the production lighting paths. Consoles remain planned.
 
 ```toml
 tier = "standard"   # the lowest tier the game runs on, "portable" if absent
 ```
 
-| Tier | Device requirements | Export targets | Planned global illumination |
+| Tier | Device requirements | Export targets | Lighting and composition |
 | --- | --- | --- | --- |
-| `portable` | The limits of WebGL2 | All | Baked lightmaps and light probes |
-| `standard` | Compute shaders and wgpu's downlevel limits. In a browser, WebGPU | All. A web build needs WebGPU | Baked lighting, reflection probes and screen-space effects |
-| `advanced` | Compute shaders and wgpu's default limits | macOS, Linux and Windows | Dynamic global illumination, with the algorithm chosen in the M3.1 pilot |
+| `portable` | The limits of WebGL2 | All | Baked lightmaps, diffuse and reflection probes, unshadowed local lights, and SDR post-processing |
+| `standard` | Compute shaders and wgpu's downlevel limits. In a browser, WebGPU | All. A web build needs WebGPU | Portable lighting, one shadowed local light, and HDR composition where the adapter supports it |
+| `advanced` | Compute shaders and wgpu's default limits | macOS, Linux and Windows | Up to three shadowed local lights and optional first-bounce irradiance from authored surfaces, with the same HDR capability check |
 
 - **Selection.** A player draws on the best tier that its device and platform have. The renderer requests the limits of that tier and no more, so a game cannot come to depend on the computer it was made on. OpenGL devices always use `portable`.
 - **Weaker devices.** Below the game's tier the player shows `RG-GRAPHICS` with the tier it needs, and does not start.
 - **Exports.** `cook`, `export`, named builds and MCP jobs refuse a target that cannot reach the game's tier, before they write anything. The browser preview of an `advanced` game still runs, on `standard`, and logs a warning.
 - **Reports.** `rgine validate` shows the game's tier, and captures, profiles, error reports and the browser's `render_stats` show the one in use as `renderingTier`. MCP capabilities list the highest tier of each export target.
-- **Comparing.** `rgine capture --tier portable` draws on a lower tier than the device has. Changing `tier` during a live preview needs a restart.
+- **Comparing.** Use `rgine capture --tier portable` or `rgine profile --render --tier portable` to select the portable renderer. Both accept `--scene ID`. Changing the project tier during a live preview needs a restart.
 
 The engine keeps ownership of render passes. A tier describes the device, and a [view style](#view-styles) the look.
 
@@ -837,6 +1023,8 @@ A scene without `cameras` has one main camera that fills the display. A scene ca
 | `area` | Left, top, width and height as fractions of the display. Defaults to all of it |
 | `pose` | World x, y, z, yaw and pitch in degrees. A camera without one looks where the main camera does |
 | `vertical_fov` | Defaults to the scene's. `min_horizontal_fov` applies to the main camera only |
+| `orthographic_height` | Makes the camera orthographic. The value is the height of its view in world units. Excludes `vertical_fov` |
+| `fit` | Keeps a box or a rectangle inside an element of the HUD. See [camera areas](#camera-areas) |
 | `world` | `false` on the main camera skips the 3D world, so the cameras behind show wherever it has no sprite |
 
 A script moves the other cameras with `cameras: #{backdrop: [x, y, z, yaw, pitch]}` in its result. In a scene with a `view` function, that function returns it. The main camera still uses `camera`.
@@ -848,6 +1036,50 @@ A script moves the other cameras with `cameras: #{backdrop: [x, y, z, yaw, pitch
 - **Tiers.** A [rendering tier](#rendering-tiers) describes what a device or build can do. The view style describes what the author wants. On a weaker target a realistic view uses fallbacks within its own style and never becomes pixel art. A pixel-perfect view looks the same on every tier.
 
 [Two Views](../fixtures/views/README.md) shows a pixel-perfect map over a realistic scene, and pixel sprites over a realistic backdrop.
+
+### Camera areas
+
+A HUD can say where the important things of a game appear, and a camera can keep a
+part of the world there. Mark any element with `data-camera-area` and a name. Lay it
+out with the rest of the HUD, for example as the part of a flex column that takes the
+remaining space:
+
+```html
+<div class="orders">...</div>
+<div style="flex:1;align-self:stretch" data-camera-area="board"></div>
+<div class="tools">...</div>
+```
+
+A camera of the scene names the area and what to fit in it:
+
+```json
+"cameras": [
+  {"id":"main", "main":true, "vertical_fov":34,
+   "fit": {"area":"board", "box":{"center":[0,1.4,0], "size":[12,2.8,15]}}}
+]
+```
+
+The whole box stays inside the element and is as large as possible, on every screen
+shape, HUD scale and safe area. It is centered in the direction with room to spare.
+What surrounds the box still shows behind the HUD.
+
+| Camera | What the fit changes |
+| --- | --- |
+| Perspective | Only its position. Yaw, pitch and field of view stay |
+| Orthographic | Its position and the height of its view. It keeps its distance, unless the box would start behind it |
+| Sprites, with `"rect":[left, top, width, height]` in place of `box` | Moves and scales the sprites, tiles, particles and 2D lights of the main camera together. On a pixel grid the scale is a whole number whenever the rectangle fits at its own size |
+
+- **Direction.** The scene, the script's `camera` or the camera's `pose` still sets yaw and pitch. The fit replaces the position.
+- **Hidden areas.** An element that is hidden or has no size does not count. The camera then keeps the last place of the area, so it does not move when a panel covers the game. Until the HUD first shows the area, the camera uses its whole view inside the safe area. If two visible elements share a name, the first one counts. A new scene starts without areas.
+- **Smooth layouts.** The camera follows the element at once. Give parts of the HUD that come and go a fixed size, such as the order cards of a shop, or the game moves with them.
+- **Changing the box.** A module sends `CommandV1::FitCamera` in every tick in which a camera should fit something else than the scene says. The camera needs a `fit` in the scene.
+- **Pointers.** `PointerV1::ray` is the line into the world below a pointer, and `RayV1::at_height` finds where it meets the ground. `PointerV1::sprite` is the same place in sprite coordinates. Use them to find what the player touched, because the position of a fitted camera depends on the screen.
+- **Replays.** `camera_areas` in an input gives the areas by name as left, top, width and height, in fractions of the display. Without it a replay fits the whole view. Rules should not depend on the camera in any other way than through pointers.
+- **Checks.** Replays and the live preview report a camera whose area is not in the HUD of its scene. `rgine validate` does so for the entry scene.
+
+The calculation is in [camera_fit.rs](../crates/runtime/src/camera_fit.rs), apart from
+the session, so that other camera features can use it. `tools/test-camera-area.mjs`
+checks the browser.
 
 ### Sprite contract
 
@@ -899,15 +1131,20 @@ blend on their logical grid before nearest enlargement.
 
 ### Realistic materials
 
-Status **In progress** · The runtime reads RGM3 material sections, normals and tangents while retaining RGM1 and RGM2. The solid renderer uses smooth normals for RGM3 and keeps face normals for legacy meshes; it still uses one material atlas. This work comes before global illumination.
+Status **Implemented with verification pending** for surface maps, HDR, local shadows, and baked lighting. The atlas remains available for scenes and sections that use it.
 
-RGM3 starts with `RGM3`, a little-endian `u32` section count (1–4096), and one `(material ID: u32, triangle count: u32)` pair per section. Sections are consecutive and nonempty. Their triangle vertices follow as 15 little-endian `f32` values: position XYZ, linear RGB, UV, normal XYZ, and tangent XYZW with handedness ±1. The loader rejects truncated tables, mismatched payload lengths, non-finite values and invalid normals or tangents. CPU residency charges the decoded vertex arrays and section ranges. Blender and FBX import emit this layout. Metal captures confirm that smooth normals affect the solid pass. Material IDs and tangent-space normal maps are not yet rendered; web build and browser validation of the smooth pass remain open.
+RGM3 starts with `RGM3`, a little-endian `u32` section count (1–4096), and one `(material ID: u32, triangle count: u32)` pair per section. Sections are consecutive and nonempty. Their triangle vertices follow as 15 little-endian `f32` values for position XYZ, linear RGB, UV, normal XYZ, and tangent XYZW with handedness ±1. The loader rejects truncated tables, mismatched payload lengths, non-finite values and invalid normals or tangents. CPU residency charges the decoded vertex arrays and section ranges. Blender and FBX import emit this layout. Choose each section's surface in the scene or a prefab.
 
-- A new mesh format version stores normals, tangents and a material ID per mesh section. RGM1 and RGM2 remain supported.
-- A scene can use multiple PBR materials with base color, normal, metallic-roughness, occlusion and emissive textures. Model import preserves them and reports what it cannot convert.
-- Lighting is computed in HDR and converted for display by a configurable tone mapping step.
-- Point and spot lights can cast shadows, with a limit set by the rendering tier.
-- Tiers that cannot provide a feature use a documented substitute and report it.
+Set up to 32 named surfaces under `scene.graphics.surfaces`, then assign them with an entity's `components.mesh_materials`, for example `{"1":"stone","2":"trim"}`. RGM1 and RGM2 use section ID zero. Surface fields include `base_color`, `roughness`, `metallic`, `normal_strength` and `emissive`. The `base_color_texture` and `emissive_texture` PNGs are sRGB. `normal_texture` is tangent-space RGB, `metallic_roughness_texture` uses green for roughness and blue for metallic, and `occlusion_texture` uses red. The same registered PNG can supply both metallic-roughness and occlusion. RGM3 provides the tangent basis. The renderer can derive it from screen-space UV gradients for RGM2. Texture layers are deduplicated within each color space and resized to shared dimensions up to `graphics.texture_edge` (256 by default, 16–512 allowed). Mipmapped layer bytes count toward the scene's GPU asset budget.
+
+### Baked lighting and post-processing
+
+`graphics.light_probes` takes up to eight positions with a radius and linear `upper` and `lower` hemisphere colors. An optional `bounce` gives a surface normal and albedo. With `dynamic_bounce` on the advanced tier, current sun and local lights add a diffuse first-bounce approximation through these authored surfaces. Up to four `reflection_probes` add localized, roughness-filtered specular light from registered equirectangular sRGB PNGs.
+
+Set `lightmap` on a mesh surface to use a linear irradiance PNG sampled at the mesh UVs. `lightmap_strength` blends away the runtime sun and ambient terms and scales the baked contribution. Probes and local lights still contribute. Bake a static unskinned receiver that has non-overlapping UVs with `rgine bake-lightmap --scene SCENE --entity ENTITY --size 128` or `lightmap_bake` through MCP. The baker rasterizes ambient and direct sun, tests occluder boxes, and dilates chart edges. A receiver without vertex normals needs
+counter-clockwise triangles, seen from its lit side. It writes a content-addressed PNG under `.rgine/cache`. Copy the selected result into the project, register it in `game.toml` and bind it to the desired surface.
+
+`graphics.post` controls `hdr`, `tone_mapping` (`aces`, `reinhard` or `none`), exposure in stops, saturation, vignette and bloom. The compositor grades world color before drawing the HUD. Standard and advanced tiers use a linear `Rgba16Float` target when the adapter can render, blend and filter it. Other configurations grade the available SDR color. Bloom uses highlights above linear white, which requires the float target. Render reports expose `hdrActive`, `dynamicBounce` and local shadow face counts.
 
 ### Rendering authoring and planned capabilities
 
@@ -920,18 +1157,16 @@ editors are outside this contract.
 
 - [Tilemaps](#tilemaps) use the scene atlas, ordered layers and bounded chunk
   updates. [2D lighting](#2d-lighting) applies through scene and layer settings.
-- Support directional lights and [point and spot lights](#point-and-spot-lights). Add area lights. Bake lightmaps and light
-  and reflection probes as reproducible content inputs. Expose global
-  illumination as a quality-profile capability.
-- Configure post-processing in typed scene and quality settings. Choose
-  individual effects, anti-aliasing and upscaling methods against pilot scenes
-  and platform budgets.
-- Add occlusion culling and additional batching modes for static and dynamic
-  geometry alongside existing mesh instancing. Verify that visibility and
-  batching preserve output and report their costs and savings separately.
-- [CPU particle emitters](#cpu-particle-emitters) have typed configuration,
-  script triggers, bounded fixed-tick simulation, atlas sprite drawing and
-  pool profiling. Add GPU particles and VFX with quality-profile fallbacks.
+- Author directional lights, [local lights](#point-and-spot-lights), and
+  [baked lighting and post-processing](#baked-lighting-and-post-processing)
+  in typed scene data. Choose further effects and upscaling against pilot
+  measurements and platform budgets.
+- [Cull geometry behind authored opaque boxes](#mesh-level-of-detail) and
+  batch compatible static geometry and shared mesh instances. Measure their
+  costs and compare captures across tiers.
+- [Particle emitters](#particle-emitters) have typed configuration, Rust
+  triggers, bounded fixed-tick simulation, and authored color, opacity, size
+  and spin. Standard and advanced tiers can expand the sprites on the GPU.
 
 ### Export size budget
 
@@ -1067,7 +1302,7 @@ The [meadow scene](../samples/gallery/game/verdant-walk/scenes/meadow.json) enab
 
 A scene can name one PNG `material_atlas`. RGM2 coordinates select texels and vertex RGB applies a linear tint. RGM1 geometry and generated boxes keep vertex colour alone. `material_mips` requests 0–8 extra levels, default 0. The renderer stops when either dimension cannot be halved evenly. Downsampling averages alpha and weights linear RGB by alpha. `material_filter` is `linear` by default. `nearest` keeps hard texel edges under magnification and leaves minification filtered. Atlas authors must inset UVs by at least half a texel at the coarsest sampled level to prevent tile bleed.
 
-The `foliage` material uses alpha cutouts. Scene `foliage_wind` controls lateral motion in world units and defaults to zero. Static `cascade` meshes use U across the sheet and V increasing in travel time. Static `water` meshes use linear vertex tint for pool colour. Setting `water_reflection_y` enables a single horizontal reflection plane shared by the scene. A mirrored camera renders geometry above that plane at half width and height, excluding the water and UI. Surface waves perturb projected coordinates and the shader uses the sky where reflected geometry is absent. The extra colour and depth targets exist only when the plane is enabled and water geometry is visible.
+The `foliage` material uses alpha cutouts. Scene `foliage_wind` controls lateral motion in world units and defaults to zero. Static `cascade` meshes use U across the sheet and V increasing in travel time. Static `water` meshes use linear vertex tint for pool colour. Setting `water_reflection_y` enables a single horizontal reflection plane shared by the scene. A mirrored camera renders geometry above that plane at half width and height, excluding the water and UI. Surface waves perturb projected coordinates and the shader uses the sky where reflected geometry is absent. The extra colour and depth targets exist only when the plane is enabled and water geometry or a [game material](#game-material-shaders) that calls `scene_reflection` is in the scene.
 
 Give a `water` mesh a `water` component to replace that reflective surface with an unlit, translucent pattern. Two layers of noise drift by `flow` and select from three linear `colors`. `noise` is `cellular` by default, which looks like ripples. `value` uses three octaves of smoothed random values, at `cells`, half and a quarter of that density with weights 0.125, 0.25 and 0.5, and suits a slow boil. `opacity` blends the result over the solid scene. `cells` sets noise density per surface unit, `contrast` narrows the highlights, `steps` divides the gradient into bands and `pixels` snaps the pattern to square blocks. Mesh coordinates times `size` give the surface units, so a vertical sheet can flow down. RGM1 meshes use world X and Z. Surfaces draw from the farthest centre to the nearest and receive fog. They take no lights, shadows or reflections and stay out of the reflection pass. A scene can use eight distinct patterns.
 
@@ -1110,11 +1345,14 @@ The highlighted entities draw again into a one-byte mask against the finished de
 
 A game's custom WGSL files, parameter defaults and per-entity overrides live
 in its project. The engine's `material.rs`, `materials.rs` and `material.wgsl`
-implement the schema, renderer and shared shader inputs; they are not a catalog
-of game materials. Built-in solid, water, sky and outline shaders remain engine
+implement the schema, renderer and shared shader inputs. Built-in solid, water,
+sky and outline shaders remain engine
 defaults and are packaged only when a shipped scene uses them.
 
-A game can draw a static mesh with its own WGSL shader. The file belongs to the project, like a script. The engine supplies the inputs and keeps ownership of passes, depth, draw order and colour encoding. Register the material in `game.toml`:
+A game can draw a static or rigid movable mesh with its own WGSL shader.
+The engine supplies the inputs and keeps ownership of passes, depth, draw
+order and color encoding. Register the material under `[materials]` in
+`game.toml`.
 
 ```toml
 [materials.pool]
@@ -1127,14 +1365,15 @@ tint = [0.2, 0.7, 0.9]
 hue = 0.0
 ```
 
-An entity uses it and can replace parameters:
+An entity binds the material and can override parameter defaults.
 
 ```json
 {"id":"pool","position":[0,0,0],"components":{"asset":"pool",
  "custom_material":{"id":"pool","params":{"tint":[0.1,0.5,0.6]}}}}
 ```
 
-The shader defines one function. It returns linear RGB and an opacity, which only `alpha` uses:
+The shader defines one function returning linear RGB and opacity. Opacity
+applies to materials using `alpha`.
 
 ```wgsl
 fn material(surface: Surface) -> vec4<f32> {
@@ -1154,12 +1393,31 @@ fn material(surface: Surface) -> vec4<f32> {
 | `atlas_color(uv)` | The scene's `material_atlas`, filtered, in linear RGB with alpha. White without an atlas. The mip level is reliable only outside branches that differ between pixels |
 | `with_fog(color, position)` | The colour after the scene's fog |
 | `scene_color(pixel)` | The image behind the surface in linear RGB, at any pixel. Needs `reads_scene`. Positions outside the image use its edge |
+| `scene_reflection(pixel)` | The scene mirrored at `water_reflection_y`, in linear RGB, for a pixel of the camera's image. Offset the pixel to distort it. Alpha is zero where the mirror shows only sky, and everywhere without a plane. Needs `reads_scene` |
+| `local_light_count()` | Number of active point, spot, and area lights affecting the scene |
+| `local_light_samples(index)`, `sample_local_light(index, tap, position)` | Per-light sample count and each sample's direction and attenuated radiance for custom shading |
+| `local_light(index, position, normal)` | Unshadowed diffuse irradiance from one active light |
+| `local_lighting(surface)` | Sum of the active local lights' unshadowed diffuse irradiance |
 
 - **Behind the surface.** `scene_color` contains the sky, solid geometry, engine water and the custom surfaces farther away than the first one that reads the scene. All reading surfaces share this one copy. Where two of them overlap on screen, the nearer one does not show the farther one. Put faces that belong together in one mesh.
 - **Order.** Custom surfaces draw after engine water, from the farthest centre to the nearest. They test and write depth. `discard` leaves a hole in both.
 - **View volumes.** `view_volumes` still change the whole image while the camera is inside one. A shader that repeats the same tint should compare `frame.camera` with the box, passed as parameters, to avoid applying it twice.
 - **Cost of the copy.** One extra colour image per camera, at the size of that camera, and one full-screen draw per frame. The depth image must also be stored between two passes, which matters on tile-based phone GPUs. Nothing is copied in a scene without a reading material, or while its reading surfaces are outside the camera's view. The image is created by the first visible reading surface, stays until the scene changes and counts in `gpuTargetBytes`.
-- **Limits.** Custom materials work on static RGM meshes, without `material`, `pbr` or `water`. They cast and receive no shadows, stay out of planar reflections and outlines, and take no lights unless the shader computes them. A material has at most 16 parameters of finite numbers. Scripts cannot change parameters yet. Names that start with `rg_`, entry points, bindings and pipeline overrides belong to the engine.
+- **Cost of the reflection.** A material that calls `scene_reflection` turns on the scene's reflection plane, which draws the geometry above it once more at half width and height. Custom surfaces do not appear in that image.
+- **Movable meshes.** Rigid meshes use the same committed pose, frame and LOD
+  selection as the solid renderer. World position, normals, fog, camera
+  culling and sorting follow the transformed geometry.
+- **Runtime parameters.** A Rust module with `presentation` can send
+  `CommandV1::MaterialParams` for an entity. The runtime checks names and
+  component counts against the material's defaults. One tick accepts one
+  update per entity, up to 256 entities. Values apply to the committed frame.
+  Omitted values use the entity override or material default. Updates use the
+  same transactional boundary as poses and frame selection.
+- **Limits.** Custom materials use unskinned RGM meshes with exclusive shader
+  ownership. The custom pass is separate from shadow, reflection, and outline
+  draws. Shaders can combine the supplied lights or apply their own lighting.
+  The engine owns names that start with `rg_`, entry points, bindings, and
+  pipeline overrides.
 - **Portability.** `shader` is checked against the project's lowest [tier](#rendering-tiers). With the default tier, one source runs on Metal, Vulkan, Direct3D, WebGPU and WebGL2 and needs no fallback.
 - **Better devices.** A material can add a shader for a higher tier. A device uses the best one that it reaches, and `shader` is the fallback for the rest. All of them share the parameters. `reads_scene` and `blend` can be set again and otherwise stay the same. A tier that every device of the project already has cannot have its own shader, because `shader` would never draw.
 
@@ -1214,6 +1472,7 @@ Canvas HUDs can use project media and scale with the viewport:
 | `white-space:normal` | Wraps text at the node's width. Without it, canvas text stays on one line and can extend past its box, so check the longest translation. |
 | `data-reference="WxH"` | Measures the node's `px` lengths against a W by H screen that fits the viewport. `xH` follows the height alone. It replaces the display scale. |
 | `data-opacity="key"` | Multiplies the opacity of the node and its descendants by a state number from 0 to 1. |
+| `data-camera-area="name"` | Marks where a camera keeps the game. See [camera areas](#camera-areas). |
 | `data-shift="key"` | Moves the node by a state list `[x, y]` in authored pixels. |
 
 A `data-bind` value can also be a list of `#{text, color}` parts for coloured text. List fonts and images in the scene's `required`. A frame paints all boxes, then images, then text. `data-image` also works in a HUD that the browser draws because its CSS is outside the canvas subset. The browser reports an error if such a HUD uses `data-reference`, `data-opacity` or `data-shift`.
@@ -1272,6 +1531,7 @@ A HUD outside the canvas subset is laid out as a document on native players and 
 | Media queries | Width, height, aspect ratio, `orientation`, `pointer` and `hover`. Mobile players have a coarse pointer. |
 | Units | `px`, `%`, `em`, `rem`, `ch`, `vw`, `vh`, `vmin`, `vmax`, `calc()`, `min()`, `max()`, `clamp()` and `env(safe-area-inset-*)`. `min()` and `max()` cannot compare a percentage with a length. |
 | Layout | Block, inline, inline-block, flex, grid, `position`, margins, padding, sizes, `aspect-ratio`, gaps and alignment |
+| Overflow | `overflow: hidden` cuts what leaves the box. `overflow-y: auto` and `scroll` also let it scroll. |
 | Boxes | Solid colours, linear and radial gradients in layers, borders, one corner radius, shadows, opacity and `data-image` |
 | Transforms | `translate`, `rotate` and one `scale` |
 | Text | Mixed styles in a line, wrapping, `letter-spacing`, `line-height`, `text-align`, `text-transform` and shadows with blur. Letters join and carry marks, and right-to-left text mixes with left-to-right text. Japanese and Chinese break between characters, but not before closing punctuation. |
@@ -1286,6 +1546,8 @@ A HUD outside the canvas subset is laid out as a document on native players and 
 ```html
 <output data-bind="roomCode" data-selectable></output>
 ```
+
+**Scrolling.** An element with `overflow-y:auto` scrolls when its content is taller than the element. Limit its height, for example with `min-height:0` inside a flex column, and add `pointer-events:auto`, because browsers only scroll elements that take the pointer. Native players scroll it with a finger, which glides on when it lets go, or with the mouse wheel. A press that moves 8 CSS pixels becomes a scroll and no longer presses the button under it. Moving the focus to a control outside the visible part scrolls it into view. A thin bar shows the position. Content does not scroll sideways, and areas inside other scrolling areas are not supported.
 
 **Fonts.** Every native player contains Noto Sans for Latin, Greek and Cyrillic, and a small font of symbols. The engine's tools also have [Noto Sans Arabic and Noto Sans JP](../assets/fonts/README.md). Cooking for a native target looks for characters that the player lacks in the project's documents, scripts and HUDs, and packs only the fonts that have them, under `rgine/fonts/`. A font gets reduced to the characters found, but a font of a script that joins its letters stays whole, because the joining rules need every form. The gallery's Japanese takes 5 KB and Arabic 142 KB. The cook report lists the sizes in `fonts`. Web packages contain none, because browsers bring their own fonts.
 
@@ -1304,7 +1566,7 @@ These differences from a browser remain:
 - Opacity applies to each part of an element instead of to the whole group.
 - `data-opacity`, `data-reference` and `data-shift` need a canvas HUD, as on the web.
 
-Expose the full viewport and safe content insets independently so world views and scrims can fill the display while interactive UI fits the safe area. In browser HUDs, wrap controls in a non-nested `<div data-safe-area>` or `<section data-safe-area>`. The engine positions that node inside the platform safe insets; siblings can still fill the whole viewport. Its children use the node's content rectangle for positioning, so controls inside it should use ordinary offsets instead of adding `env(safe-area-inset-*)` again. The built-in virtual controls use ordinary offsets when placed there. The browser reads the same CSS inset values into `event.viewport.insets` in top, right, bottom, left order; pixel-grid projects receive the corresponding logical insets after presentation scaling. Android converts the window content rectangle to viewport insets. Preserve gameplay coordinates across UI reflow. The native HUD layout core resolves a fixed safe-area node independently of its full-viewport siblings, positions descendants relative to their containing rectangle and exposes the same rectangles for hit testing. A bounded native parser retains the authored HTML tree, checks safe-area nesting and declared actions, and maps pixel or percentage offsets from inline styles and simple tag/class stylesheet rules into that geometry. Supported rules cascade by selector specificity and source order, then inline styles override them. Authored `px` lengths and font sizes use logical display units; native players multiply them by the window scale factor, and the canvas path uses its physical-pixel to CSS-pixel ratio. Safe insets arrive in physical pixels, while percentages use the containing physical rectangle. For canvas HUDs, desktop/iOS and Android players composite hexadecimal solid backgrounds and direct text for explicitly positioned nodes and safe-area containers; offscreen CLI and MCP captures use that same compositor for resident scene HUD assets at scale 1. Direct text uses a bundled Noto Sans face, hexadecimal color, 1–128 authored pixel font sizes, and retained GPU glyph masks that are rebuilt when the HUD layout changes. A pointer pressed over an action node is withheld from world input; releasing it inside that same node sends its declared action, while cancellation or release outside sends none. Scene changes and focus loss clear captures. Clipping, scrolling and richer controls remain open. Text that this compositor draws natively uses the same [fonts, joining and direction](#native-document-layout) as document layout. Use a modal stack with focus ownership and route Back/Escape to the topmost modal first. Allow previews to set viewport, scale, insets, locale, and pointer type for inspection and tests.
+Expose the full viewport and safe content insets independently so world views and scrims can fill the display while interactive UI fits the safe area. In browser HUDs, wrap controls in a non-nested `<div data-safe-area>` or `<section data-safe-area>`. The engine positions that node inside the platform safe insets; siblings can still fill the whole viewport. Its children use the node's content rectangle for positioning, so controls inside it should use ordinary offsets instead of adding `env(safe-area-inset-*)` again. The built-in virtual controls use ordinary offsets when placed there. The browser reads the same CSS inset values into `event.viewport.insets` in top, right, bottom, left order; pixel-grid projects receive the corresponding logical insets after presentation scaling. Android converts the window content rectangle to viewport insets. Preserve gameplay coordinates across UI reflow. The native HUD layout core resolves a fixed safe-area node independently of its full-viewport siblings, positions descendants relative to their containing rectangle and exposes the same rectangles for hit testing. A bounded native parser retains the authored HTML tree, checks safe-area nesting and declared actions, and maps pixel or percentage offsets from inline styles and simple tag/class stylesheet rules into that geometry. Supported rules cascade by selector specificity and source order, then inline styles override them. Authored `px` lengths and font sizes use logical display units; native players multiply them by the window scale factor, and the canvas path uses its physical-pixel to CSS-pixel ratio. Safe insets arrive in physical pixels, while percentages use the containing physical rectangle. For canvas HUDs, desktop/iOS and Android players composite hexadecimal solid backgrounds and direct text for explicitly positioned nodes and safe-area containers; offscreen CLI and MCP captures use that same compositor for resident scene HUD assets at scale 1. Direct text uses a bundled Noto Sans face, hexadecimal color, 1–128 authored pixel font sizes, and retained GPU glyph masks that are rebuilt when the HUD layout changes. A pointer pressed over an action node is withheld from world input; releasing it inside that same node sends its declared action, while cancellation or release outside sends none. Scene changes and focus loss clear captures. Richer controls remain open. Clipping and scrolling need the [document layout](#native-document-layout). Text that this compositor draws natively uses the same [fonts, joining and direction](#native-document-layout) as document layout. Use a modal stack with focus ownership and route Back/Escape to the topmost modal first. Allow previews to set viewport, scale, insets, locale, and pointer type for inspection and tests.
 
 The web player renders a pixel-grid camera into a low-resolution texture and presents it with nearest sampling inside the physical canvas. A supported canvas HUD then draws at display resolution on that same canvas. Its letterbox remains part of the engine viewport, and full-bleed HUD siblings can cover it. Browser HUD hit testing uses physical canvas coordinates; world pointer input keeps the pixel-grid presentation transform. Pixel-grid HUDs using richer HTML still use the DOM path.
 Offscreen CLI and MCP captures and render profiles use the session's physical surface viewport. For pixel-grid projects they use the same nearest-sampled world presentation before compositing the HUD at display resolution, so the PNG includes the full viewport and any letterbox.
@@ -1377,6 +1639,25 @@ wav_max_hz = 32000
 
 Settings apply to every matching file on the selected target. Each target is independent. With no matching settings the original bytes pass through. The converter recognizes lowercase `.png` and `.wav` paths. It rejects invalid profiles, fails on unsupported requested conversions and prunes unused assets before conversion.
 
+Use `[assets.ID.cook.TARGET]` to replace the default target profile for an
+individual source file. For example, this keeps an atlas at its original
+resolution while applying the Android size limit to other images.
+
+```toml
+[cook.android]
+png_max_edge = 1024
+
+[assets.hud-atlas]
+path = "game/assets/hud.png"
+
+[assets.hud-atlas.cook.android]
+png_compression = "high"
+```
+
+An empty override copies the original source. Asset IDs that share a file
+share its override. Conflicting overrides for that file and target are
+rejected. The cooker strips the overrides from the runtime manifest.
+
 | Setting | Effect |
 | --- | --- |
 | `png_compression` | Choose `fast`, `balanced` or `high` for lossless RGBA encoding. Keep the original file if the new file is no smaller and no resize was requested. |
@@ -1385,7 +1666,7 @@ Settings apply to every matching file on the selected target. Each target is ind
 | `wav_mono` | Average stereo channels into mono when true. |
 | `wav_bits` | Encode unsigned 8-bit or signed little-endian 16-bit PCM. The input must be mono or stereo 8/16-bit PCM WAV. Converting rewrites the PCM stream without ancillary chunks such as loop metadata. |
 
-The asset index lists source and derived byte counts, conversion settings and keys. Keys include the target, converter fingerprint, input digest and dependency graph with effective settings. The current fingerprint covers the media converter, runtime asset decoder and pinned dependency lockfile. Under `.rgine/cache/`, lookup records point to BLAKE3-addressed blobs. Cache reads verify the record and the blob, and recover by rebuilding damaged entries. An index named by its own digest resolves the complete cooked project. Profiles and replays are removed from the runtime manifest. Machine paths, cache hits and misses stay in tool reports. A ZIP contains only the runtime and selected cooked files.
+The asset index lists source and output digests, byte counts, effective conversion settings and keys. Keys include the target, converter fingerprint, input digest and dependency graph with effective settings. The current fingerprint covers the media converter, runtime asset decoder and pinned dependency lockfile. Under `.rgine/cache/`, lookup records point to BLAKE3-addressed blobs. Cache reads verify the record and the blob, and recover by rebuilding damaged entries. An index named by its own digest resolves the complete cooked project. Profiles and replays are removed from the runtime manifest. Machine paths, cache hits and misses stay in tool reports. A ZIP contains only the runtime and selected cooked files.
 
 ### Optional GPU texture variants
 
@@ -1834,10 +2115,12 @@ of the main camera and its unit `direction`.
 
 ### Point and spot lights
 
-Add up to eight `local_lights` to a scene's `lighting` settings. A point
+Use `local_lights` in a scene's `lighting` settings. A point
 light radiates in all directions. A spot light adds a direction pointing
 out from the light and two cone half-angles in degrees. The inner angle
 has full strength and intensity tapers to zero at the outer angle.
+A rectangular `area` light uses `direction`, `up` and two world-space
+`size` values. Four samples approximate its diffuse and specular response.
 
 ```json
 {
@@ -1845,7 +2128,9 @@ has full strength and intensity tapers to zero at the outer angle.
   "local_lights": [
     {"kind": "point", "position": [0, 2, 0], "color": [1, 0.5, 0.2], "range": 8},
     {"kind": "spot", "position": [3, 2, 0], "color": [0.3, 0.5, 1], "range": 12,
-     "direction": [0, -1, 0], "inner_angle": 14, "outer_angle": 28, "intensity": 2}
+     "direction": [0, -1, 0], "inner_angle": 14, "outer_angle": 28, "intensity": 2, "shadows": true},
+    {"kind": "area", "position": [0, 3, 0], "color": [1, 0.8, 0.6], "range": 9,
+     "direction": [0, -1, 0], "up": [0, 0, 1], "size": [3, 2]}
   ]
 }
 ```
@@ -1855,9 +2140,12 @@ Colors are linear RGB. Intensity defaults to 1 and accepts values from
 affect diffuse and PBR geometry in the main and planar reflection passes.
 Set `entity` to an entity ID to switch the light off while that entity is
 hidden. A scene can list up to 32 lights when all but eight name an entity.
-The first eight that are on light the scene.
-Use `set_lighting` in an MCP edit batch to author them. Local shadows and
-direct lighting on water remain open.
+The first eight that are on light the scene. With `shadows: true`, supported
+tiers allocate depth tiles to point and spot lights in authored order, up
+to the [tier limit](#rendering-tiers). A point light uses six projections
+and a spot uses one. Area lights illuminate without a shadow map. Use
+`set_lighting` in an MCP edit batch to author local lights. Direct lighting
+on water remains open.
 
 ### Tilemaps
 
@@ -1937,10 +2225,12 @@ Both rules reuse the selected mesh in the main, shadow and reflection passes.
 
 By default, all variants join the scene's required assets and stay resident
 until the scene releases them. Set `"stream_distance_lod": true` in scene
-JSON to load distance LOD on demand for unskinned movable entities. The main
-camera selects one mesh family per actor for every view. A family includes the
-mesh and its animation frames. Screen-space LOD and crowd variants keep their
-existing behavior.
+JSON to load distance LOD on demand for unskinned movable entities. Set
+`"stream_screen_lod": true` and add a positive `components.lod_radius` on
+each streamed screen-space entity to project an authored sphere before the
+detailed mesh is resident. The main camera selects one mesh family per actor
+for every view. A family includes the mesh and its animation frames. Crowd
+variants remain resident.
 
 The selected families and their dependencies share the `lod` lease in the
 preview and replay asset reports. On entry, reload or a tick that crosses a
@@ -1957,7 +2247,15 @@ The renderer rebuilds the geometry buffers when a streamed selection changes
 and retires the previous buffers after GPU work completes. Mesh switching
 leaves collision and target IDs unchanged. Projected-error selection,
 per-quality thresholds, transition blending, skinned alternatives and
-on-demand screen-space and crowd LOD remain open.
+on-demand crowd LOD remain open.
+
+For occlusion culling, mark up to 16 static, opaque, vertex-color box entities
+with `components.occluder: true`. A world camera skips a bounded mesh or box
+only when every bounding corner falls behind the same occluder. Near-plane
+intersections and skinned meshes retain their draws. The shadow and reflection
+passes retain the original instances. Compatible consecutive static parts
+share a draw call, and movable entities continue to batch by shared geometry.
+Profiles expose occluded entities, mesh draws, instances and target memory.
 
 ### Mesh frames
 
@@ -2007,6 +2305,15 @@ replay and saves remain deterministic. The radius must be from 0 to 2. It does
 not plan paths around obstacles or replace the authored routes. Figures cast
 shadows and appear in every camera that shows the world.
 They are not culled, so give distant figures a coarse mesh.
+
+A Rust module can place every figure itself, for example to simulate people who
+react to each other. Leave out `paths` and `speed`, and send
+`CommandV1::CrowdFigures` in each tick with the position, yaw and walk cycle of
+each figure. The list can be shorter than `count`, and an update without the
+command shows nobody. A figure keeps its place in the list, because the engine
+blends its pose between two ticks and picks its member by that place. Snapshots
+and replays show the number of figures under `crowdFigures`. The poses are not
+saved, so keep what the simulation needs in the module's state.
 
 ### Skeletal animation
 
@@ -2118,7 +2425,9 @@ exceeds reach. The runtime caches results for the same clip tick and actor
 transform against fixed ground. Moving-platform contact, sole alignment to
 terrain normals and pelvis adjustment remain open.
 
-### CPU particle emitters
+<a id="cpu-particle-emitters"></a>
+
+### Particle emitters
 
 A scene with an `atlas` can declare `particles` with a fixed `capacity`
 of 1 to 4,096 and up to 32 named `emitters`. Each emitter selects an atlas
@@ -2128,10 +2437,13 @@ gives minimum and maximum 2D vectors in pixels per second. Optional
 `acceleration` is a 2D vector in pixels per second squared. A
 `continuous` block supplies `position`, `count` and `interval_ticks`.
 Its schedule starts at scene entry, with the first emission after one
-interval.
+interval. An emitter can also specify `visual.color` as two linear RGBA
+multipliers at the start and end of life. `visual.spin` sets clockwise degrees
+per second around the sprite center. Color and opacity interpolate over life.
 
-On an active tick without a scene transition, Rhai can return
-`emit_particles: [#{emitter: "puff", position: [40, 24.5], count: 6}]`.
+On an active tick without a scene transition, a Rust module with
+`presentation` can request
+`CommandV1::EmitParticles(vec![ParticleBurstV1 { emitter: "puff".into(), position: [40., 24.5], count: 6 }])`.
 Each position coordinate accepts integer or fractional values. Bursts and
 continuous emitters each have a separate limit of 256 spawn attempts per
 tick. Unknown emitters and out-of-range bursts reject the update.
@@ -2149,17 +2461,26 @@ after script sprites and before foreground tiles. Draw order follows emission
 order even when the pool reuses expired slots. Set an emitter's `lit` flag to
 apply scene 2D lighting to its particles.
 
+Set `particles.gpu` to true to evaluate motion, size, color, and spin on the
+GPU on the standard and advanced tiers. The fixed-tick pool still owns
+admission, seed, lifetime, and ordering. The renderer uploads one record per
+live particle when pool contents change and draws the batch with instanced
+quads. Between those changes, only the clock and viewport uniform needs an
+upload. Portable devices use the CPU sprite path with the same authored
+effect. Use `set_particles` through MCP to plan and replace the configuration.
+
 Replay and preview snapshots expose `particlePool` counters and
 `particleFirst`, the earliest live particle's sprite, position, size and
 lighting flag, or null for an empty pool. CLI and MCP profiles report
 capacity, final occupancy, peak sampled occupancy and overflows during the
 measured frames. `particleUpdateUs` gives the CPU time of the particle step,
 and [performance budgets](#performance-budgets) can limit it and the number of
-live particles. The quick acceptance case checks
+live particles. Render reports include the selected particle backend, capacity,
+GPU instance count, upload bytes, and buffer bytes. Prior CPU acceptance covers
 source and web-cooked simulation, including expiration, slot reuse,
 suspension, overflow and seeded motion. The web acceptance case checks
-packaged rendering on both backends. Per-effect profile measurements
-remain open.
+packaged rendering on both browser backends. GPU comparison captures and
+effect profile measurements remain open.
 
 ### Transient presentation cues
 

@@ -1,4 +1,5 @@
 //! Tint, hue and distance blur over the finished world, before the HUD.
+use crate::lod;
 use rgine_runtime::ViewVolume;
 
 pub struct ViewEffect {
@@ -137,7 +138,14 @@ impl ViewEffect {
     }
 
     /// `encoded` marks an attachment whose shaders write sRGB values themselves.
-    pub fn prepare(&self, queue: &wgpu::Queue, volume: &ViewVolume, encoded: bool) {
+    pub fn prepare(
+        &self,
+        queue: &wgpu::Queue,
+        volume: &ViewVolume,
+        encoded: bool,
+        far: f32,
+        sight: lod::Sight,
+    ) {
         let [r, g, b] = volume.tint;
         let (start, end, radius) = volume
             .blur
@@ -145,7 +153,12 @@ impl ViewEffect {
         let settings = [
             [r, g, b, volume.hue_shift / 360.],
             [start, end, radius * self.size.height as f32 / 1080., 0.],
-            [super::lod::NEAR, super::FAR, f32::from(encoded), 0.],
+            [
+                lod::NEAR,
+                far,
+                f32::from(encoded),
+                f32::from(sight.parallel),
+            ],
         ];
         queue.write_buffer(&self.settings, 0, bytemuck::cast_slice(&settings));
     }

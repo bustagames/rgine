@@ -5,7 +5,7 @@ from cargo_rooms import puzzles
 from pathlib import Path as _GalleryPath
 import sys as _gallery_sys
 _gallery_sys.path.insert(0, str(_GalleryPath(__file__).resolve().parents[2] / "shared/source"))
-from pixels import CREAM, GOLD, NIGHT, Sheet, base, fox, mix, tilemap, write_scene
+from pixels import CREAM, GOLD, NIGHT, Sheet, base, cat, mix, tilemap, write_scene
 
 T = 24
 COLUMNS = 20
@@ -124,8 +124,8 @@ def art():
         tiles(sheet, t, look)
     crate(sheet, 0, False)
     crate(sheet, 1, True)
-    for i in range(4):  # fox: stand and step, right and left
-        fox(sheet.area(48 + i * 16, 144, 16, 16), 0, 0, i % 2, i > 1)
+    for i in range(4):  # cat: stand and step, right and left
+        cat(sheet.area(48 + i * 16, 144, 16, 16), 0, 0, i % 2, i > 1)
     for i in range(2):  # gull
         sheet.area(112 + i * 16, 144, 16, 16)
         sheet.poly([(1, 5 + i * 5), (8, 9), (15, 5 + i * 5), (15, 7 + i * 5), (8, 12), (1, 7 + i * 5)], "ffffff")

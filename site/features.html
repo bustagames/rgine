@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Features · Rgine</title>
   <meta name="description" content="Tools, graphics and game systems that work today.">
-  <link rel="icon" type="image/svg+xml" href="../assets/logo.svg?v=bfcdf7a0">
+  <link rel="icon" type="image/svg+xml" href="../assets/logo.svg?v=56fee0fd">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="bar">
     <nav class="wrap" aria-label="Main">
-      <a class="brand" href="../">Rgine</a>
+      <a class="brand" href="../"><img src="../assets/logo.svg?v=56fee0fd" width="224" height="271" alt="">Rgine</a>
       <a href="features.html" aria-current="page">Features</a>
       <a href="roadmap.html">Roadmap</a>
       <a href="start.html">Get started</a>
@@ -19,16 +19,16 @@
     </nav>
   </header>
   <main>
-    <div class="wrap title"><h1>Features</h1><p>Engine capabilities implemented in the current development revision. The gallery source uses Rust gameplay. The hosted gallery runs an earlier build.</p></div>
+    <div class="wrap title"><h1>Features</h1><p>What you can build with today, from the first scene to the exported game.</p></div>
     <section>
       <div class="wrap group">
         <h2>Development</h2>
         <div class="items">
-          <div><h3>Built for agents</h3><p>Inspect a project, plan and apply edits, run tests, profile and export through MCP or the command line.</p></div>
-          <div><h3>Live scene editing</h3><p>Update scene data and interfaces during preview. Rust gameplay changes need a module rebuild and restart.</p></div>
-          <div><h3>Replay testing</h3><p>A fixed-step, seeded simulation replays play sessions as repeatable tests.</p></div>
+          <div><h3>Built for agents</h3><p>Connect an AI agent through MCP. It can inspect the project, make edits, run tests, measure performance and export, with the same commands you use.</p></div>
+          <div><h3>Live preview</h3><p>Scenes and interfaces update in the running game when you save. Rust code needs a rebuild and a restart.</p></div>
+          <div><h3>Replay testing</h3><p>The same inputs always give the same result, so a list of player actions becomes a repeatable test.</p></div>
           <div><h3>Scene and model import</h3><p>Bring scene layouts from Godot, Unity and Unreal, and static models from Blender and FBX. A report lists what needs review.</p></div>
-          <div><h3>Rust gameplay</h3><p>Bind scenes to Rust game modules, schedule scene-owned tick timers, and wait for declared asset batches at fixed ticks. Build the same code into a replay runner and exported players.</p></div>
+          <div><h3>Rust gameplay</h3><p>Write game rules in Rust, with timers and asset loading that replay exactly. The same code runs in tests and in the finished game.</p></div>
         </div>
       </div>
     </section>
@@ -36,8 +36,8 @@
       <div class="wrap group">
         <h2>Graphics</h2>
         <div class="items">
-          <div><h3>Pixel art and 3D</h3><p>Choose a pixel-perfect or full-resolution style for each camera, and combine them on one screen.</p></div>
-          <div><h3>Lighting and materials</h3><p>Directional shadows, point and spot lights, basic physically based materials, reflections and game supplied WGSL shaders for static meshes.</p></div>
+          <div><h3>Pixel art and 3D</h3><p>Give each camera a pixel-perfect or full-resolution style, and combine them on one screen.</p></div>
+          <div><h3>Lighting and materials</h3><p>Sun shadows, point and spot lights, basic physically based materials, reflective water, and custom WGSL shaders for static objects.</p></div>
           <div><h3>Animation and effects</h3><p>Skeletal animation with blending and foot placement, particles, tilemaps and object outlines.</p></div>
           <div><h3>Crowds</h3><p>Fill a scene with thousands of animated figures that follow paths.</p></div>
         </div>
@@ -55,7 +55,19 @@
         </div>
       </div>
     </section>
+    <section>
+      <div class="wrap group">
+        <h2>Platforms</h2>
+        <dl class="targets">
+          <div><dt>Web</dt><dd>WebGPU with WebGL2 fallback, as a website or an itch.io ZIP</dd><dd class="state">Available</dd></div>
+          <div><dt>macOS</dt><dd>Native app on Metal</dd><dd class="state">Available</dd></div>
+          <div><dt>Linux</dt><dd>Native app on Vulkan</dd><dd class="state">Available</dd></div>
+          <div><dt>Windows</dt><dd>Native app on Vulkan</dd><dd class="state">Preview</dd></div>
+          <div><dt>Android and iOS</dt><dd>Development builds, tried on one phone of each</dd><dd class="state">Preview</dd></div>
+        </dl>
+      </div>
+    </section>
   </main>
-  <footer><div class="wrap">Open source under the MIT license, for personal and commercial games.</div></footer>
+  <footer><div class="wrap foot"><p>Free and open source under the MIT license, for personal and commercial games.</p><p><a href="changelog.html">Changelog</a> <a href="https://github.com/bustagames/rgine">GitHub</a></p></div></footer>
 </body>
 </html>

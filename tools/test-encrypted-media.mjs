@@ -6,6 +6,8 @@ import { pathToFileURL } from "node:url";
 
 const root = resolve(process.argv[2]);
 const project = JSON.parse(await readFile(join(root,"project.json")));
+// The loader looks for the page's loading indicator, which Node does not have.
+globalThis.document = {querySelector:() => null};
 const { fetchBatch, indexFor, openMedia } = await import(pathToFileURL(join(root,"stream.js")));
 const original = await readFile(process.argv[3]);
 const path = "click.wav";

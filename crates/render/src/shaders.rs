@@ -14,6 +14,7 @@ pub(crate) const VIEW_EFFECT: &str = "view_effect";
 /// The part of a game shader that the engine supplies.
 pub(crate) const MATERIAL: &str = "material";
 pub(crate) const SCENE_COPY: &str = "scene_copy";
+pub(crate) const GPU_PARTICLES: &str = "gpu_particles";
 
 /// The source of one shader. Only tools and tests contain it.
 #[cfg(any(test, feature = "embedded-shaders"))]
@@ -32,6 +33,10 @@ pub fn embedded(name: &str) -> Option<&'static str> {
         VIEW_EFFECT => include_str!("view_effect.wgsl"),
         MATERIAL => include_str!("material.wgsl"),
         SCENE_COPY => include_str!("scene_copy.wgsl"),
+        GPU_PARTICLES => concat!(
+            include_str!("sprites.wgsl"),
+            include_str!("gpu_particles.wgsl")
+        ),
         _ => return None,
     })
 }
@@ -45,6 +50,9 @@ fn embedded(_name: &str) -> Option<&'static str> {
 /// shows sprites needs none.
 pub fn needed(scene: &Scene) -> BTreeSet<&'static str> {
     let mut names = BTreeSet::new();
+    if scene.particles.as_ref().is_some_and(|config| config.gpu) {
+        names.insert(GPU_PARTICLES);
+    }
     if !scene.views.iter().any(|view| view.world) {
         return names;
     }

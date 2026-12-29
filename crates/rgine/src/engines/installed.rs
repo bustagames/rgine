@@ -17,6 +17,8 @@ use crate::{
 const FORMAT: u32 = 1;
 /// A project is active when its folder exists and Rgine ran in it in this many days.
 const ACTIVE_DAYS: i64 = 90;
+/// An engine built in this many days could be in use by a person or an agent.
+const BUILT_DAYS: i64 = 7;
 /// Old build files of one engine that are worth a warning.
 const BUILD_LIMIT: u64 = 20_000_000_000;
 /// The daily measurement delays one command by no more than this.
@@ -41,6 +43,9 @@ pub struct Engine {
     usage: String,
     #[serde(default)]
     used_by: Vec<PathBuf>,
+    /// Last day that a build of this engine was noted.
+    #[serde(default)]
+    last_built: Option<String>,
     /// Last day that old build files were measured.
     #[serde(default)]
     builds_checked: Option<String>,
@@ -85,8 +90,25 @@ impl Installed {
                 commit: None,
                 usage: String::new(),
                 used_by: Vec::new(),
+                last_built: None,
                 builds_checked: None,
             });
+        }
+    }
+
+    fn add_build(&mut self, note: &Path) {
+        let Ok(path) = fs::read_to_string(note).and_then(fs::canonicalize) else {
+            return;
+        };
+        let built = fs::metadata(note).and_then(|metadata| metadata.modified());
+        self.add_engine(&path);
+        for engine in &mut self.engines {
+            if engine.path == path {
+                let built = built
+                    .as_ref()
+                    .map_or_else(|_| today(), |time| date(day(*time)));
+                engine.last_built = engine.last_built.take().max(Some(built));
+            }
         }
     }
 
@@ -117,6 +139,14 @@ impl Installed {
         }
         self.engines.sort_by(|a, b| a.path.cmp(&b.path));
         self.projects.sort_by(|a, b| a.path.cmp(&b.path));
+    }
+}
+
+impl Engine {
+    /// The day of a build that is too recent to call the engine forgotten.
+    pub fn recent_build(&self) -> Option<&str> {
+        let built = self.last_built.as_deref()?;
+        within(built, BUILT_DAYS).then_some(built)
     }
 }
 
@@ -159,15 +189,34 @@ pub fn read(file: &Path) -> Result<Installed> {
     Ok(installed)
 }
 
+/// Notes that `build.rs` and `tools/cargo` leave beside the file, one per checkout.
+fn build_notes(file: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(file.with_file_name("builds")) else {
+        return Vec::new();
+    };
+    let paths = entries.flatten().map(|entry| entry.path());
+    paths
+        .filter(|path| path.extension().is_some_and(|extension| extension == "txt"))
+        .collect()
+}
+
 /// Change the file while no other Rgine command changes it.
 pub fn update(file: &Path, change: impl FnOnce(&mut Installed) -> Result<()>) -> Result<Installed> {
     fs::create_dir_all(file.parent().context("installed engines folder")?)?;
     let lock = File::create(file.with_extension("lock"))?;
     lock.lock()?;
     let mut installed = read(file)?;
+    let notes = build_notes(file);
+    for note in &notes {
+        installed.add_build(note);
+    }
     change(&mut installed)?;
     installed.refresh();
     atomic_write(file, &serde_json::to_vec_pretty(&installed)?)?;
+    for note in notes {
+        // A note that stays is only read again.
+        let _ = fs::remove_file(note);
+    }
     Ok(installed)
 }
 
@@ -242,7 +291,8 @@ pub fn record(file: &Path, project: &Path, engine: &Path) -> Result<Vec<PathBuf>
     let old = known.projects.iter().find(|old| old.path == new.path);
     let same = old.is_some_and(|old| old.commit == new.commit && old.engine == new.engine);
     let listed = known.engines.iter().any(|engine| engine.path == running);
-    if same && listed && old.is_some_and(|old| old.last_used == new.last_used) {
+    let noted = !build_notes(file).is_empty();
+    if same && listed && !noted && old.is_some_and(|old| old.last_used == new.last_used) {
         return Ok(Vec::new());
     }
     let changed = old.is_some() && !same;
@@ -260,9 +310,13 @@ pub fn record(file: &Path, project: &Path, engine: &Path) -> Result<Vec<PathBuf>
     Ok(unused.map(|engine| engine.path).collect())
 }
 
+fn day(time: SystemTime) -> i64 {
+    let time = time.duration_since(SystemTime::UNIX_EPOCH);
+    time.map_or(0, |time| (time.as_secs() / 86_400) as i64)
+}
+
 fn days_now() -> i64 {
-    let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
-    now.map_or(0, |now| (now.as_secs() / 86_400) as i64)
+    day(SystemTime::now())
 }
 
 /// Days since 1970-01-01 in the Gregorian calendar.
@@ -290,10 +344,14 @@ fn date(day: i64) -> String {
 
 /// An unreadable date counts as recent, which keeps the engine.
 pub fn recent(date: &str) -> bool {
+    within(date, ACTIVE_DAYS)
+}
+
+fn within(date: &str, limit: i64) -> bool {
     let mut parts = date.split('-').map(str::parse);
     match (parts.next(), parts.next(), parts.next()) {
         (Some(Ok(year)), Some(Ok(month)), Some(Ok(day))) => {
-            days_now() - days(year, month, day) <= ACTIVE_DAYS
+            days_now() - days(year, month, day) <= limit
         }
         _ => true,
     }

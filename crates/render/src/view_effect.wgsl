@@ -25,7 +25,9 @@ fn softness(at: vec2<i32>) -> f32 {
     let far = settings.view.y;
     let uv = (vec2<f32>(at) + .5) / vec2<f32>(textureDimensions(depth));
     let stored = textureSampleLevel(depth, exact, uv, 0.).r;
-    let distance = near * far / (far - stored * (far - near));
+    var distance = near * far / (far - stored * (far - near));
+    // An orthographic camera stores the distance itself.
+    if settings.view.w > .5 { distance = near + stored * (far - near); }
     return clamp((distance - settings.blur.x) / (settings.blur.y - settings.blur.x), 0., 1.);
 }
 

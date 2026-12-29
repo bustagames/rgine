@@ -85,12 +85,17 @@ pub struct Changes {
     #[serde(default)]
     pub emit_particles: Vec<crate::ParticleBurst>,
     #[serde(default)]
+    pub material_params: std::collections::BTreeMap<String, crate::MaterialOverrides>,
+    #[serde(default)]
     pub poses: std::collections::BTreeMap<String, [f64; 4]>,
     /// Mesh frames by entity ID. Entities left out show their `asset`.
     #[serde(default)]
     pub frames: std::collections::BTreeMap<String, u32>,
     #[serde(default)]
     pub crowds: std::collections::BTreeMap<String, crate::CrowdControl>,
+    /// Figures that a module placed, by crowd ID.
+    #[serde(skip)]
+    pub crowd_figures: std::collections::BTreeMap<String, crate::CrowdFigures>,
     /// Clip selections by entity ID. Entities left out keep their clip.
     #[serde(default)]
     pub animations: std::collections::BTreeMap<String, crate::ClipPlay>,
@@ -100,6 +105,9 @@ pub struct Changes {
     /// Poses of the other cameras by ID.
     #[serde(default)]
     pub cameras: std::collections::BTreeMap<String, [f64; 5]>,
+    /// What fitted cameras show in their area, by camera ID.
+    #[serde(default)]
+    pub camera_fits: std::collections::BTreeMap<String, crate::FitTarget>,
     /// Entity IDs outlined this tick, with the look of the scene's `outline`.
     #[serde(default)]
     pub highlight: Vec<String>,

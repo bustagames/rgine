@@ -3,7 +3,10 @@
 //! The simulation runs at a fixed rate. A display that refreshes more often
 //! would repeat each image, and one that is slightly off would skip some. The
 //! eye follows a moving view and sees both as a second, trailing edge.
-use crate::{Crowd, Entity, Input, SceneView, Snapshot};
+use crate::{
+    CAMERA_FAR, Crowd, CrowdFigure, Entity, Input, Lens, Scene, SceneView, ShownCamera, Snapshot,
+    Viewport,
+};
 use glam::Vec3;
 
 /// A longer way in one tick is a jump to another place. Do not sweep over it.
@@ -41,7 +44,9 @@ impl Motion {
         }
         self.moves = last.view() != now.view()
             || last.cameras != now.cameras
+            || last.fitted_cameras != now.fitted_cameras
             || last.poses != now.poses
+            || last.crowd_figures != now.crowd_figures
             || crowds;
         self.last = Some(last);
     }
@@ -54,19 +59,48 @@ impl Motion {
         self.last.as_ref().filter(|_| self.moment < 1.)
     }
 
-    pub fn camera(&self, now: &Snapshot, camera: &SceneView) -> (Vec3, Vec3) {
-        let (eye, direction) = now.camera_view(camera);
-        let Some((from, facing)) = self.last().map(|last| last.camera_view(camera)) else {
-            return (eye, direction);
+    pub fn camera(
+        &self,
+        now: &Snapshot,
+        scene: &Scene,
+        camera: &SceneView,
+        viewport: Viewport,
+    ) -> ShownCamera {
+        let at = |frame: &Snapshot| {
+            let (eye, direction) = frame.camera_view(camera);
+            let fitted = frame.fitted_cameras.get(&camera.id);
+            ShownCamera {
+                eye,
+                direction,
+                lens: frame.camera_lens(scene, camera, viewport),
+                far: fitted.map_or(CAMERA_FAR, |fitted| CAMERA_FAR.max(fitted.reach * 2.)),
+            }
+        };
+        let shown = at(now);
+        let Some(from) = self.last().map(at) else {
+            return shown;
         };
         // A cut can also turn around on the spot.
-        if from.distance_squared(eye) > JUMP * JUMP || facing.dot(direction) <= 0. {
-            return (eye, direction);
+        if from.eye.distance_squared(shown.eye) > JUMP * JUMP
+            || from.direction.dot(shown.direction) <= 0.
+        {
+            return shown;
         }
-        (
-            from.lerp(eye, self.moment),
-            facing.lerp(direction, self.moment).normalize(),
-        )
+        let lens = match (from.lens, shown.lens) {
+            (Lens::Orthographic(from), Lens::Orthographic(to)) => {
+                Lens::Orthographic(from + (to - from) * self.moment)
+            }
+            (_, lens) => lens,
+        };
+        ShownCamera {
+            eye: from.eye.lerp(shown.eye, self.moment),
+            direction: from
+                .direction
+                .lerp(shown.direction, self.moment)
+                .normalize(),
+            lens,
+            far: shown.far,
+        }
     }
 
     pub fn actor(&self, now: &Snapshot, entity: &Entity) -> ([f32; 3], f32) {
@@ -101,6 +135,26 @@ impl Motion {
         }
         (count, from + (tick - from) * f64::from(self.moment))
     }
+
+    pub fn figure(&self, now: &Snapshot, id: &str, index: usize) -> Option<CrowdFigure> {
+        let to = *now.crowd_figures.get(id)?.get(index)?;
+        let last = self.last().and_then(|last| last.crowd_figures.get(id));
+        let Some(from) = last.and_then(|figures| figures.get(index)) else {
+            return Some(to);
+        };
+        let (start, end) = (Vec3::from(from.position), Vec3::from(to.position));
+        if start.distance_squared(end) > JUMP * JUMP {
+            return Some(to);
+        }
+        // Turn and step the short way.
+        let turn = (to.yaw - from.yaw + 180.).rem_euclid(360.) - 180.;
+        let step = (to.cycle - from.cycle + 0.5).rem_euclid(1.) - 0.5;
+        Some(CrowdFigure {
+            position: start.lerp(end, self.moment).to_array(),
+            yaw: from.yaw + turn * self.moment,
+            cycle: from.cycle + step * self.moment,
+        })
+    }
 }
 
 #[cfg(all(test, feature = "game-modules"))]
@@ -109,8 +163,8 @@ mod tests {
     use crate::{Input, Project, Session};
     use anyhow::Result;
     use rgine_module_api::{
-        CommandV1, GameModuleV1, ModuleErrorV1, ModuleV1, PhaseV1, PoseV1, StateV1, TickInputV1,
-        TickOutputV1, json,
+        CommandV1, CrowdFigureV1, GameModuleV1, ModuleErrorV1, ModuleV1, PhaseV1, PoseV1, StateV1,
+        TickInputV1, TickOutputV1, json,
     };
 
     struct MotionGame;
@@ -190,6 +244,25 @@ mod tests {
             if mode == "still" {
                 return Ok(TickOutputV1::state(json!({"mode":mode,"at":at})));
             }
+            if let Some(rest) = mode.strip_prefix("crowd") {
+                let mut output = TickOutputV1::state(json!({"mode":mode,"at":at + 1.}));
+                let x = if rest == " lost" { f32::NAN } else { at as f32 };
+                let figure = CrowdFigureV1 {
+                    position: [x, 0., 0.],
+                    yaw: 350. + at as f32 * 20.,
+                    cycle: 0.9 + at as f32 * 0.2,
+                };
+                output.request(CommandV1::CrowdFigures {
+                    crowd: if rest == " unknown" {
+                        "nobody"
+                    } else {
+                        "people"
+                    }
+                    .into(),
+                    figures: vec![figure; if rest == " many" { 4 } else { 3 }],
+                })?;
+                return Ok(output);
+            }
             if mode == "turn" {
                 let mut output = TickOutputV1::state(json!({"mode":mode,"at":at}));
                 let yaw = if input.tick == 1 { 350. } else { 10. };
@@ -250,7 +323,8 @@ scenes = ["room", "other"]
 capabilities = ["presentation"]
 "#;
         let room = json!({"version":1,"id":"room","gameplay":"motion",
-            "data":{"mode":mode},"required":["mark"],"entities":[
+            "data":{"mode":mode},"required":["mark"],
+            "crowds":{"people":{"count":3,"members":[{"asset":"mark"}]}},"entities":[
                 {"id":"actor","position":[0,0,-5],"movable":true,
                  "components":{"asset":"mark"}}]})
         .to_string();
@@ -277,7 +351,9 @@ capabilities = ["presentation"]
 
     fn shown(game: &Session) -> (f32, f32, f32) {
         let scene = &game.project.scenes[&game.frame.scene];
-        let (eye, _) = game.shown_camera(scene.main_view());
+        let eye = game
+            .shown_camera(scene.main_view(), game.frame.viewport)
+            .eye;
         let ([x, ..], yaw) = game.shown_actor(&scene.entities[0]);
         (eye.x, x, yaw.rem_euclid(360.))
     }
@@ -315,6 +391,40 @@ capabilities = ["presentation"]
         game.show_between(0.5);
         let turned = shown(&game).2;
         assert!(turned.min(360. - turned) < 1e-3, "{turned}");
+        Ok(())
+    }
+
+    #[test]
+    fn placed_figures_move_and_turn_between_two_ticks() -> Result<()> {
+        let mut game = game("crowd")?;
+        let crowd = game.project.scenes["room"].crowds["people"].clone();
+        // Without paths, nobody walks on their own.
+        assert_eq!(game.shown_crowd("people", &crowd).0, 0);
+        game.step(&Input::default())?;
+        game.step(&Input::default())?;
+        assert_eq!(game.frame.crowd_figures["people"].len(), 3);
+        game.show_between(0.5);
+        let figure = game.shown_figure("people", 2).unwrap();
+        assert_eq!(figure.position, [0.5, 0., 0.]);
+        let pose = figure.pose(&crowd, 2);
+        // Halfway from 350 to 10 degrees, and from 0.9 to 0.1 of the cycle.
+        assert!(pose.facing[0].abs() < 1e-5 && pose.facing[1] < -0.999);
+        assert!(pose.cycle.min(1. - pose.cycle) < 1e-5, "{}", pose.cycle);
+        assert!(game.shown_figure("people", 3).is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn wrong_figures_are_rejected() -> Result<()> {
+        for (mode, problem) in [
+            ("crowd many", "exceed its count"),
+            ("crowd unknown", "unknown crowd nobody"),
+            ("crowd lost", "no finite pose"),
+        ] {
+            let mut game = game(mode)?;
+            let error = game.step(&Input::default()).unwrap_err();
+            assert!(format!("{error:#}").contains(problem), "{error:#}");
+        }
         Ok(())
     }
 

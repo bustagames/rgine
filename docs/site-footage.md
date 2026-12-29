@@ -10,10 +10,10 @@ the video for unavailable playback and reduced motion.
 | Shot | Source and capture ticks | Moment to preserve |
 | --- | --- | --- |
 | Sunwake | `crossing`, 2310–2610 | Approach the altar after collecting three relics. Follow the assembled relic upward with a gentle camera tilt and show the sunrise portal. The generated mountain faces must not overlap. Stop replay inputs before the later restart. |
-| Verdant Reach | `walk` scene, 1–301 | Follow the trail centerline and look around gently without leaving the path. Show the continuous waterfall and a bridge that reaches both banks. End before the camera reaches the rock. |
+| Verdant Reach | `walk` scene, 1–301 | Follow the trail centerline and turn slowly toward the falls without leaving the path. Show the continuous waterfall and a bridge that reaches both banks. End before the camera reaches the rock. |
 | Ember Depths | `escape`, 3475–3775 | Fight in the gold wing with eased aim and strafing instead of single-tick test-bot turns. Show enemies, green defeat bursts and at least three defeated enemies during the shot. |
-| Crosswalk City | `traffic`, 700–1000 | Switch the crossing to pedestrians and show varied crosswalk flows without a symmetric hooked pattern or packs standing in the junction. Walkers should steer around one another on their authored routes. |
-| Lantern Isles | `finish`, 1350–1530 and 1885–2005 | Bounce from the mushroom onto the right branch, then cut to a stomp on the last beetle near the lighthouse. Briefly release forward movement so the fox descends onto it. Preserve the pickup and stomp bursts. |
+| Crosswalk City | `traffic`, 1450–1750 | Show people crossing on all sides while the cars wait, with 1,200 people and 70 cars around them. Nobody touches anybody. |
+| Lantern Isles | `finish`, 1350–1530 and 1885–2005 | Bounce from the mushroom onto the right branch, then cut to a stomp on the last beetle near the lighthouse. Briefly release forward movement so the cat descends onto it. Preserve the pickup and stomp bursts, and the frame around the map. |
 | Mesa Karts | `kart`, 520–820 | Drive on the track, pass rival cars and move from third to first place. Place the position counter below the home page navigation and keep it visible after the video is cropped. |
 
 The tool checks the state at the end of these moments. If a game changes, review

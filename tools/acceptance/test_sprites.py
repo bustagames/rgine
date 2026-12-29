@@ -1,21 +1,8 @@
 """Synthetic sprite sheets shared by replay, native capture and browser probes."""
-import struct
 import subprocess
 import sys
-import zlib
 
-from project import ProjectCase, ROOT
-from test_workloads import png_rows
-
-
-def png(width, height, pixels):
-    def chunk(kind, data):
-        return (struct.pack(">I", len(data)) + kind + data
-                + struct.pack(">I", zlib.crc32(kind + data)))
-    rows = b"".join(b"\0" + pixels[i:i+4*width] for i in range(0, len(pixels), 4*width))
-    return (bytes.fromhex("89504e470d0a1a0a")
-            + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
-            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+from project import ProjectCase, ROOT, png, png_rows
 
 
 class Sprites(ProjectCase):
@@ -130,6 +117,7 @@ commands.push(CommandV1::DrawSprites(sprites));
         self.write()
         output = self.root.parent / "web"
         self.invoke("export", "--development", "--output", output)
+        self.build_modules()  # The comparison also runs the game natively.
         subprocess.run([sys.executable, "tools/test-parity.py", self.root, "--package", output],
                        cwd=ROOT, check=True, timeout=90)
         subprocess.run(["node", "tools/test-sprites.mjs", output],

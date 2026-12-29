@@ -1,4 +1,4 @@
-//! Static meshes drawn with shaders that the game supplies.
+//! Rigid meshes drawn with shaders that the game supplies.
 //!
 //! The engine puts its own declarations before the game's source, so that a
 //! line number minus the length of that part is the line in the game's file.
@@ -13,15 +13,17 @@ use std::{
     task::{Context as Task, Poll, Waker},
 };
 
-type Params = [[f32; 4]; MAX_MATERIAL_PARAMS];
+type Params = [[f32; 4]; MAX_MATERIAL_PARAMS + 1];
 
 struct Surface {
     material: String,
+    plan: ActorPlan,
+}
+
+struct SurfaceMesh {
     low: Vec3,
     high: Vec3,
     vertices: Range<u32>,
-    /// Byte offset of its parameters.
-    params: u32,
 }
 
 #[derive(Clone)]
@@ -36,6 +38,7 @@ struct Compiled {
     source: blake3::Hash,
     blend: Blend,
     reads_scene: bool,
+    reads_reflection: bool,
     pipeline: wgpu::RenderPipeline,
     state: Rc<RefCell<State>>,
 }
@@ -46,10 +49,16 @@ pub(super) struct Materials {
     inputs: wgpu::BindGroupLayout,
     image: wgpu::BindGroupLayout,
     copy: wgpu::RenderPipeline,
+    /// A transparent texel for scenes without a reflection plane.
+    no_mirror: wgpu::TextureView,
     compiled: BTreeMap<String, Compiled>,
     vertices: Option<wgpu::Buffer>,
     params: Option<wgpu::Buffer>,
+    param_stride: u32,
+    written: Vec<Option<Params>>,
+    lights: Option<wgpu::Buffer>,
     surfaces: Vec<Surface>,
+    meshes: Vec<SurfaceMesh>,
     #[cfg(target_arch = "wasm32")]
     pending: Vec<js_sys::Promise>,
 }
@@ -58,13 +67,14 @@ pub(super) struct Materials {
 pub(super) struct Behind {
     pub size: wgpu::Extent3d,
     pub color: wgpu::TextureView,
+    pub mirrored: bool,
     bindings: wgpu::BindGroup,
 }
 
 /// The surfaces that one camera sees in one frame, farthest first.
 #[derive(Default)]
 pub(super) struct Visible {
-    surfaces: Vec<usize>,
+    surfaces: Vec<(usize, usize)>,
     /// Position of the first one that reads the scene.
     pub copy_at: Option<usize>,
 }
@@ -87,7 +97,7 @@ fn compose(prelude: &str, material: &ShaderMaterial, source: &str) -> (String, u
                 _ => ("vec4<f32>", ""),
             };
             let _ = write!(fields, "{name}: {kind}, ");
-            let _ = write!(values, "rg_params[{index}]{part}, ");
+            let _ = write!(values, "rg_params.values[{index}]{part}, ");
         }
         let _ = write!(
             text,
@@ -156,7 +166,7 @@ fn layout(
         .zip(0..)
         .map(|(ty, binding)| wgpu::BindGroupLayoutEntry {
             binding,
-            visibility: if binding == 0 {
+            visibility: if binding <= 1 {
                 wgpu::ShaderStages::VERTEX_FRAGMENT
             } else {
                 wgpu::ShaderStages::FRAGMENT
@@ -196,9 +206,14 @@ impl Materials {
                 uniform(true),
                 texture(true),
                 wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                uniform(false),
             ],
         );
-        let image = layout(device, "image behind a material", &[texture(false)]);
+        let image = layout(
+            device,
+            "image behind a material",
+            &[texture(false), texture(true)],
+        );
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("scene copy"),
             bind_group_layouts: &[&image],
@@ -225,16 +240,35 @@ impl Materials {
             cache: None,
             multiview: None,
         });
+        let no_mirror = device
+            .create_texture(&wgpu::TextureDescriptor {
+                label: Some("no planar reflection"),
+                size: Default::default(),
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            })
+            .create_view(&Default::default());
+        let alignment = device.limits().min_uniform_buffer_offset_alignment;
+        let param_stride = (size_of::<Params>() as u32).div_ceil(alignment) * alignment;
         Self {
             tier,
             format,
             inputs,
             image,
             copy,
+            no_mirror,
             compiled: BTreeMap::new(),
             vertices: None,
             params: None,
+            param_stride,
+            written: Vec::new(),
+            lights: None,
             surfaces: Vec::new(),
+            meshes: Vec::new(),
             #[cfg(target_arch = "wasm32")]
             pending: Vec::new(),
         }
@@ -255,6 +289,7 @@ impl Materials {
             let material = &declared[name].on(self.tier);
             let prelude = shaders::source(project, shaders::MATERIAL)?;
             let (text, lines) = compose(prelude, material, game_source(project, material)?);
+            let reads_reflection = text[..].matches("scene_reflection(").count() > 1;
             let source = blake3::hash(text.as_bytes());
             if self.compiled.get(name).is_some_and(|old| {
                 old.source == source
@@ -296,6 +331,7 @@ impl Materials {
                 source,
                 blend: material.blend,
                 reads_scene: material.reads_scene,
+                reads_reflection,
                 pipeline,
                 state,
             };
@@ -339,7 +375,7 @@ impl Materials {
             multisample: Default::default(),
             fragment: Some(wgpu::FragmentState {
                 module: shader,
-                entry_point: Some(if self.format.is_srgb() {
+                entry_point: Some(if crate::linear_attachment(self.format) {
                     "rg_fragment"
                 } else {
                     "rg_encode_srgb"
@@ -373,51 +409,51 @@ impl Materials {
         std::mem::take(&mut self.pending)
     }
 
-    pub fn rebuild(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        game: &Session,
-        hidden: &[String],
-    ) {
+    pub fn rebuild(&mut self, device: &wgpu::Device, game: &Session, hidden: &[String]) {
         self.vertices = None;
         self.params = None;
+        self.lights = None;
         self.surfaces.clear();
+        self.meshes.clear();
+        self.written.clear();
         let scene = &game.project.scenes[&game.frame.scene];
         let mut vertices = Vec::new();
-        let mut params: Vec<Params> = Vec::new();
-        for entity in &scene.entities {
-            let look = &entity.components;
-            let Some(custom) = &look.custom_material else {
+        let mut batches = HashMap::new();
+        let mut lod_bounds = HashMap::new();
+        let mut mesh = |id: &str| {
+            *batches.entry(id.to_owned()).or_insert_with(|| {
+                let mesh = game.assets.mesh(id).expect("resident game material mesh");
+                let start = vertices.len() as u32;
+                let mut low = Vec3::INFINITY;
+                let mut high = Vec3::NEG_INFINITY;
+                vertices.extend(mesh.vertices.iter().map(|&[x, y, z, r, g, b, u, v]| {
+                    let position = Vec3::new(x, y, z);
+                    low = low.min(position);
+                    high = high.max(position);
+                    Vertex {
+                        position: [x, y, z],
+                        color: [r, g, b],
+                        uv: [u, v],
+                        material: [0; 4],
+                    }
+                }));
+                let index = self.meshes.len();
+                self.meshes.push(SurfaceMesh {
+                    low,
+                    high,
+                    vertices: start..vertices.len() as u32,
+                });
+                index
+            })
+        };
+        for (index, entity) in scene.entities.iter().enumerate() {
+            let Some(custom) = &entity.components.custom_material else {
                 continue;
             };
-            let mesh = look.asset.as_deref().and_then(|id| game.assets.mesh(id));
-            let Some(mesh) = mesh.filter(|_| !hidden.contains(&entity.id)) else {
-                continue;
-            };
-            let offset = Vec3::from_array(game.frame.scene_position(entity));
-            let start = vertices.len() as u32;
-            let mut low = Vec3::INFINITY;
-            let mut high = Vec3::NEG_INFINITY;
-            vertices.extend(mesh.vertices.iter().map(|&[x, y, z, r, g, b, u, v]| {
-                let position = Vec3::new(x, y, z) + offset;
-                low = low.min(position);
-                high = high.max(position);
-                Vertex {
-                    position: position.to_array(),
-                    color: [r, g, b],
-                    uv: [u, v],
-                    material: [0; 4],
-                }
-            }));
             self.surfaces.push(Surface {
                 material: custom.id.clone(),
-                low,
-                high,
-                vertices: start..vertices.len() as u32,
-                params: (params.len() * size_of::<Params>()) as u32,
+                plan: ActorPlan::new(index, entity, game, &mut mesh, &mut lod_bounds),
             });
-            params.push(custom.uniforms(&game.project.manifest.materials[&custom.id]));
         }
         if vertices.is_empty() {
             return;
@@ -429,19 +465,64 @@ impl Materials {
                 usage: wgpu::BufferUsages::VERTEX,
             }),
         );
-        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        self.params = Some(device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("game material parameters"),
-            size: size_of_val(params.as_slice()) as u64,
+            size: self.surfaces.len() as u64 * u64::from(self.param_stride),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
-        });
-        queue.write_buffer(&buffer, 0, bytemuck::cast_slice(params.as_flattened()));
-        self.params = Some(buffer);
+        }));
+        self.written.resize(self.surfaces.len(), None);
+        self.lights = Some(
+            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("game material local lights"),
+                contents: bytemuck::cast_slice(&local_lights::material_lights(scene, hidden)),
+                usage: wgpu::BufferUsages::UNIFORM,
+            }),
+        );
+    }
+
+    pub fn prepare(&mut self, queue: &wgpu::Queue, game: &Session) {
+        let Some(buffer) = &self.params else {
+            return;
+        };
+        let scene = &game.project.scenes[&game.frame.scene];
+        for (index, (surface, written)) in self.surfaces.iter().zip(&mut self.written).enumerate() {
+            let entity = &scene.entities[surface.plan.entity];
+            let custom = entity
+                .components
+                .custom_material
+                .as_ref()
+                .expect("custom material surface");
+            let definition = &game.project.manifest.materials[&surface.material];
+            let overrides = game.frame.material_params.get(&entity.id);
+            let mut next = [[0.; 4]; MAX_MATERIAL_PARAMS + 1];
+            next[..MAX_MATERIAL_PARAMS]
+                .copy_from_slice(&custom.uniforms_with(definition, overrides));
+            let ([x, y, z], yaw) = if entity.movable {
+                game.shown_actor(entity)
+            } else {
+                (game.frame.scene_position(entity), 0.)
+            };
+            next[MAX_MATERIAL_PARAMS] = [x, y, z, (yaw % 360.).to_radians()];
+            if written.as_ref() != Some(&next) {
+                queue.write_buffer(
+                    buffer,
+                    index as u64 * u64::from(self.param_stride),
+                    bytemuck::cast_slice(&next),
+                );
+                *written = Some(next);
+            }
+        }
+    }
+
+    pub fn surface_count(&self) -> usize {
+        self.surfaces.len()
     }
 
     pub fn bytes(&self) -> u64 {
         self.vertices.as_ref().map_or(0, wgpu::Buffer::size)
             + self.params.as_ref().map_or(0, wgpu::Buffer::size)
+            + self.lights.as_ref().map_or(0, wgpu::Buffer::size)
     }
 
     /// The inputs of every material seen through one camera.
@@ -451,7 +532,7 @@ impl Materials {
         camera: &wgpu::Buffer,
         atlas: &MaterialTexture,
     ) -> Option<wgpu::BindGroup> {
-        let params = self.params.as_ref()?;
+        let (params, lights) = (self.params.as_ref()?, self.lights.as_ref()?);
         Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("game material inputs"),
             layout: &self.inputs,
@@ -476,11 +557,29 @@ impl Materials {
                     binding: 3,
                     resource: wgpu::BindingResource::Sampler(&atlas.sampler),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: lights.as_entire_binding(),
+                },
             ],
         }))
     }
 
-    pub fn behind(&self, device: &wgpu::Device, size: wgpu::Extent3d) -> Behind {
+    /// Whether a surface of the scene shows the planar reflection.
+    pub fn reads_reflection(&self) -> bool {
+        self.surfaces.iter().any(|surface| {
+            self.compiled
+                .get(&surface.material)
+                .is_some_and(|compiled| compiled.reads_reflection)
+        })
+    }
+
+    pub fn behind(
+        &self,
+        device: &wgpu::Device,
+        size: wgpu::Extent3d,
+        mirror: Option<&wgpu::TextureView>,
+    ) -> Behind {
         let color = device
             .create_texture(&wgpu::TextureDescriptor {
                 label: Some("image behind materials"),
@@ -497,37 +596,69 @@ impl Materials {
         let bindings = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("image behind materials"),
             layout: &self.image,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::TextureView(&color),
-            }],
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&color),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(mirror.unwrap_or(&self.no_mirror)),
+                },
+            ],
         });
         Behind {
             size,
             color,
+            mirrored: mirror.is_some(),
             bindings,
         }
     }
 
-    pub fn visible(&self, matrix: Mat4, eye: Vec3) -> Visible {
-        let ready = |surface: &Surface| {
-            let compiled = self.compiled.get(&surface.material)?;
-            matches!(*compiled.state.borrow(), State::Ready).then_some(compiled.reads_scene)
-        };
+    pub fn visible(&self, game: &Session, shot: &view::Shot, levels: &mut [usize]) -> Visible {
+        let scene = &game.project.scenes[&game.frame.scene];
         let mut seen: Vec<_> = self
             .surfaces
             .iter()
+            .zip(levels)
             .enumerate()
-            .filter(|(_, s)| on_screen(matrix, s.low, s.high))
-            .filter_map(|(index, s)| {
-                let distance = ((s.low + s.high) * 0.5).distance_squared(eye);
-                Some((distance, index, ready(s)?))
+            .filter_map(|(index, (surface, screen_level))| {
+                let entity = &scene.entities[surface.plan.entity];
+                let compiled = self.compiled.get(&surface.material)?;
+                if !game.frame.entity_active(&entity.id)
+                    || !matches!(*compiled.state.borrow(), State::Ready)
+                {
+                    return None;
+                }
+                let [x, y, z, yaw] = self.written[index].as_ref()?[MAX_MATERIAL_PARAMS];
+                let (sin, cos) = yaw.sin_cos();
+                let level = surface.plan.level(
+                    [x, y, z, sin, cos],
+                    shot.sight,
+                    shot.view_matrix,
+                    shot.projection_y,
+                    screen_level,
+                );
+                let frame = game.frame.frames.get(&entity.id).copied().unwrap_or(0) as usize;
+                let batch = surface.plan.meshes.batch(level, frame);
+                let mesh = &self.meshes[batch];
+                let pose = Mat4::from_translation(Vec3::new(x, y, z)) * Mat4::from_rotation_y(-yaw);
+                if !on_screen(shot.matrix * pose, mesh.low, mesh.high) {
+                    return None;
+                }
+                let distance = pose
+                    .transform_point3((mesh.low + mesh.high) * 0.5)
+                    .distance_squared(shot.sight.eye);
+                Some((distance, index, batch, compiled.reads_scene))
             })
             .collect();
         seen.sort_by(|a, b| b.0.total_cmp(&a.0));
         Visible {
-            copy_at: seen.iter().position(|(_, _, reads)| *reads),
-            surfaces: seen.into_iter().map(|(_, index, _)| index).collect(),
+            copy_at: seen.iter().position(|(_, _, _, reads)| *reads),
+            surfaces: seen
+                .into_iter()
+                .map(|(_, surface, mesh, _)| (surface, mesh))
+                .collect(),
         }
     }
 
@@ -552,15 +683,17 @@ impl Materials {
         };
         let mut count = 0;
         pass.set_vertex_buffer(0, vertices.slice(..));
-        for index in &visible.surfaces[part] {
-            let surface = &self.surfaces[*index];
-            pass.set_pipeline(&self.compiled[&surface.material].pipeline);
-            pass.set_bind_group(0, inputs, &[surface.params]);
-            if let Some(behind) = behind {
+        for &(index, mesh) in &visible.surfaces[part] {
+            let surface = &self.surfaces[index];
+            let compiled = &self.compiled[&surface.material];
+            let mesh = &self.meshes[mesh];
+            pass.set_pipeline(&compiled.pipeline);
+            pass.set_bind_group(0, inputs, &[index as u32 * self.param_stride]);
+            if let Some(behind) = behind.filter(|_| compiled.reads_scene) {
                 pass.set_bind_group(1, &behind.bindings, &[]);
             }
-            pass.draw(surface.vertices.clone(), 0..1);
-            count += surface.vertices.len() as u32;
+            pass.draw(mesh.vertices.clone(), 0..1);
+            count += mesh.vertices.len() as u32;
         }
         count
     }
@@ -679,17 +812,24 @@ fn check_source(
                 .or_else(|| error.location(&text).map(place));
             describe(path, lines, place, &message)
         })?;
-    let behind = module
-        .global_variables
-        .iter()
-        .find(|(_, global)| global.name.as_deref() == Some("rg_behind"))
-        .expect("engine declaration")
-        .0;
+    let images = [
+        ("rg_behind", "scene_color"),
+        ("rg_mirror", "scene_reflection"),
+    ];
+    let images = images.map(|(variable, function)| {
+        let found = module
+            .global_variables
+            .iter()
+            .find(|(_, global)| global.name.as_deref() == Some(variable));
+        (found.expect("engine declaration").0, function)
+    });
     for (index, entry) in module.entry_points.iter().enumerate() {
-        if !material.reads_scene && !info.get_entry_point(index)[behind].is_empty() {
-            return Err(format!(
-                "{path}: scene_color needs reads_scene = true in game.toml"
-            ));
+        for (image, function) in images.iter().rev() {
+            if !material.reads_scene && !info.get_entry_point(index)[*image].is_empty() {
+                return Err(format!(
+                    "{path}: {function} needs reads_scene = true in game.toml"
+                ));
+            }
         }
         if tier > Tier::Portable {
             continue;
@@ -846,6 +986,46 @@ mod tests {
         target.draw(&game, None)?;
         // Only the depth image and the one-texel shadow map.
         assert_eq!(target.renderer.target_bytes(), 4 * 320 * 240 + 4);
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires an offscreen graphics adapter"]
+    fn a_shader_samples_the_scene_reflection() -> Result<()> {
+        let mirror = |text: String| {
+            text.replace(
+                "    let behind = scene_color(surface.pixel);\n",
+                "    let seen = scene_reflection(surface.pixel + vec2<f32>(0., 80.));\n    \
+                 if seen.a >= 0. { return vec4<f32>(seen.rgb, 1.); }\n    \
+                 let behind = scene_color(surface.pixel);\n",
+            )
+        };
+        let plane = |text: String| {
+            text.replacen(
+                "\"version\": 1,",
+                "\"version\": 1, \"water_reflection_y\": -1,",
+                1,
+            )
+        };
+        let scene = |level: &dyn Fn(String) -> String| {
+            start(project(&[
+                ("shaders/water.wgsl", &mirror),
+                ("outside.json", level),
+            ])?)
+        };
+        let dry = scene(&|text| text)?;
+        let wet = scene(&plane)?;
+        let at = SIZE[0] as usize / 2 - 20;
+        assert_eq!(row(&dry)?[at], [0, 0, 0, 255], "no plane, no reflection");
+        let [r, g, b, _] = row(&wet)?[at];
+        assert!(g > r && g > b, "the green wall is mirrored: {r} {g} {b}");
+        let bytes = |game: &Session| -> Result<u64> {
+            let mut target = Offscreen::with_size(1, SIZE)?;
+            target.draw(game, None)?;
+            Ok(target.renderer.target_bytes())
+        };
+        // The plane adds a colour and a depth image at half the size.
+        assert_eq!(bytes(&wet)?, bytes(&dry)? + 2 * 4 * 160 * 120);
         Ok(())
     }
 
@@ -1021,7 +1201,7 @@ mod tests {
     #[test]
     fn surfaces_outside_the_view_are_skipped() {
         let view = Mat4::look_to_rh(Vec3::ZERO, Vec3::NEG_Z, Vec3::Y);
-        let matrix = Mat4::perspective_rh(1., 1., lod::NEAR, FAR) * view;
+        let matrix = Mat4::perspective_rh(1., 1., lod::NEAR, 500.) * view;
         let seen = |x: f32, z: f32| {
             let center = Vec3::new(x, 0., z);
             on_screen(matrix, center - Vec3::ONE, center + Vec3::ONE)

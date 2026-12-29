@@ -42,23 +42,27 @@ try {
         await page.waitForFunction(({engine, gallery}) =>
             document.querySelector("#engine-release")?.textContent === engine &&
             document.querySelector("#samples-build")?.textContent === gallery,
-            {engine:latestTag.slice(1), gallery:versionLabel.replace(/^RGine /, "")}, {timeout:5000});
+            {engine:latestTag.slice(1).split("+")[0], gallery:versionLabel.replace(/^RGine /, "")}, {timeout:5000});
         assert.equal(await release.getAttribute("href"), `https://github.com/bustagames/rgine/releases/tag/${encodeURIComponent(latestTag)}`);
-        assert.equal(await samples.getAttribute("href"), "play/");
-        const changelog = page.getByRole("link", {name:"Changelog", exact:true});
+        assert.equal(await release.getAttribute("title"), latestTag.slice(1));
+        const changelog = page.locator(".hero-release").getByRole("link", {name:"What’s new", exact:true});
         const changelogUrl = await changelog.getAttribute("href");
         assert.equal(changelogUrl, "site/changelog.html");
         const roadmap = page.locator('.roadmap-home .more');
         const next = page.locator('.roadmap-preview li').first();
         const nextVersion = await next.locator('strong').textContent();
         const nextTitle = await next.locator('span').textContent();
+        const versions = await page.locator('.roadmap-preview strong').allTextContents();
         assert.equal(await roadmap.getAttribute('href'), 'site/roadmap.html');
         await roadmap.click();
         await page.waitForURL(`${base}${mount}site/roadmap.html`);
         assert.deepEqual(await page.locator('.release-number').allTextContents(),
-            ['0.2','0.3','0.4','0.5','0.6','0.7','0.8','0.9','1.0']);
+            ['0.4','1.0']);
+        for (const version of versions) {
+            assert.equal(await page.locator('.release-number', {hasText:version}).count(), 1, `${version} is not on the roadmap`);
+        }
         const nextRelease = page.locator('.release').filter({has: page.getByText(nextVersion, {exact:true})});
-        assert.equal(await nextRelease.locator('h3').textContent(), nextTitle);
+        assert.equal(await nextRelease.locator('h2').textContent(), nextTitle);
         await page.goto(base + mount);
         const links = await page.locator("nav a").evaluateAll(all => all.map(link => link.href));
         const pages = [page.url(), ...links.filter(link => link.startsWith(base))];
@@ -75,10 +79,10 @@ try {
                 if (!index) {
                     const button = await page.locator(".play").boundingBox();
                     assert(button.y + button.height < 640, "play button is below the first screen");
-                    const github = page.locator(".hero-actions .source");
-                    const source = await github.boundingBox();
-                    assert.equal(await github.getAttribute("href"), "https://github.com/bustagames/rgine");
-                    assert(source.y + source.height < 700, "GitHub button is below the first screen");
+                    const start = page.locator(".hero-actions .source");
+                    const source = await start.boundingBox();
+                    assert.equal(await start.getAttribute("href"), "site/start.html");
+                    assert(source.y + source.height < 700, "start button is below the first screen");
                     if (width > 640) {
                         assert(Math.abs(source.y - button.y) < 2, "hero buttons are not side by side");
                     } else {

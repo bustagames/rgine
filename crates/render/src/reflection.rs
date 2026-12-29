@@ -7,14 +7,14 @@ pub(super) struct Reflection {
     pub depth: wgpu::TextureView,
     pub camera: wgpu::Buffer,
     pub geometry: wgpu::BindGroup,
-    pub water: wgpu::BindGroup,
+    pub water: Option<wgpu::BindGroup>,
 }
 
 impl Reflection {
     pub fn new(
         renderer: &Renderer,
         solid: &wgpu::RenderPipeline,
-        water: &wgpu::RenderPipeline,
+        water: Option<&wgpu::RenderPipeline>,
         viewer: &wgpu::Buffer,
         size: wgpu::Extent3d,
     ) -> Self {
@@ -50,7 +50,8 @@ impl Reflection {
             min_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
-        let water = MaterialTexture::bindings(device, water, viewer, &color, &sampler);
+        let water =
+            water.map(|water| MaterialTexture::bindings(device, water, viewer, &color, &sampler));
         Self {
             size,
             color,

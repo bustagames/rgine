@@ -6,6 +6,27 @@
  "free_mouse": true,
  "vertical_fov": 34,
  "min_horizontal_fov": 32,
+ "cameras": [
+  {
+   "id": "main",
+   "main": true,
+   "fit": {
+    "area": "orchard",
+    "box": {
+     "center": [
+      0,
+      1,
+      0
+     ],
+     "size": [
+      11.6,
+      2,
+      14.4
+     ]
+    }
+   }
+  }
+ ],
  "music": {
   "asset": "music-orchard",
   "gain": 0.2
@@ -333,7 +354,7 @@
    },
    {
     "who": 4,
-    "text": "For the whole den",
+    "text": "For the whole litter",
     "wants": [
      [
       0,
@@ -1068,12 +1089,12 @@
      "guest-pig-3",
      "guest-pig-4",
      "guest-pig-5",
-     "guest-fox-0",
-     "guest-fox-1",
-     "guest-fox-2",
-     "guest-fox-3",
-     "guest-fox-4",
-     "guest-fox-5",
+     "guest-patches-0",
+     "guest-patches-1",
+     "guest-patches-2",
+     "guest-patches-3",
+     "guest-patches-4",
+     "guest-patches-5",
      "guest-mouse-0",
      "guest-mouse-1",
      "guest-mouse-2",
@@ -1141,12 +1162,12 @@
      "guest-pig-3",
      "guest-pig-4",
      "guest-pig-5",
-     "guest-fox-0",
-     "guest-fox-1",
-     "guest-fox-2",
-     "guest-fox-3",
-     "guest-fox-4",
-     "guest-fox-5",
+     "guest-patches-0",
+     "guest-patches-1",
+     "guest-patches-2",
+     "guest-patches-3",
+     "guest-patches-4",
+     "guest-patches-5",
      "guest-mouse-0",
      "guest-mouse-1",
      "guest-mouse-2",
@@ -1214,12 +1235,12 @@
      "guest-pig-3",
      "guest-pig-4",
      "guest-pig-5",
-     "guest-fox-0",
-     "guest-fox-1",
-     "guest-fox-2",
-     "guest-fox-3",
-     "guest-fox-4",
-     "guest-fox-5",
+     "guest-patches-0",
+     "guest-patches-1",
+     "guest-patches-2",
+     "guest-patches-3",
+     "guest-patches-4",
+     "guest-patches-5",
      "guest-mouse-0",
      "guest-mouse-1",
      "guest-mouse-2",

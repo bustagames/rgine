@@ -150,7 +150,7 @@ def chapter(number, spec):
             elif mark == "#":
                 px, pz = x + 1 + rng.uniform(-.3, .3), z + 1 + rng.uniform(-.3, .3)
                 h, tint = rng.uniform(.85, 1.25), linear(rng.choice(spec["trees"]))
-                # Trees below a clearing stay low, so that they never hide the fox.
+                # Trees below a clearing stay low, so that they never hide the cat.
                 low = any(at(c, r - k) not in "#W" for k in (1, 2))
                 if not near and not low:
                     ring = [(px + 1.5 * math.cos(k * 1.571 + h), 0, pz + 1.5 * math.sin(k * 1.571 + h)) for k in range(4)]
@@ -279,7 +279,7 @@ def models():
         glow.box(math.cos(a) * .85, 0, math.sin(a) * .85, .1, .5 + .5 * (k % 2), .1, "fff0a0")
     save(glow, "glow")
     for i in range(3):
-        # A stroke sweeps from right to left in front of the fox.
+        # A stroke sweeps from right to left in front of the cat.
         arc, start = Mesh(), -70 + i * 38
         for k in range(8):
             a, b = (math.radians(start + (k + d) * 9) for d in (0, 1))

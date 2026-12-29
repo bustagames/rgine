@@ -450,8 +450,8 @@ fn finish_frame(
         );
     }
     if vw > 210 {
-        let mx = 6;
-        let my = 44;
+        let mx = 6 + i64::from(input.viewport_insets[3]);
+        let my = 44 + i64::from(input.viewport_insets[0]);
         sprite(ox + number(&state["at"]) * 72, oy + 128, 72, 64, mx, my);
         for car in &all {
             sprite(

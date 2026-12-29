@@ -74,7 +74,7 @@ impl Workspace {
         })
     }
 
-    fn write_lock(&self) -> Result<(PathBuf, fs::File)> {
+    pub(crate) fn write_lock(&self) -> Result<(PathBuf, fs::File)> {
         let dir = self.artifacts()?.join("transactions");
         let path = dir.join("edit.lock");
         ensure!(!path.is_symlink(), "invalid lock path");
@@ -88,7 +88,7 @@ impl Workspace {
         Ok((dir, lock))
     }
 
-    fn edit_path(&self, name: &str) -> Result<PathBuf> {
+    pub(crate) fn edit_path(&self, name: &str) -> Result<PathBuf> {
         let path = self.0.join(name);
         match fs::symlink_metadata(&path) {
             Ok(metadata) => ensure!(

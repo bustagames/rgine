@@ -1,10 +1,10 @@
 # Rgine Gallery
 
-One project with sixteen games behind a menu. Use it to
+One project with seventeen games behind a menu. Use it to
 try the engine and check features together, including scene changes, saves and
 asset release from one game to the next. All content is original to the engine.
 
-Browse the [17 music loops](audio.md) and [64 sound effects](sounds.md)
+Browse the [18 music loops](audio.md) and [80 sound effects](sounds.md)
 to listen, replace a WAV or reuse a cue. In the browser, press an arrow
 key to hear the menu theme or select a game to start its music.
 
@@ -31,7 +31,7 @@ stays after a restart.
 | 1 | [Sunwake](game/sunwake/README.md), light puzzles, exploration and a saved crossing | `sunwake-title`, `hall`, `court`, `sunrise` | `crossing`, `resume`, `first_save`, `sunwake_join` |
 | 2 | [Target Run](game/target-run/README.md), a shooting stall with moving monsters | `range` | `round`, `blocked`, `pause_retry`, `save_restore` |
 | 3 | [Lantern Isles](game/lantern-isles/README.md), a 3D platformer with a pixel-perfect map | `isles` | `finish` |
-| 4 | [Crosswalk City](game/crosswalk-city/README.md), run the lights of a crossing with up to 4,232 people | `city`, `city-noon`, `city-evening` | `traffic`, `evening`, `gridlock` |
+| 4 | [Crosswalk City](game/crosswalk-city/README.md), a crowd simulator with up to 1,200 people and 70 cars | `city` | `traffic` |
 | 5 | [Verdant Reach](game/verdant-walk/README.md), the graphics benchmark | `meadow` | `walk` |
 | 6 | [Pocket Orchard](game/pocket-orchard/README.md), a small island with trees to tend, offline growth and fake services | `orchard` | `growth`, `fair`, `offline`, `provider`, `clock_rollback`, `save_migration` |
 | 7 | [Ember Depths](game/ember-depths/README.md), a fast shooter with three keys, three guns and enemies that fight back | `depths` | `escape`, `fallen` |
@@ -44,6 +44,23 @@ stays after a restart.
 | — | [Sky Steps](game/sky-steps/README.md), a 3D platformer | `leap`, `leap-2`, `leap-3` | `leap` |
 | — | [Mesa Karts](game/mesa-karts/README.md), a 3D racer | `kart` | `kart` |
 | — | [Grove Quest](game/grove-quest/README.md), a 3D action RPG | `grove`, `grove-2`, `grove-3` | `grove` |
+| — | [Monster Match](game/monster-match/README.md), a portrait match-3 with ten levels and a tutorial | `monsters` | `monsters`, `monsters_loop` |
+
+## Links to a game
+
+Add `?game=NAME` or `#game=NAME` to the address to skip the menu, for example
+`http://localhost:8731/?game=crosswalk-city`. **Escape** still returns to the menu. The
+name is the game's title in lower case with hyphens:
+
+`sunwake`, `target-run`, `lantern-isles`, `crosswalk-city`, `verdant-reach`,
+`pocket-orchard`, `ember-depths`, `cloudstep`, `cargo-cove`, `prism-rush`,
+`twin-posts`, `pine-circuit`, `foxglove`, `sky-steps`, `mesa-karts`, `grove-quest`
+
+An unknown name shows the menu. The menu module reads the name as an
+[address parameter](../../docs/architecture.md#address-parameters), and the `link`
+replay checks it.
+
+## Replays
 
 The `filters` replay checks tag selection, visible covers and navigation. The
 `tour` replay moves through the menu and opens several games in turn. It
@@ -57,15 +74,12 @@ python3 tools/test-native-stream.py --quick --project samples/gallery
 
 ## Playtest feedback
 
-Reported by the owner; pending investigation and implementation.
+Reported by the owner.
 
-- [ ] Review the repeated fox protagonist across Lantern Isles, Cloudstep,
-  Cargo Cove, Foxglove, Sky Steps, Mesa Karts and Grove Quest. The owner likes
-  the cute appeal of the fox with the blue scarf but feels the motif is overused
-  in generated games. Consider replacement characters across these samples,
-  preserving their charm while giving the games more distinctive identities.
-  The owner chose to keep the foxes for this pass; replacement designs remain
-  open for a later review.
+- [x] Replace the protagonist of Lantern Isles, Cloudstep, Cargo Cove, Foxglove,
+  Sky Steps, Mesa Karts and Grove Quest, whose motif is overused in generated
+  games. A white and gray cat with a blue collar takes the role. She keeps the
+  body, poses and size of the earlier character, so replays and saves still work.
 
 ## Folders
 
@@ -109,7 +123,7 @@ overwritten.
    `game/shared/`.
 2. Register its scenes, assets and replays in `game.toml`. IDs are shared by the
    whole project, so add the game's name if one is taken.
-3. Add its first scene and tags to `game/menu/gameplay/src/lib.rs`, a cover and
+3. Add its first scene, tags and link name to `game/menu/gameplay/src/lib.rs`, a cover and
    its texts to `game/menu/ui/menu.html` and its action to `actions`. Each
    tag button needs a declared action and a visible match in the grid.
 4. Handle `Escape` in each Rust game module, return to `menu` and keep `state.saves`.

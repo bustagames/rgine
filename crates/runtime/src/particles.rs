@@ -5,7 +5,7 @@ use anyhow::{Context, Result, ensure};
 use schemars::JsonSchema;
 use serde::de::{Error, IgnoredAny, SeqAccess, Visitor};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 const MAX_CAPACITY: usize = 4096;
 const MAX_SPAWN_PER_TICK: usize = 256;
@@ -14,6 +14,9 @@ const MAX_SPAWN_PER_TICK: usize = 256;
 #[serde(deny_unknown_fields)]
 pub struct Particles {
     pub capacity: usize,
+    /// Evaluate particle motion and build quads on the GPU on standard and advanced tiers.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub gpu: bool,
     pub emitters: BTreeMap<String, Emitter>,
 }
 
@@ -31,6 +34,26 @@ pub struct Emitter {
     pub lit: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub continuous: Option<ContinuousEmission>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visual: Option<ParticleVisual>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct ParticleVisual {
+    /// Start and end linear RGBA multipliers.
+    pub color: [[f32; 4]; 2],
+    /// Clockwise degrees per second around the centre of the sprite.
+    pub spin: f32,
+}
+
+impl Default for ParticleVisual {
+    fn default() -> Self {
+        Self {
+            color: [[1.; 4]; 2],
+            spin: 0.,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize, JsonSchema)]
@@ -143,6 +166,17 @@ impl Particles {
                     && bounded(emitter.acceleration, 10_000.),
                 "invalid particle motion"
             );
+            if let Some(visual) = emitter.visual {
+                ensure!(
+                    visual
+                        .color
+                        .iter()
+                        .flatten()
+                        .all(|value| (0. ..=1.).contains(value))
+                        && visual.spin.abs() <= 3600.,
+                    "invalid particle color or spin for {name}"
+                );
+            }
             if let Some(emission) = &emitter.continuous {
                 ensure!(
                     (1..=MAX_SPAWN_PER_TICK).contains(&emission.count)
@@ -186,15 +220,17 @@ impl Particles {
     }
 }
 
-struct Particle {
-    sprite: [i32; 4],
-    start: [f32; 2],
-    velocity: [f32; 2],
-    acceleration: [f32; 2],
-    size: [u32; 2],
-    born: u64,
-    lifetime: u32,
-    lit: bool,
+/// Immutable data for a live particle, in emission order.
+pub struct ParticleSpawn {
+    pub sprite: [i32; 4],
+    pub start: [f32; 2],
+    pub velocity: [f32; 2],
+    pub acceleration: [f32; 2],
+    pub size: [u32; 2],
+    pub born: u64,
+    pub lifetime: u32,
+    pub lit: bool,
+    pub visual: ParticleVisual,
 }
 
 #[derive(Serialize)]
@@ -203,12 +239,30 @@ pub struct ParticleDraw {
     pub position: [f32; 2],
     pub size: f32,
     pub lit: bool,
+    #[serde(skip)]
+    pub color: [f32; 4],
+    #[serde(skip)]
+    pub rotation: f32,
+}
+
+/// Identifies the live contents of one particle pool across rendering frames.
+#[derive(Clone)]
+pub struct ParticleRevision {
+    pool: Arc<()>,
+    generation: u64,
+}
+
+impl PartialEq for ParticleRevision {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.pool, &other.pool) && self.generation == other.generation
+    }
 }
 
 pub(crate) struct SceneParticles {
-    pool: PresentationPool<Particle>,
+    pool: PresentationPool<ParticleSpawn>,
     emission_order: Vec<PresentationHandle>,
     entered: u64,
+    pub(crate) revision: ParticleRevision,
 }
 
 impl SceneParticles {
@@ -219,6 +273,10 @@ impl SceneParticles {
             pool: PresentationPool::new(config.capacity)?,
             emission_order,
             entered: tick,
+            revision: ParticleRevision {
+                pool: Arc::new(()),
+                generation: 0,
+            },
         })
     }
 
@@ -230,6 +288,7 @@ impl SceneParticles {
         bursts: &[ParticleBurst],
     ) {
         let pool = &mut self.pool;
+        let before = self.emission_order.len();
         self.emission_order.retain(|&handle| {
             let live = pool
                 .get(handle)
@@ -239,6 +298,7 @@ impl SceneParticles {
             }
             live
         });
+        let remaining = self.emission_order.len();
         let mut random = Random(tick ^ (u64::from(seed) << 32));
         for burst in bursts {
             self.spawn(
@@ -264,6 +324,9 @@ impl SceneParticles {
                 );
             }
         }
+        if before != remaining || remaining != self.emission_order.len() {
+            self.revision.generation += 1;
+        }
     }
 
     fn spawn(
@@ -281,7 +344,7 @@ impl SceneParticles {
                 let [min, max] = emitter.velocity.map(|pair| pair[axis]);
                 min + (max - min) * ((random.next() >> 8) as f32 / 16_777_216.)
             });
-            if let Ok(handle) = self.pool.insert(Particle {
+            if let Ok(handle) = self.pool.insert(ParticleSpawn {
                 sprite: emitter.sprite,
                 start,
                 velocity,
@@ -290,15 +353,21 @@ impl SceneParticles {
                 born: tick,
                 lifetime,
                 lit: emitter.lit,
+                visual: emitter.visual.unwrap_or_default(),
             }) {
                 self.emission_order.push(handle);
             }
         }
     }
 
+    pub(crate) fn spawns(&self) -> impl Iterator<Item = &ParticleSpawn> {
+        self.emission_order
+            .iter()
+            .filter_map(|&handle| self.pool.get(handle))
+    }
+
     pub(crate) fn draws(&self, tick: u64) -> impl Iterator<Item = ParticleDraw> {
-        self.emission_order.iter().filter_map(move |&handle| {
-            let p = self.pool.get(handle)?;
+        self.spawns().map(move |p| {
             let age = (tick - p.born) as f32;
             let seconds = age / TICK_RATE as f32;
             let position = std::array::from_fn(|axis| {
@@ -307,12 +376,16 @@ impl SceneParticles {
                     + 0.5 * p.acceleration[axis] * seconds * seconds
             });
             let [start, end] = p.size.map(|n| n as f32);
-            Some(ParticleDraw {
+            let progress = age / p.lifetime as f32;
+            let [from, to] = p.visual.color;
+            ParticleDraw {
                 sprite: p.sprite,
                 position,
-                size: start + (end - start) * (age / p.lifetime as f32),
+                size: start + (end - start) * progress,
                 lit: p.lit,
-            })
+                color: std::array::from_fn(|i| from[i] + (to[i] - from[i]) * progress),
+                rotation: p.visual.spin * seconds,
+            }
         })
     }
 

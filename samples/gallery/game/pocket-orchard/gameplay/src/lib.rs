@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use rgine_module_api::{
-    CommandV1, GameModuleV1, ModuleErrorV1, PhaseV1, PointerPhaseV1, PoseV1, ServiceRequestV1,
-    StateV1, TickInputV1, TickOutputV1, Value, export_module, json, math,
+    CommandV1, GameModuleV1, ModuleErrorV1, PhaseV1, PointerPhaseV1, PoseV1, RayV1,
+    ServiceRequestV1, StateV1, TickInputV1, TickOutputV1, Value, export_module, json, math,
 };
 
 #[derive(Default)]
@@ -270,22 +270,9 @@ fn sell(s: &mut Value, slot: usize) -> bool {
     true
 }
 
-fn under(
-    s: &Value,
-    p: &rgine_module_api::PointerV1,
-    view: [u32; 2],
-    eye: [f64; 3],
-    slope: f64,
-) -> i64 {
-    let aspect = f64::from(view[0]) / f64::from(view[1]);
-    let half = math::tan(17_f64.to_radians()).max(math::tan(16_f64.to_radians()) / aspect);
-    let x = (f64::from(p.x) / f64::from(view[0]) * 2. - 1.) * half * aspect;
-    let y = (1. - f64::from(p.y) / f64::from(view[1]) * 2.) * half;
-    let ray = [
-        x,
-        math::sin(slope) + y * math::cos(slope),
-        -math::cos(slope) + y * math::sin(slope),
-    ];
+fn under(s: &Value, ray: RayV1) -> i64 {
+    let eye = ray.origin.map(f64::from);
+    let ray = ray.direction.map(f64::from);
     let mut found = -1;
     let mut best = 1.;
     for index in 0..12 {
@@ -752,8 +739,6 @@ impl GameModuleV1 for PocketOrchard {
         {
             animate(&mut s);
         }
-        let eye = [0., 17.2, 18.4];
-        let slope = -0.735;
         if yes(&s["party"]) && (input.action("next") || input.action("start")) {
             s["party"] = json!(false);
             save = true;
@@ -818,7 +803,7 @@ impl GameModuleV1 for PocketOrchard {
                     continue;
                 }
                 s["keys"] = json!(false);
-                let found = under(&s, p, input.viewport, eye, slope);
+                let found = p.ray.map_or(-1, |ray| under(&s, ray));
                 if found < 0 {
                     s["picker"] = json!(-1);
                 } else if found < 9 {
@@ -942,13 +927,9 @@ impl GameModuleV1 for PocketOrchard {
         for (entity, index) in frames {
             out.request(CommandV1::Frame { entity, index })?;
         }
-        out.request(CommandV1::Camera([
-            eye[0],
-            eye[1],
-            eye[2],
-            0.,
-            slope.to_degrees(),
-        ]))?;
+        // The camera of the scene fits the garden in the free part of the HUD, so
+        // it finds its own position. The script only sets where it looks.
+        out.request(CommandV1::Camera([0., 17.2, 18.4, 0., -42.11]))?;
         if let Some(sound) = sound {
             out.request(CommandV1::Sound(sound))?;
         }

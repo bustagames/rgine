@@ -29,7 +29,8 @@ WEB = {
     "fixtures/players": ["players"],
     "fixtures/signal-vault": ["signal-vault"],
     "samples/gallery": ["sunwake", "target-run", "save-recovery",
-                        "orchard", "verdant", "decode", "gallery-grid", "stream", "loading"],
+                        "orchard", "verdant", "decode", "gallery-grid", "stream", "loading",
+                        "parameters"],
 }
 
 
@@ -133,10 +134,22 @@ def web():
                 static = root / "static"
                 run(CLI, "--project", project, "export", "--development", "--output", static, capture=True)
                 files = lambda path: {p.name: p.read_bytes() for p in path.iterdir()}
-                assert files(static) == files(folder), "static and zipped game differ"
+                loose, packed = files(static), files(folder)
+                # The two manifests name different targets and so different builds.
+                indexes = [json.loads(side.pop("project.json")) for side in (loose, packed)]
+                for index in indexes:
+                    assert index.pop("target") and index.pop("buildId")
+                assert indexes[0] == indexes[1], "static and zipped manifests differ"
+                assert loose == packed, "static and zipped game differ"
             run(PYTHON, "tools/test-parity.py", project, "--package", folder, timeout=1800 * PATIENCE)
             for test in WEB.get(project, []):
-                run("node", f"tools/test-{test}.mjs", folder, timeout=240 * PATIENCE)
+                if test == "iframe" and os.environ.get("RGINE_EXTENDED_BROWSER_MATRIX") == "1":
+                    for browser in ("chrome", "firefox", "webkit"):
+                        report = Path("target/test-results") / f"browser-{browser}.json"
+                        run("node", "tools/test-iframe.mjs", folder, browser, report,
+                            timeout=240 * PATIENCE)
+                else:
+                    run("node", f"tools/test-{test}.mjs", folder, timeout=240 * PATIENCE)
         run("tools/build-web", "--inspector", "physics-2d,physics-3d")
         inspected = root / "inspected"
         run(CLI, "--project", "fixtures/physics", "modules", "build", "--target", "web",
@@ -150,6 +163,10 @@ def web():
     run("node", "tools/test-instance-grid.mjs", "fixtures/instance-grid", timeout=240 * PATIENCE)
     run("node", "tools/test-views.mjs", "fixtures/views", timeout=240 * PATIENCE)
     run("node", "tools/test-hud-pointer.mjs", timeout=240 * PATIENCE)
+    run("node", "tools/test-play-area.mjs", timeout=240 * PATIENCE)
+    run("node", "tools/test-camera-area.mjs", timeout=240 * PATIENCE)
+    for backend in ("default", "webgl2"):
+        run("node", "tools/test-touch-pages.mjs", backend, timeout=240 * PATIENCE)
     run("node", "tools/test-motion.mjs", timeout=240 * PATIENCE)
 
 
@@ -170,7 +187,14 @@ def main():
     os.environ.setdefault("RGINE_MODULE_TARGET_DIR", str(ROOT / "target/module-runners"))
     report = Path(f"target/test-results/{args.lane}.json")
     report.parent.mkdir(parents=True, exist_ok=True)
-    results = {"platform": platform.platform(), "lanes": {}}
+    # Bind exported evidence to the checkout, including local runs.
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    clean = not subprocess.check_output(
+        ["git", "status", "--porcelain=v1", "--untracked-files=normal"], text=True).strip()
+    os.environ["RGINE_EVIDENCE_COMMIT"] = commit
+    os.environ["RGINE_EVIDENCE_CLEAN"] = "1" if clean else "0"
+    results = {"kind": "lanes", "commit": commit, "platform": platform.platform(),
+               "system": platform.system(), "clean": clean, "lanes": {}}
     failures = []
     for name, execute in LANES.items():
         if args.lane not in ("all", name):

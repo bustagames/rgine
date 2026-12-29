@@ -94,6 +94,12 @@ pub fn error_code(error: &anyhow::Error) -> &'static str {
 pub struct BuildIdentity {
     pub build_id: Option<String>,
     pub build_profile: Option<BuildMode>,
+    pub target: Option<String>,
+    pub target_arch: Option<String>,
+    pub application_id: Option<String>,
+    pub application_version: Option<String>,
+    pub build_number: Option<u32>,
+    pub signature: Option<String>,
     pub revision: Option<String>,
     pub report_email: Option<String>,
     pub engine: EngineIdentity,
@@ -199,6 +205,26 @@ impl fmt::Display for FailureReport<'_> {
             BuildMode::Release => "release",
         };
         writeln!(out, "Build: {} ({mode})", or_unknown(&self.build.build_id))?;
+        if let Some(target) = &self.build.target {
+            if let Some(arch) = &self.build.target_arch {
+                writeln!(out, "Target: {target} ({arch})")?;
+            } else {
+                writeln!(out, "Target: {target}")?;
+            }
+        }
+        if let Some(id) = &self.build.application_id {
+            writeln!(out, "Application: {id}")?;
+        }
+        if let Some(version) = &self.build.application_version {
+            if let Some(number) = self.build.build_number {
+                writeln!(out, "Version: {version} ({number})")?;
+            } else {
+                writeln!(out, "Version: {version}")?;
+            }
+        }
+        if let Some(signature) = &self.build.signature {
+            writeln!(out, "Package signature: {signature}")?;
+        }
         // A package streams its files, so only its index has the full revision.
         // A live preview has no package and changes with each edit.
         let revision = match self.game {

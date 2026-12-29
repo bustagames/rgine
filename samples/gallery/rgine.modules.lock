@@ -786,6 +786,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "gallery-crosswalk-city"
+version = "0.1.0"
+dependencies = [
+ "rgine-module-api",
+]
+
+[[package]]
 name = "gallery-ember-depths"
 version = "0.1.0"
 dependencies = [
@@ -819,11 +826,19 @@ dependencies = [
 name = "gallery-meadow"
 version = "0.1.0"
 dependencies = [
+ "libm",
  "rgine-module-api",
 ]
 
 [[package]]
 name = "gallery-menu"
+version = "0.1.0"
+dependencies = [
+ "rgine-module-api",
+]
+
+[[package]]
+name = "gallery-monster-match"
 version = "0.1.0"
 dependencies = [
  "rgine-module-api",
@@ -857,13 +872,6 @@ name = "gallery-mesa-karts"
 version = "0.1.0"
 dependencies = [
  "gallery-sample-common",
- "rgine-module-api",
-]
-
-[[package]]
-name = "gallery-crosswalk-city"
-version = "0.1.0"
-dependencies = [
  "rgine-module-api",
 ]
 
@@ -2410,13 +2418,14 @@ checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 
 [[package]]
 name = "rgine"
-version = "0.3.8"
+version = "0.4.23"
 dependencies = [
  "addr2line",
  "anyhow",
  "blake3",
  "clap",
  "flate2",
+ "glam 0.30.10",
  "mach2",
  "object",
  "png",
@@ -2439,17 +2448,18 @@ dependencies = [
  "anyhow",
  "gallery-cargo-cove",
  "gallery-cloudstep",
+ "gallery-crosswalk-city",
  "gallery-ember-depths",
  "gallery-foxglove",
  "gallery-grove-quest",
  "gallery-lantern-isles",
  "gallery-meadow",
  "gallery-menu",
+ "gallery-monster-match",
  "gallery-pine-circuit",
  "gallery-pocket-orchard",
  "gallery-prism-rush",
  "gallery-mesa-karts",
- "gallery-crosswalk-city",
  "gallery-sky-steps",
  "gallery-sunwake",
  "gallery-target-run",
@@ -2465,17 +2475,18 @@ dependencies = [
  "anyhow",
  "gallery-cargo-cove",
  "gallery-cloudstep",
+ "gallery-crosswalk-city",
  "gallery-ember-depths",
  "gallery-foxglove",
  "gallery-grove-quest",
  "gallery-lantern-isles",
  "gallery-meadow",
  "gallery-menu",
+ "gallery-monster-match",
  "gallery-pine-circuit",
  "gallery-pocket-orchard",
  "gallery-prism-rush",
  "gallery-mesa-karts",
- "gallery-crosswalk-city",
  "gallery-sky-steps",
  "gallery-sunwake",
  "gallery-target-run",
@@ -2486,7 +2497,7 @@ dependencies = [
 
 [[package]]
 name = "rgine-host"
-version = "0.3.8"
+version = "0.4.23"
 dependencies = [
  "anyhow",
  "blake3",
@@ -2509,7 +2520,7 @@ dependencies = [
 
 [[package]]
 name = "rgine-render"
-version = "0.3.8"
+version = "0.4.23"
 dependencies = [
  "anyhow",
  "blake3",
@@ -2520,6 +2531,7 @@ dependencies = [
  "jni",
  "js-sys",
  "naga",
+ "ndk-sys",
  "objc2 0.5.3",
  "objc2-foundation 0.2.2",
  "objc2-game-controller",
@@ -2539,7 +2551,7 @@ dependencies = [
 
 [[package]]
 name = "rgine-runtime"
-version = "0.3.8"
+version = "0.4.23"
 dependencies = [
  "anyhow",
  "blake3",

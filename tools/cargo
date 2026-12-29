@@ -12,5 +12,5 @@ fi
 : "${CARGO_PROFILE_DEV_DEBUG:=1}"
 : "${CARGO_PROFILE_TEST_DEBUG:=1}"
 export CARGO_INCREMENTAL CARGO_PROFILE_DEV_DEBUG CARGO_PROFILE_TEST_DEBUG
-python3 "$root/tools/check-build-space.py" "$root/target" >&2 || true
+python3 "$root/tools/check-build-space.py" "$root/target" "${1:-}" >&2 || true
 exec cargo "$@"

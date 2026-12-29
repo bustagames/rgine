@@ -12,8 +12,9 @@ mod random;
 mod state;
 
 pub use output::{
-    ClipPlayV1, CommandV1, CrowdControlV1, ParticleBurstV1, PhysicsCommandV1, PhysicsOpV1,
-    PresentationCueV1, ServiceRequestV1, SpriteV1, StyledSpriteV1, TickOutputV1, TileEditV1,
+    CameraFitV1, ClipPlayV1, CommandV1, CrowdControlV1, CrowdFigureV1, MaterialParamV1,
+    ParticleBurstV1, PhysicsCommandV1, PhysicsOpV1, PresentationCueV1, ServiceRequestV1, SpriteV1,
+    StyledSpriteV1, TickOutputV1, TileEditV1,
 };
 pub use random::RandomV1;
 /// JSON values for [`StateV1`].
@@ -150,8 +151,30 @@ pub enum PointerPhaseV1 {
 pub struct PointerV1 {
     pub id: u32,
     pub phase: PointerPhaseV1,
+    /// Place in the main camera's viewport.
     pub x: f32,
     pub y: f32,
+    /// The line into the world below the pointer. Absent if the main camera draws
+    /// no world.
+    pub ray: Option<RayV1>,
+    /// The place below the pointer in the coordinates of the sprites.
+    pub sprite: [f32; 2],
+}
+
+/// A line in the world. The direction has a length of 1.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RayV1 {
+    pub origin: [f32; 3],
+    pub direction: [f32; 3],
+}
+
+impl RayV1 {
+    /// Where the line meets the horizontal plane at this height, if it does.
+    pub fn at_height(&self, y: f32) -> Option<[f32; 3]> {
+        let along = (y - self.origin[1]) / self.direction[1];
+        (along.is_finite() && along >= 0.)
+            .then(|| [0, 1, 2].map(|axis| self.origin[axis] + self.direction[axis] * along))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -219,7 +242,12 @@ pub struct TickInputV1 {
     pub saved: bool,
     /// The scene-owned portion of a checkpoint supplied on this step.
     pub saved_checkpoint: Option<Arc<Value>>,
-    /// Current physics world and events when the scene has a physics world.
+    /// Values of the `parameters` in game.toml that the page's address sets. Only
+    /// the first step after a save is restored receives them, so copy what later
+    /// ticks need into the state. Anyone can write a link, so check each value.
+    pub parameters: Map<String, String>,
+    /// Current physics world when the scene has one. Its `events` are those of
+    /// the last physics step, and only an active step receives them.
     pub physics: Option<Arc<Value>>,
     /// Animation playback state committed on the previous tick.
     pub animations: Option<Arc<Value>>,

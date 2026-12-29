@@ -115,7 +115,7 @@ pub fn verify(root: &Path) -> Result<Value> {
         manifest.symlink_metadata()?.is_file(),
         "expected a regular project.json"
     );
-    let index: Index = serde_json::from_slice(&fs::read(manifest)?)?;
+    let index: Index = rgine_runtime::formats::read_package(&fs::read(manifest)?)?;
     ensure!(
         index.files.contains_key("game.toml"),
         "missing packaged game.toml"

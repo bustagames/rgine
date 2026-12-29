@@ -26,7 +26,7 @@ def choose(expr):
     return next((lic for lic in ALLOWED if lic in choices), None)
 
 
-def inventory(platform=None, features="", root_package="rgine-render"):
+def inventory(platform=None, features="", root_package="rgine-render", evidence=None):
     executable = "cargo" if sys.platform == "win32" else "tools/cargo"
     # The player of a game with native modules has a workspace of its own.
     game = os.environ.get("RGINE_GAME_MODULES") if platform and root_package == "rgine-render" else None
@@ -56,6 +56,16 @@ def inventory(platform=None, features="", root_package="rgine-render"):
             raise SystemExit(f'License review required for {p["name"]} {p["version"]}: {p["license"]}')
         p["selected"] = policy
     print(f'License metadata checked for {len(active)} active packages ({platform or "all targets"}).')
+    if evidence is not None:
+        commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        clean = not subprocess.check_output(
+            ["git", "status", "--porcelain=v1", "--untracked-files=normal"], cwd=ROOT, text=True).strip()
+        rows = [{"name": p["name"], "version": p["version"], "declared": p["license"],
+                 "selected": p["selected"]} for p in packages.values() if "selected" in p]
+        rows.sort(key=lambda p: (p["name"], p["version"], p["selected"]))
+        report = {"kind": "licenses", "commit": commit, "clean": clean,
+                  "platform": platform or "all", "status": "passed", "packages": rows}
+        evidence.write_text(json.dumps(report, indent=2) + "\n", encoding="utf8")
     if not platform:
         return
     # Only normal dependencies reachable from the player belong in the browser inventory.
@@ -110,11 +120,14 @@ def inventory(platform=None, features="", root_package="rgine-render"):
 
 
 if __name__ == "__main__":
-    inventory()
-    if len(sys.argv) >= 2:
-        Path(sys.argv[1]).write_text(
-            inventory(sys.argv[3] if len(sys.argv) > 3 else "wasm32-unknown-unknown",
-                      features=sys.argv[2] if len(sys.argv) > 2 else "",
-                      root_package=sys.argv[4] if len(sys.argv) > 4 else "rgine-render"),
-            encoding="utf8"
-        )
+    if len(sys.argv) == 3 and sys.argv[1] == "--report":
+        inventory(evidence=Path(sys.argv[2]))
+    else:
+        inventory()
+        if len(sys.argv) >= 2:
+            Path(sys.argv[1]).write_text(
+                inventory(sys.argv[3] if len(sys.argv) > 3 else "wasm32-unknown-unknown",
+                          features=sys.argv[2] if len(sys.argv) > 2 else "",
+                          root_package=sys.argv[4] if len(sys.argv) > 4 else "rgine-render"),
+                encoding="utf8"
+            )

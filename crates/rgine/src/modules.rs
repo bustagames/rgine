@@ -38,6 +38,9 @@ pub struct Build {
     /// Build the development web player with the scene inspector.
     #[arg(long)]
     pub inspector: bool,
+    /// With --target ios, build the arm64 player for devices instead of the simulator.
+    #[arg(long)]
+    pub ios_device: bool,
     /// Optimize the test runner, for example before `rgine profile`. Players
     /// are always optimized.
     #[arg(long)]
@@ -349,7 +352,28 @@ fn program(name: &str) -> String {
 }
 
 pub fn build(workspace: &Workspace, engine: &Value, options: Build) -> Result<Value> {
+    build_at(workspace, engine, options, None)
+}
+
+pub(crate) fn build_at(
+    workspace: &Workspace,
+    engine: &Value,
+    options: Build,
+    revision: Option<&str>,
+) -> Result<Value> {
+    let root = engine_root(engine);
+    let output = workspace.artifacts()?.join("modules");
+    fs::create_dir_all(&output)?;
+    let turn = fs::File::create(output.join("build.lock"))?;
+    turn.lock()?;
     let project = workspace.load()?;
+    if let Some(expected) = revision {
+        ensure!(
+            project.revision == expected,
+            "revision conflict: expected {expected}, found {}",
+            project.revision
+        );
+    }
     ensure!(
         !project.manifest.modules.is_empty(),
         "game.toml declares no native modules"
@@ -358,22 +382,22 @@ pub fn build(workspace: &Workspace, engine: &Value, options: Build) -> Result<Va
         !options.inspector || options.target == Some(CookTarget::Web),
         "the scene inspector needs --target web"
     );
+    ensure!(
+        !options.ios_device || options.target == Some(CookTarget::Ios),
+        "--ios-device needs --target ios"
+    );
     project.check_modules(options.target.unwrap_or(CookTarget::current()))?;
-    let root = engine_root(engine);
-    let output = workspace.artifacts()?.join("modules");
-    fs::create_dir_all(&output)?;
-    let turn = fs::File::create(output.join("build.lock"))?;
-    turn.lock()?;
     write_build_files(workspace, &project, &root, &output)?;
     resolve(workspace, &root, &output)?;
     let folder = match options.target {
         None => build_runner(&root, &output, options.release)?,
-        Some(target) => build_player(&project, &root, &output, target, options.inspector)?,
+        Some(target) => build_player(&project, &root, &output, target, options)?,
     };
     // An edit during the build may or may not be in the program.
     let after = workspace.load()?;
     ensure!(
-        after.module_sources == project.module_sources,
+        after.module_sources == project.module_sources
+            && after.manifest.modules == project.manifest.modules,
         "the native modules changed during the build. Run it again"
     );
     let identity = options.target.is_none().then(toolchain::running_engine);
@@ -715,12 +739,19 @@ fn build_player(
     engine: &Path,
     output: &Path,
     target: CookTarget,
-    inspector: bool,
+    options: Build,
 ) -> Result<PathBuf> {
     let name = json!(target);
     let name = name.as_str().context("invalid target")?;
     let features = project.web_features();
-    let host = format!("{name}{}-host", if inspector { "-inspector" } else { "" });
+    let variant = if options.ios_device {
+        "-device"
+    } else if options.inspector {
+        "-inspector"
+    } else {
+        ""
+    };
+    let host = format!("{name}{variant}-host");
     let mut folder = output.join("players").join(host);
     if !features.is_empty() {
         folder.push(features);
@@ -734,7 +765,10 @@ fn build_player(
     } else {
         Command::new(script)
     };
-    if inspector {
+    if options.ios_device {
+        command.arg("--device");
+    }
+    if options.inspector {
         command.arg("--inspector");
     }
     if !features.is_empty() {

@@ -1,7 +1,9 @@
 use rgine_module_api::{
-    CommandV1, GameModuleV1, ModuleErrorV1, PhaseV1, StateV1, TickInputV1, TickOutputV1, Value,
-    export_module, json,
+    CommandV1, GameModuleV1, LifecycleV1, Map, MaterialParamV1, ModuleErrorV1, PhaseV1, PoseV1,
+    StateV1, TickInputV1, TickOutputV1, Value, export_module, json,
 };
+
+mod wildlife;
 
 #[derive(Default)]
 struct Meadow;
@@ -58,27 +60,60 @@ impl GameModuleV1 for Meadow {
             }
         }
         let at_overlook = input.target.as_deref() == Some("overlook");
-        let prompt = if at_overlook {
-            "E · Listen to the falls"
-        } else {
-            ""
-        };
-        let sound = if at_overlook && input.action("interact") {
+        if at_overlook && !visited {
             visited = true;
             notice = "Water moves through the whole valley".into();
-            Some("falls")
-        } else if step {
-            Some("grass-step")
-        } else {
-            None
-        };
-        let shown = json!({"saves":saves,"visited":visited,"notice":notice,
-            "distance":distance,"last":here,"atOverlook":at_overlook,"prompt":prompt});
-        let mut output = TickOutputV1::state(shown.clone());
-        output.request(CommandV1::SceneState(shown))?;
-        if let Some(sound) = sound {
-            output.request(CommandV1::Sound(sound.into()))?;
         }
+
+        let fresh = input.phase != PhaseV1::Step
+            || state.get("wildlife").is_none()
+            || input.lifecycle == Some(LifecycleV1::Resume);
+        let old = state
+            .get("wildlife")
+            .filter(|_| input.phase == PhaseV1::Step);
+        let mut life = wildlife::Wildlife::load(old);
+        let scene = life.advance(input.tick, here, step, fresh, &mut input.random.clone());
+
+        let shown = json!({"saves":saves,"visited":visited,"notice":notice,
+            "distance":distance,"last":here,"atOverlook":at_overlook});
+        let mut kept = shown.clone();
+        kept["wildlife"] = life.save();
+        let mut output = TickOutputV1::state(kept);
+        output.request(CommandV1::SceneState(shown))?;
+        if input.phase == PhaseV1::Step {
+            match scene.sound {
+                Some(wildlife::Cue::Step) => {
+                    output.request(CommandV1::Sound("grass-step".into()))?
+                }
+                Some(wildlife::Cue::At(asset, position)) => {
+                    output.request(CommandV1::SpatialSound {
+                        asset: asset.into(),
+                        position,
+                    })?;
+                }
+                None => {}
+            }
+        }
+        for (entity, index) in scene.frames {
+            output.request(CommandV1::Frame { entity, index })?;
+        }
+        let mut poses = scene.poses;
+        if input.scene == "meadow-pilot" {
+            let half_cycle = (input.tick % 120) as f64 / 60.;
+            let pulse = 1. - (half_cycle - 1.).abs();
+            poses.insert(
+                "pilot-signal".into(),
+                PoseV1 {
+                    position: [0., 0.42 + 0.18 * pulse, 1.1],
+                    yaw: (input.tick % 240) as f64 * 1.5,
+                },
+            );
+            output.request(CommandV1::MaterialParams {
+                entity: "pilot-signal".into(),
+                params: Map::from([("pulse".into(), MaterialParamV1::Number(pulse as f32))]),
+            })?;
+        }
+        output.request(CommandV1::Poses(poses))?;
         Ok(output)
     }
 }
@@ -88,29 +123,42 @@ export_module!("gallery-meadow", state_version = 1, Meadow);
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rgine_module_api::{ControlsV1, Map, RandomV1};
+    use rgine_module_api::{ControlsV1, RandomV1};
     use std::sync::Arc;
 
     fn input(phase: PhaseV1) -> TickInputV1 {
         TickInputV1 {
             tick: 0,
+            seed: 0,
             phase,
             scene: "meadow".into(),
             viewport: [1280, 720],
+            viewport_insets: [0; 4],
             view_origin: [0., 1., 0.],
             view_direction: [0., 0., -1.],
             target: None,
             target_properties: None,
             calendar: 0,
             lifecycle: None,
+            touch: false,
             pointers: vec![],
             services: vec![],
+            fired_timers: vec![],
+            ready_asset_batches: vec![],
             data: None,
             controls: ControlsV1::default(),
             players: vec![],
+            player_status: vec![],
+            sources: vec![],
+            locale: "en".into(),
+            local_player: 0,
+            view_state: None,
             entities: Arc::from([]),
             saved: false,
             saved_checkpoint: None,
+            parameters: Map::new(),
+            physics: None,
+            animations: None,
             modules: Arc::new(Map::new()),
             scene_state: Some(json!({"saves":{"sunwake":{"version":2}}})),
             poses: None,
@@ -119,7 +167,7 @@ mod tests {
     }
 
     #[test]
-    fn walk_listen_and_return() {
+    fn walk_arrive_and_return() {
         let game = Meadow;
         let (entered, commands) = game
             .update(input(PhaseV1::Enter), StateV1::default())
@@ -136,22 +184,35 @@ mod tests {
                 .any(|command| matches!(command, CommandV1::SceneState(_)))
         );
 
-        let mut moved = input(PhaseV1::Step);
-        moved.view_origin = [1.2, 1., 0.];
-        let (travelled, commands) = game.update(moved, entered).unwrap().into_parts();
-        assert!(commands.contains(&CommandV1::Sound("grass-step".into())));
+        // Water is heard without pressing anything. Later ticks add the footstep.
+        let mut state = entered;
+        let mut heard = Vec::new();
+        for tick in 1..12 {
+            let mut moved = input(PhaseV1::Step);
+            moved.tick = tick;
+            moved.view_origin = [1.2, 1., 0.];
+            let (next, commands) = game.update(moved, state).unwrap().into_parts();
+            state = next;
+            heard.extend(commands.into_iter().filter(|command| {
+                matches!(
+                    command,
+                    CommandV1::Sound(_) | CommandV1::SpatialSound { .. }
+                )
+            }));
+        }
+        assert!(heard.contains(&CommandV1::Sound("grass-step".into())));
+        assert!(heard.iter().any(|command| {
+            matches!(command, CommandV1::SpatialSound { asset, .. } if asset == "falls-loop")
+        }));
 
-        let mut listen = input(PhaseV1::Step);
-        listen.view_origin = [1.2, 1., 0.];
-        listen.target = Some("overlook".into());
-        listen.controls.actions.push("interact".into());
-        let (heard, commands) = game.update(listen, travelled).unwrap().into_parts();
-        assert_eq!(heard.get("visited"), Some(&json!(true)));
-        assert!(commands.contains(&CommandV1::Sound("falls".into())));
+        let mut arrive = input(PhaseV1::Step);
+        arrive.target = Some("overlook".into());
+        let (arrived, _) = game.update(arrive, state).unwrap().into_parts();
+        assert_eq!(arrived.get("visited"), Some(&json!(true)));
 
         let mut leave = input(PhaseV1::Step);
         leave.controls.actions.push("Escape".into());
-        let (_, commands) = game.update(leave, heard).unwrap().into_parts();
+        let (_, commands) = game.update(leave, arrived).unwrap().into_parts();
         assert!(commands.contains(&CommandV1::Transition("menu".into())));
     }
 }

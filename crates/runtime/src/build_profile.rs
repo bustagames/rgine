@@ -14,23 +14,121 @@ pub enum ExportTarget {
     Linux,
     Windows,
     Android,
+    AndroidBundle,
     Ios,
+    IosDevice,
 }
 
 impl ExportTarget {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 9] = [
         Self::WebStatic,
         Self::ItchHtml5Zip,
         Self::Macos,
         Self::Linux,
         Self::Windows,
         Self::Android,
+        Self::AndroidBundle,
         Self::Ios,
+        Self::IosDevice,
     ];
 
     pub fn is_web(self) -> bool {
         matches!(self, Self::WebStatic | Self::ItchHtml5Zip)
     }
+
+    pub fn is_android(self) -> bool {
+        matches!(self, Self::Android | Self::AndroidBundle)
+    }
+}
+
+/// The way that a phone or tablet is held while the game runs.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Orientation {
+    /// Follow the device to any side.
+    #[default]
+    Dynamic,
+    /// Follow the device to either of the two wide sides.
+    Landscape,
+    Portrait,
+}
+
+/// Public identifiers, versions and settings used by native package managers.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct Distribution {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub android_application_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ios_bundle_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub build_number: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub android_target_sdk: Option<u32>,
+    /// Orientation of Android and iOS packages, `dynamic` by default. A scene can override it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub orientation: Option<Orientation>,
+    /// Ask the player to turn a phone that is held the other way when a scene
+    /// with a fixed orientation opens.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub rotation_hint: bool,
+}
+
+impl Distribution {
+    pub(crate) fn validate(&self) -> Result<()> {
+        ensure!(
+            self.android_application_id
+                .as_deref()
+                .is_none_or(valid_android_id),
+            "distribution.android_application_id must be a dotted Android application ID"
+        );
+        ensure!(
+            self.ios_bundle_id.as_ref().is_none_or(|id| {
+                id.len() <= 255
+                    && id.contains('.')
+                    && id.split('.').all(|part| {
+                        !part.is_empty()
+                            && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                    })
+            }),
+            "distribution.ios_bundle_id must be a dotted Apple bundle ID"
+        );
+        ensure!(
+            self.version.as_ref().is_none_or(|version| {
+                let parts: Vec<_> = version.split('.').collect();
+                parts.len() == 3
+                    && parts.iter().all(|part| {
+                        !part.is_empty()
+                            && part.bytes().all(|b| b.is_ascii_digit())
+                            && part.parse::<u16>().is_ok()
+                    })
+            }),
+            "distribution.version must be a numeric major.minor.patch version"
+        );
+        ensure!(
+            self.build_number
+                .is_none_or(|n| (1..=2_100_000_000).contains(&n)),
+            "distribution.build_number must be between 1 and 2100000000"
+        );
+        ensure!(
+            self.android_target_sdk
+                .is_none_or(|n| (26..=999).contains(&n)),
+            "distribution.android_target_sdk must be at least the supported minimum of 26"
+        );
+        Ok(())
+    }
+}
+
+pub fn valid_android_id(id: &str) -> bool {
+    id.len() <= 255
+        && id.contains('.')
+        && id.split('.').all(|segment| {
+            let mut bytes = segment.bytes();
+            bytes.next().is_some_and(|c| c.is_ascii_alphabetic())
+                && bytes.all(|c| c.is_ascii_alphanumeric() || c == b'_')
+        })
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
@@ -79,6 +177,10 @@ impl BuildProfile {
         ensure!(
             selected.len() == self.targets.len(),
             "build profile {name} repeats a target"
+        );
+        ensure!(
+            !selected.contains(&ExportTarget::AndroidBundle) || self.mode == BuildMode::Release,
+            "build profile {name} must use release mode for Android App Bundles"
         );
         for (target, options) in &self.options {
             ensure!(

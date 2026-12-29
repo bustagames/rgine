@@ -37,7 +37,7 @@ def check_limits(site):
     return len(sizes), sum(sizes.values())
 
 
-def build():
+def build(itch_output=None):
     if output("git", "status", "--porcelain=v1", "--untracked-files=all"):
         raise SystemExit("Commit or set aside the changes in this checkout first, "
                          "so the version label names the exact source")
@@ -61,14 +61,18 @@ def build():
         "commit", "--quiet", "-m", "Pin the gallery release inputs")
     site = WORK / "site"
     # Keep the symbols of earlier builds: players can still report their errors.
+    if itch_output is not None:
+        run(*cli, "export", "--itch", "--output", itch_output,
+            "--symbols", ROOT / "target/pages-symbols")
     run(*cli, "export", "--version-label", "--output", site / "play",
         "--symbols", ROOT / "target/pages-symbols")
     # The empty .nojekyll makes Pages serve the repository files as they are.
     for name in ("index.html", ".nojekyll"):
         shutil.copyfile(ROOT / name, site / name)
     shutil.copytree(ROOT / "site", site / "site")
-    (site / "assets").mkdir()
-    shutil.copyfile(ROOT / "assets/logo.svg", site / "assets/logo.svg")
+    (site / "assets/mascot").mkdir(parents=True)
+    for name in ("logo.svg", "mascot/cat-walk.png"):
+        shutil.copyfile(ROOT / "assets" / name, site / "assets" / name)
     return site
 
 
@@ -82,9 +86,10 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--publish", action="store_true",
                         help="replace the versioned build in play/")
+    parser.add_argument("--itch", type=Path, help="also write a local itch.io ZIP from the pinned gallery")
     args = parser.parse_args()
     os.chdir(ROOT)
-    site = build()
+    site = build(args.itch)
     files, size = check_limits(site)
     label = json.loads((site / "play/project.json").read_text(encoding="utf8"))["versionLabel"]
     print(f"{label}: {files} files, {size / 1e6:.1f} MB in {site.relative_to(ROOT)}")

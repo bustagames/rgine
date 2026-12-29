@@ -99,6 +99,10 @@ impl Log {
         });
     }
 
+    pub(crate) fn keep_warnings(&mut self) {
+        self.records.retain(|record| record.level >= Level::Warning);
+    }
+
     pub fn records(&self) -> impl DoubleEndedIterator<Item = &Record> + ExactSizeIterator {
         self.records.iter()
     }

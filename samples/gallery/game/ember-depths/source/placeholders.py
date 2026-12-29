@@ -149,7 +149,11 @@ def build():
     for i in range(13):
         gate.box(i * .48 - 2.88, 0, 0, .1, 4, .1, METAL)
     save(gate.box(0, 1, 0, 6, .14, .14, "ffb03a").box(0, 2.6, 0, 6, .14, .14, "ffb03a"), "depths-lift-gate")
-    save(Mesh().box(0, .3, 0, .56, .5, .4, "e9e9ea").box(0, .44, -.21, .34, .1, .03, "2fae5c").box(0, .32, -.21, .1, .34, .03, "2fae5c").box(0, .8, 0, .3, .02, .1, "e53a35", "e53a35"), "item-health")
+    # A heart. A red cross on white is the protected emblem of the Red Cross.
+    health = Mesh().box(0, .3, 0, .56, .5, .4, "e9e9ea")
+    for x, y, w in ((-.085, .61, .11), (.085, .61, .11), (0, .55, .34), (0, .49, .28), (0, .43, .18), (0, .38, .08)):
+        health.box(x, y, -.21, w, .06 if y > .4 else .05, .03, "e53a35")
+    save(health.box(0, .8, 0, .3, .02, .1, "e53a35", "e53a35"), "item-health")
     save(Mesh().box(0, .3, 0, .62, .66, .3, "4fae5c").box(0, .42, -.17, .4, .4, .06, "7fe08a").box(-.4, .74, 0, .24, .18, .34, "3d8a49").box(.4, .74, 0, .24, .18, .34, "3d8a49"), "item-armor")
     for name, code, count in (("bolts", "e0a83a", 5), ("shells", "d9423a", 4), ("cells", "4ac8ff", 3)):
         box = Mesh().box(0, .3, 0, .62, .22, .4, "4a4f42")

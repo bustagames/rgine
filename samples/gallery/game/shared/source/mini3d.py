@@ -4,8 +4,7 @@ import math
 import struct
 
 game = Path(__file__).resolve().parents[2]
-# Two Views uses these two meshes.
-shared = {"garden", "fox"}
+# The Two Views fixture has copies of the cat and the garden.
 mesh = bytearray(b"RGM1")
 
 
@@ -63,19 +62,24 @@ def arch(x,y,z,r,col):
         box(x+i*r/4,y+2.21,z+.201,.13,.21,.02,"fffce1")
 
 
-# A little red fox with a scarf, white tail tip, and boots.
+# A little white and gray cat with a blue collar and a gray tail.
 for side in (-1,1):
-    box(.15*side,0,0,.21,.22,.29,"482844")
-    box(.22*side,.86,0,.18,.21,.17,"662b39")
-    box(.22*side,.88,-.03,.19,.11,.2,"ff9041")
-    box(.16*side,.67,-.26,.08,.12,.06,"211834")
-box(0,.12,0,.48,.46,.38,"ef6b27")
-box(0,.53,0,.65,.37,.5,"ff9638")
-box(0,.43,0,.59,.13,.46,"27d8eb")
-box(0,.57,-.26,.26,.13,.15,"fffad0")
-box(0,.19,.31,.26,.2,.39,"fa6732")
-box(0,.27,.5,.24,.23,.18,"ffefbc")
-save("fox")
+    box(.15*side,0,0,.21,.22,.29,"fbf8f4")
+    box(.22*side,.88,0,.19,.12,.18,"6d6a77")
+    box(.23*side,1,0,.1,.08,.14,"6d6a77")
+    box(.22*side,.9,-.095,.1,.08,.02,"f0a3a6")
+    box(.18*side,.69,-.255,.12,.12,.03,"e8b52e")
+    box(.18*side,.69,-.275,.05,.12,.03,"1f1b26")
+box(0,.12,0,.48,.46,.38,"f6f3ef")
+box(0,.53,0,.65,.12,.5,"f6f3ef")
+box(0,.65,0,.65,.25,.5,"6d6a77")
+box(0,.65,-.255,.14,.2,.02,"f6f3ef")
+box(0,.43,0,.59,.11,.46,"2f7fd6")
+box(0,.57,-.26,.24,.11,.1,"ffffff")
+box(0,.65,-.29,.09,.05,.08,"f0a3a6")
+box(0,.19,.31,.26,.2,.39,"6d6a77")
+box(0,.27,.5,.24,.23,.18,"55525f")
+save("cat")
 
 peak(0,.01,0,.39,.001,"354855",12)
 save("shade")

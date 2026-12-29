@@ -1,14 +1,14 @@
 use super::*;
 use crate::{
-    ui_html::{HudDocument, HudStateCheck},
-    ui_layout::HudPointerRouter,
+    ui_html::{HudDocument, HudStateCheck, OPEN_CONTROLS},
+    ui_layout::{HudControl, HudPointerRouter},
     ui_overlay::UiOverlay,
 };
 use rgine_runtime::{
     BuildIdentity, CookTarget, Defect, DeviceClass, FailureReport, Gamepad, Input, InputMapper,
     PREFERENCES, Pointer, Project, Viewport,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 use web_sys::HtmlCanvasElement;
 mod decode;
@@ -34,9 +34,21 @@ pub struct Player {
     /// The next tick tells the scene's `view` function about the new locale.
     locale_changed: bool,
     hud_check: HudStateCheck,
+    hud_buttons: Vec<CanvasHudButton>,
+    hud_buttons_changed: bool,
     build: BuildIdentity,
     log_cursor: u64,
     inputs: InputMapper,
+}
+
+#[derive(PartialEq, Serialize)]
+struct CanvasHudButton {
+    id: String,
+    rect: [f32; 4],
+    label: String,
+    action: Option<String>,
+    locale: Option<String>,
+    controls: bool,
 }
 
 /// What the page reads from one entry of `navigator.getGamepads()`.
@@ -89,7 +101,7 @@ fn read_project(
     index: &str,
     decoded: Option<js_sys::Map>,
 ) -> Result<Project, JsError> {
-    let index = serde_json::from_str(index)?;
+    let index = rgine_runtime::formats::read_package(index.as_bytes()).map_err(js_error)?;
     let mut project = Project::read_indexed(previous, Some(&index), |path| {
         let bytes = files.get(&JsValue::from_str(path));
         if bytes.is_undefined() {
@@ -255,6 +267,8 @@ impl Player {
             hud_locale,
             locale_changed: false,
             hud_check: HudStateCheck::default(),
+            hud_buttons: Vec::new(),
+            hud_buttons_changed: true,
             build: BuildIdentity::default(),
             log_cursor: 0,
             inputs,
@@ -322,6 +336,12 @@ impl Player {
         self.canvas_ui && self.hud.as_ref().is_some_and(HudDocument::opens_controls)
     }
 
+    /// Semantic HTML can mirror the currently drawn canvas buttons.
+    pub fn take_hud_buttons(&mut self) -> Option<String> {
+        std::mem::take(&mut self.hud_buttons_changed)
+            .then(|| serde_json::json!(self.hud_buttons).to_string())
+    }
+
     pub fn set_hud_locale(&mut self, tag: &str) -> Result<(), JsError> {
         let Some(localization) = self.game.project.manifest.localization.as_ref() else {
             return Err(JsError::new("HUD localization is not configured"));
@@ -348,6 +368,65 @@ impl Player {
         self.hud_scale = scale;
     }
 
+    /// Left, top, width, height and the top, right, bottom and left insets of the
+    /// part of the page that the scene uses, or nothing if it sets no play area.
+    pub fn play_region(&self, width: u32, height: u32, insets: &[u32]) -> Option<Vec<u32>> {
+        let display = Viewport {
+            width: width.max(1),
+            height: height.max(1),
+            insets: insets.try_into().unwrap_or_default(),
+        };
+        let region = self.game.play_region(display);
+        let area = region.viewport;
+        self.has_play_area().then(|| {
+            let place = [region.left, region.top, area.width, area.height];
+            [place, area.insets].concat()
+        })
+    }
+
+    /// The orientation that the page asks the player of a phone to turn to.
+    pub fn rotation_hint(&self) -> Option<String> {
+        match self.game.project.rotation_hint(&self.game.frame.scene) {
+            rgine_runtime::Orientation::Dynamic => None,
+            rgine_runtime::Orientation::Landscape => Some("landscape".into()),
+            rgine_runtime::Orientation::Portrait => Some("portrait".into()),
+        }
+    }
+
+    /// Whether a camera of the active scene follows an area of the HUD.
+    pub fn fits_cameras(&self) -> bool {
+        self.game.fits_cameras()
+    }
+
+    /// Fit the cameras to the areas that the page's HUD shows, or to those of the
+    /// canvas HUD. Returns the ones that moved, for the input of the next tick.
+    pub fn place_camera_areas(&mut self, serialized: &str) -> Result<String, JsError> {
+        self.sync_hud().map_err(js_error)?;
+        let mut areas: rgine_runtime::CameraAreas = serde_json::from_str(serialized)?;
+        if self.canvas_ui {
+            let display = Viewport {
+                width: self.config.width,
+                height: self.config.height,
+                insets: self.hud_insets,
+            };
+            areas = self
+                .canvas_layout(display)
+                .map_err(js_error)?
+                .camera_areas(display);
+        }
+        let known = &self.game.frame.camera_areas;
+        areas.retain(|name, area| known.get(name) != Some(area));
+        self.game.place_camera_areas(&areas).map_err(js_error)?;
+        Ok(serde_json::to_string(&areas)?)
+    }
+
+    /// Whether the active scene limits its shape on wide pages.
+    pub fn has_play_area(&self) -> bool {
+        self.game.project.scenes[&self.game.frame.scene]
+            .play_area
+            .is_some()
+    }
+
     /// The project's HUD scale on a page of this size in CSS pixels, or nothing
     /// if the project sets none.
     pub fn ui_scale(&self, width: f32, height: f32) -> Option<f32> {
@@ -361,26 +440,12 @@ impl Player {
             return Ok(r#"{"consumed":false,"action":null}"#.into());
         }
         let pointer: Pointer = serde_json::from_str(serialized)?;
-        let viewport = Viewport {
-            width: self.config.width,
-            height: self.config.height,
-            insets: self.hud_insets,
-        };
         let layout = self
-            .hud
-            .as_ref()
-            .unwrap()
-            .layout_localized(
-                viewport,
-                self.game
-                    .project
-                    .manifest
-                    .hud_scale(viewport, self.hud_scale),
-                self.game.frame.hud_values(),
-                self.game.project.manifest.localization.as_ref(),
-                Some(&self.hud_locale),
-                Some(&self.inputs),
-            )
+            .canvas_layout(Viewport {
+                width: self.config.width,
+                height: self.config.height,
+                insets: self.hud_insets,
+            })
             .map_err(js_error)?;
         let route = self.hud_router.route(Some(&layout), pointer);
         Ok(
@@ -503,6 +568,8 @@ impl Player {
             "spriteDrawCalls":sprite_draws,
             "meshDrawCalls":self.renderer.mesh_draw_calls,
             "meshInstances":self.renderer.mesh_instances,
+            "occludedEntities":self.renderer.occluded_entities,
+            "productionGraphics":self.renderer.graphics_report(&self.game.project.scenes[&self.game.frame.scene]),
             "instanceUploadBytes":self.renderer.instance_upload_bytes,
             "skinUploadBytes":self.renderer.skin_upload_bytes,
             "presentationPool":self.game.presentation_pool_stats(),
@@ -671,7 +738,13 @@ impl Player {
             .then(|| InputMapper::new(new, Some(CookTarget::Web)))
             .transpose()
             .map_err(js_error)?;
-        self.game.reload(candidate).map_err(load_error)?;
+        let mut hud = HudStateCheck::default();
+        self.game
+            .reload_checked(candidate, |project, frame, assets| {
+                hud.check_frame(project, frame, assets)
+            })
+            .map_err(load_error)?;
+        self.hud_check = hud;
         if let Some(mut inputs) = inputs {
             // Changes that no longer fit the project are dropped.
             let _ = inputs.restore(PREFERENCES, &self.inputs.preferences());
@@ -824,22 +897,45 @@ impl Player {
             self.renderer
                 .draw(&self.game, &view, [width, height], slot.map(|_| 0..2))?;
         if self.canvas_ui {
-            let viewport = Viewport {
+            let hud = self.canvas_layout(Viewport {
                 width,
                 height,
                 insets: self.hud_insets,
-            };
-            let hud = self.hud.as_ref().unwrap().layout_localized(
-                viewport,
-                self.game
-                    .project
-                    .manifest
-                    .hud_scale(viewport, self.hud_scale),
-                self.game.frame.hud_values(),
-                self.game.project.manifest.localization.as_ref(),
-                Some(&self.hud_locale),
-                Some(&self.inputs),
-            )?;
+            })?;
+            let buttons: Vec<_> = hud
+                .nodes
+                .iter()
+                .filter(|node| node.focusable())
+                .map(|node| {
+                    let locale = match &node.control {
+                        Some(HudControl::Locale(tag)) => Some(tag.clone()),
+                        _ => None,
+                    };
+                    let label = node
+                        .text
+                        .as_deref()
+                        .filter(|text| !text.trim().is_empty())
+                        .or(locale.as_deref())
+                        .or(node.action.as_deref())
+                        .unwrap_or("Game control");
+                    CanvasHudButton {
+                        id: node.id.clone(),
+                        rect: node.rect.as_array(),
+                        label: label.to_owned(),
+                        action: node
+                            .action
+                            .as_ref()
+                            .filter(|action| action.as_str() != OPEN_CONTROLS)
+                            .cloned(),
+                        locale,
+                        controls: node.action.as_deref() == Some(OPEN_CONTROLS),
+                    }
+                })
+                .collect();
+            if self.hud_buttons != buttons {
+                self.hud_buttons = buttons;
+                self.hud_buttons_changed = true;
+            }
             self.ui.draw(
                 &self.renderer.device,
                 &self.renderer.queue,
@@ -850,6 +946,10 @@ impl Player {
                 Some(&self.game),
             )?;
         } else {
+            if !self.hud_buttons.is_empty() {
+                self.hud_buttons.clear();
+                self.hud_buttons_changed = true;
+            }
             self.ui.release();
         }
         if let (Some(timer), Some(index)) = (&mut self.timer, slot) {
@@ -867,10 +967,25 @@ impl Player {
 }
 
 impl Player {
+    /// Where the engine canvas shows the active HUD.
+    fn canvas_layout(&self, display: Viewport) -> Result<crate::ui_layout::HudLayout> {
+        let region = self.game.play_region(display);
+        let manifest = &self.game.project.manifest;
+        self.hud.as_ref().unwrap().layout_localized(
+            region,
+            manifest.hud_scale(region.viewport, self.hud_scale),
+            self.game.frame.hud_values(),
+            manifest.localization.as_ref(),
+            Some(&self.hud_locale),
+            Some(&self.inputs),
+        )
+    }
+
     fn sync_hud(&mut self) -> Result<()> {
         if self.hud_scene == self.game.frame.scene {
             return Ok(());
         }
+        self.hud_buttons_changed = true;
         self.hud_router.clear();
         self.hud = scene_hud(&self.game)?;
         if let Some(localization) = self.game.project.manifest.localization.as_ref() {

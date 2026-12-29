@@ -1,5 +1,7 @@
 use crate::{
     DesktopSurface,
+    android_tilt::Tilt,
+    android_window::SystemWindow,
     native_gamepads::android::{Controllers as Devices, Motion, is_controller},
     native_system::system_dialog,
     touch,
@@ -10,7 +12,7 @@ use rgine_host::{
     native_failure::{Choice, NativeGame, catch},
     platform::{Display, Touch},
 };
-use rgine_runtime::{AudioOutput, BundlePlayer, PointerPhase, StreamIndex, Viewport};
+use rgine_runtime::{AudioOutput, BundlePlayer, Orientation, PointerPhase, StreamIndex, Viewport};
 use serde::Deserialize;
 use std::{
     ffi::CString,
@@ -27,11 +29,13 @@ use winit::{
         EventLoopBuilderExtAndroid,
         activity::{
             AndroidApp, InputStatus,
-            input::{Axis, InputEvent, KeyAction, Keycode, MotionAction, MotionEvent},
+            input::{Axis, InputEvent, KeyAction, MotionAction, MotionEvent},
         },
     },
     window::{Window, WindowId},
 };
+
+const SAFE_AREA_INTERVAL: Duration = Duration::from_millis(250);
 
 #[derive(Deserialize)]
 struct Package {
@@ -51,21 +55,27 @@ fn asset(app: &AndroidApp, name: &str) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn display(surface: &DesktopSurface, activity: &AndroidApp) -> Display {
+fn display(surface: &DesktopSurface, activity: &AndroidApp, window: &SystemWindow) -> Display {
     let size = surface.size();
-    let rect = activity.content_rect();
-    Display {
-        viewport: Viewport {
-            width: size.width.max(1),
-            height: size.height.max(1),
-            insets: crate::safe_area::content_insets(
+    let insets = window.insets().map_or_else(
+        || {
+            let rect = activity.content_rect();
+            crate::safe_area::content_insets(
                 size.width,
                 size.height,
                 rect.left,
                 rect.top,
                 rect.right,
                 rect.bottom,
-            ),
+            )
+        },
+        |insets| crate::safe_area::fitting_insets(size.width, size.height, insets),
+    );
+    Display {
+        viewport: Viewport {
+            width: size.width.max(1),
+            height: size.height.max(1),
+            insets,
         },
         hud_scale: surface.hud_scale_factor(),
     }
@@ -74,7 +84,23 @@ fn display(surface: &DesktopSurface, activity: &AndroidApp) -> Display {
 #[unsafe(no_mangle)]
 fn android_main(app: AndroidApp) {
     if let Err(error) = run(app) {
-        eprintln!("Rgine Android player failed: {error:#}");
+        startup_log(&format!("Rgine Android player failed: {error:#}"));
+    }
+}
+
+/// Keep failures before the activity creates a surface visible in logcat.
+pub(crate) fn startup_log(message: &str) {
+    #[link(name = "log")]
+    unsafe extern "C" {
+        fn __android_log_write(
+            priority: i32,
+            tag: *const std::ffi::c_char,
+            text: *const std::ffi::c_char,
+        ) -> i32;
+    }
+    if let Ok(message) = CString::new(message.replace('\0', "�")) {
+        // SAFETY: both arguments point to live, null-terminated strings.
+        unsafe { __android_log_write(6, c"Rgine".as_ptr(), message.as_ptr()) };
     }
 }
 
@@ -194,7 +220,7 @@ fn open_email(app: &AndroidApp, uri: &str) -> Result<()> {
 
 fn run(app: AndroidApp) -> Result<()> {
     let document = asset(&app, "project.json")?;
-    let package: Package = serde_json::from_slice(&document)?;
+    let package: Package = rgine_runtime::formats::read_package(&document)?;
     let data_dir = app
         .internal_data_path()
         .context("missing Android application data path")?
@@ -215,7 +241,10 @@ fn run(app: AndroidApp) -> Result<()> {
         open,
     )?;
     let activity = app.clone();
-    let event_loop = EventLoop::builder().with_android_app(app).build()?;
+    let event_loop = EventLoop::builder()
+        .with_android_app(app)
+        .build()
+        .context("start the Android NativeActivity event loop")?;
     let mut player = Player {
         activity,
         name: package.name,
@@ -224,6 +253,10 @@ fn run(app: AndroidApp) -> Result<()> {
         audio: None,
         devices: Devices::default(),
         checked: Instant::now(),
+        window: SystemWindow::default(),
+        tilt: Tilt::default(),
+        measured: Instant::now(),
+        orientation: None,
     };
     event_loop.run_app(&mut player)?;
     player.game.finish()
@@ -238,6 +271,12 @@ struct Player {
     devices: Devices,
     /// When the player last looked for disconnected controllers.
     checked: Instant,
+    window: SystemWindow,
+    tilt: Tilt,
+    /// When the player last asked for the safe area.
+    measured: Instant,
+    /// The last orientation that the player asked for.
+    orientation: Option<Orientation>,
 }
 
 /// The touches in one motion event, as the event loop would report them.
@@ -259,6 +298,75 @@ fn touches(motion: &MotionEvent) -> Vec<Touch> {
             y: pointer.y(),
         })
         .collect()
+}
+
+/// Android SDK key codes mapped to the same control names as the web player.
+fn keyboard_key(code: u32) -> Option<(String, String)> {
+    let (name, text) = match code {
+        7..=16 => {
+            let digit = char::from(b'0' + (code - 7) as u8);
+            return Some((format!("Digit{digit}"), digit.to_string()));
+        }
+        29..=54 => {
+            let letter = char::from(b'A' + (code - 29) as u8);
+            return Some((
+                format!("Key{letter}"),
+                letter.to_ascii_lowercase().to_string(),
+            ));
+        }
+        131..=142 => {
+            let key = format!("F{}", code - 130);
+            return Some((key.clone(), key));
+        }
+        144..=153 => {
+            let digit = code - 144;
+            return Some((format!("Numpad{digit}"), digit.to_string()));
+        }
+        19 => ("ArrowUp", "ArrowUp"),
+        20 => ("ArrowDown", "ArrowDown"),
+        21 => ("ArrowLeft", "ArrowLeft"),
+        22 => ("ArrowRight", "ArrowRight"),
+        59 => ("ShiftLeft", "Shift"),
+        60 => ("ShiftRight", "Shift"),
+        61 => ("Tab", "Tab"),
+        62 => ("Space", " "),
+        66 => ("Enter", "Enter"),
+        111 => ("Escape", "Escape"),
+        55 => ("Comma", ","),
+        56 => ("Period", "."),
+        57 => ("AltLeft", "Alt"),
+        58 => ("AltRight", "Alt"),
+        67 => ("Backspace", "Backspace"),
+        68 => ("Backquote", "`"),
+        69 => ("Minus", "-"),
+        70 => ("Equal", "="),
+        71 => ("BracketLeft", "["),
+        72 => ("BracketRight", "]"),
+        73 => ("Backslash", "\\"),
+        74 => ("Semicolon", ";"),
+        75 => ("Quote", "'"),
+        76 => ("Slash", "/"),
+        92 => ("PageUp", "PageUp"),
+        93 => ("PageDown", "PageDown"),
+        112 => ("Delete", "Delete"),
+        113 => ("ControlLeft", "Control"),
+        114 => ("ControlRight", "Control"),
+        115 => ("CapsLock", "CapsLock"),
+        117 => ("MetaLeft", "Meta"),
+        118 => ("MetaRight", "Meta"),
+        122 => ("Home", "Home"),
+        123 => ("End", "End"),
+        124 => ("Insert", "Insert"),
+        154 => ("NumpadDivide", "/"),
+        155 => ("NumpadMultiply", "*"),
+        156 => ("NumpadSubtract", "-"),
+        157 => ("NumpadAdd", "+"),
+        158 => ("NumpadDecimal", "."),
+        160 => ("NumpadEnter", "Enter"),
+        161 => ("NumpadEqual", "="),
+        _ => return None,
+    };
+    Some((name.to_owned(), text.to_owned()))
 }
 
 fn joystick(motion: &MotionEvent) -> Motion {
@@ -305,14 +413,21 @@ impl Player {
                     let code = key.key_code().into();
                     self.devices.key(device, || name(device), code, down);
                 }
-                // The system changes the volume.
-                InputEvent::KeyEvent(key)
-                    if matches!(
-                        key.key_code(),
-                        Keycode::VolumeUp | Keycode::VolumeDown | Keycode::VolumeMute
-                    ) =>
-                {
-                    return InputStatus::Unhandled;
+                InputEvent::KeyEvent(key) => {
+                    // Leave system keys such as Back and volume to Android.
+                    let Some((code, text)) = keyboard_key(key.key_code().into()) else {
+                        return InputStatus::Unhandled;
+                    };
+                    let down = key.action() == KeyAction::Down;
+                    let repeat = key.repeat_count() > 0;
+                    if self.game.failures.is_open() {
+                        if down && !repeat {
+                            let choice = self.game.failures.key(&code);
+                            self.choose(loop_, choice);
+                        }
+                    } else {
+                        self.game.host.key(&code, &text, down, repeat);
+                    }
                 }
                 _ => {}
             }
@@ -335,7 +450,7 @@ impl Player {
         if !self.game.failures.is_open() {
             self.game.host.queue_touch(touch);
         } else if let Some(surface) = &self.surface {
-            let display = display(surface, &self.activity);
+            let display = display(surface, &self.activity, &self.window);
             let choice = self.game.failures.touch(display, touch);
             self.choose(loop_, choice);
         }
@@ -343,7 +458,7 @@ impl Player {
 
     fn frame(&mut self) -> Result<()> {
         let surface = self.surface.as_mut().context("missing surface")?;
-        let display = display(surface, &self.activity);
+        let display = display(surface, &self.activity, &self.window);
         if self.game.failures.is_open() {
             return self.game.draw_window(surface, display);
         }
@@ -352,6 +467,21 @@ impl Player {
             host.controls.gamepads(self.devices.poll());
         }
         if host.advance(Instant::now(), display, self.audio.as_mut())? {
+            if let Some(game) = self.game.host.session() {
+                let wanted = game.project.orientation(&game.frame.scene);
+                if self.orientation != Some(wanted) {
+                    self.orientation = Some(wanted);
+                    self.window.orient(&self.activity, wanted);
+                }
+            }
+            let host = &mut self.game.host;
+            let up = if host.wants_rotation() {
+                self.tilt.up()
+            } else {
+                self.tilt.stop();
+                None
+            };
+            host.follow_rotation(display, up.map(|up| self.window.turn(up)));
             self.game.present(surface, display, self.audio.is_none())?;
         } else {
             self.game.present_loading(surface, display)?;
@@ -422,6 +552,7 @@ impl ApplicationHandler for Player {
             self.game.failures.set_running(true);
             surface.window().request_redraw();
             self.surface = Some(surface);
+            self.window.enter(&self.activity);
             self.audio = match AudioOutput::open(32) {
                 Ok(audio) => Some(audio),
                 Err(error) => {
@@ -444,6 +575,7 @@ impl ApplicationHandler for Player {
         }
         self.surface = None;
         self.audio = None;
+        self.tilt.stop();
         self.game.failures.set_running(false);
     }
 
@@ -466,6 +598,8 @@ impl ApplicationHandler for Player {
                     }
                 }
             }
+            WindowEvent::Focused(true) => self.window.enter(&self.activity),
+            WindowEvent::Resized(_) => self.window.refresh(&self.activity),
             WindowEvent::Touch(event) => self.touch(loop_, touch(event)),
             _ => {}
         }
@@ -478,6 +612,11 @@ impl ApplicationHandler for Player {
             return;
         }
         if let Some(surface) = &self.surface {
+            // Turning the device upside down moves the cutout without an event.
+            if self.measured.elapsed() > SAFE_AREA_INTERVAL {
+                self.measured = Instant::now();
+                self.window.refresh(&self.activity);
+            }
             if Instant::now() >= self.game.host.next_tick() {
                 surface.window().request_redraw();
             }

@@ -1,7 +1,7 @@
 //! What each camera of a scene owns on the GPU, and the passes that draw it.
 use super::*;
 use compositor::Target;
-use rgine_runtime::{PixelLock, Presentation, Scene, SceneView, Viewport};
+use rgine_runtime::{Lens, Presentation, Scene, SceneView, Viewport};
 use std::{cell::Cell, ops::Range};
 
 pub(super) const CAMERA_BYTES: u64 = 192;
@@ -28,18 +28,25 @@ pub(super) struct View {
     // Each camera picks its own levels of detail, so it has its own instances.
     pub poses: Option<wgpu::Buffer>,
     pub instances: Vec<Range<u32>>,
+    pub visible_instances: Vec<Range<u32>>,
+    pub hidden_static: Vec<bool>,
+    culled: u32,
+    color_bytes: u64,
     levels: Vec<usize>,
+    material_levels: Vec<usize>,
     transforms: Vec<[f32; 5]>,
     next_transforms: Vec<[f32; 5]>,
     /// Entity, batch and transform of each active actor.
-    selected: Vec<(Option<usize>, usize, [f32; 5])>,
+    selected: Vec<(Option<usize>, usize, [f32; 5], bool)>,
 }
 
 /// A camera in one frame.
-struct Shot {
+pub(super) struct Shot {
     layout: Presentation,
-    eye: Vec3,
-    matrix: Mat4,
+    pub sight: lod::Sight,
+    pub matrix: Mat4,
+    pub view_matrix: Mat4,
+    pub projection_y: f32,
     uniforms: Uniforms,
 }
 
@@ -135,7 +142,12 @@ impl View {
             highlight: None,
             poses: None,
             instances: Vec::new(),
+            visible_instances: Vec::new(),
+            hidden_static: Vec::new(),
+            culled: 0,
+            color_bytes: if renderer.format == HDR_FORMAT { 8 } else { 4 },
             levels: Vec::new(),
+            material_levels: Vec::new(),
             transforms: Vec::new(),
             next_transforms: Vec::new(),
             selected: Vec::new(),
@@ -150,6 +162,7 @@ impl View {
         self.levels.resize(renderer.actor_plans.len(), 0);
         let actors = renderer.actor_plans.len() + crowded;
         self.instances = vec![0..0; renderer.actors.len()];
+        self.visible_instances = self.instances.clone();
         self.selected = Vec::with_capacity(actors);
         self.transforms = vec![[0., 0., 0., 0., 1.]; actors + 1];
         self.next_transforms = Vec::with_capacity(actors + 1);
@@ -163,9 +176,14 @@ impl View {
                 })
         });
         let materials = renderer.materials.as_ref();
+        self.material_levels.clear();
+        self.material_levels
+            .resize(materials.map_or(0, materials::Materials::surface_count), 0);
         self.materials =
             materials.and_then(|m| m.bindings(&renderer.device, &self.camera, &renderer.material));
-        if renderer.water_count == 0 {
+        // The next frame binds the images of the new scene.
+        self.behind = None;
+        if !renderer.mirrors() {
             self.reflection = None;
         }
     }
@@ -176,12 +194,12 @@ impl View {
 
     pub fn target_bytes(&self) -> u64 {
         let texels = |size: wgpu::Extent3d| u64::from(size.width) * u64::from(size.height);
-        // Color and depth texels both take four bytes.
-        4 * (self.depth.as_ref().map_or(0, |(size, _)| texels(*size))
-            + self.target.as_ref().map_or(0, |target| texels(target.size))
-            + self.behind.as_ref().map_or(0, |behind| texels(behind.size))
-            + 2 * self.reflection.as_ref().map_or(0, |r| texels(r.size))
-            + 2 * self.effect.as_ref().map_or(0, |e| texels(e.size)))
+        4 * self.depth.as_ref().map_or(0, |(size, _)| texels(*size))
+            + self.target.as_ref().map_or(0, |target| target.bytes)
+            + self.color_bytes * self.behind.as_ref().map_or(0, |behind| texels(behind.size))
+            + (4 + self.color_bytes)
+                * (self.reflection.as_ref().map_or(0, |r| texels(r.size))
+                    + self.effect.as_ref().map_or(0, |e| texels(e.size)))
             + self.outline.as_ref().map_or(0, outline::Mask::bytes)
     }
 
@@ -190,15 +208,37 @@ impl View {
         &mut self,
         renderer: &Renderer,
         game: &Session,
-        eye: Vec3,
+        sight: lod::Sight,
         view: Mat4,
         projection_y: f32,
     ) -> u64 {
+        let eye = sight.eye;
         self.next_transforms.clear();
         self.next_transforms.push([0., 0., 0., 0., 1.]);
         let scene = &game.project.scenes[&game.frame.scene];
         self.selected.clear();
         self.instances.fill(0..0);
+        self.culled = 0;
+        let occluders: Vec<_> = renderer
+            .occluders
+            .iter()
+            .filter(|(_, bounds)| bounds.beyond_near(eye, sight.forward))
+            .collect();
+        let hidden = |entity: Option<usize>, batch: usize, transform: [f32; 5]| {
+            let batch = &renderer.actors[batch];
+            if occluders.is_empty() || batch.skin_entity.is_some() {
+                return false;
+            }
+            let mesh = game
+                .assets
+                .mesh(&batch.asset)
+                .expect("resident occlusion mesh");
+            let bounds = *batch.bounds.get_or_init(|| lod::Bounds::from_mesh(mesh));
+            occluders.iter().any(|(id, box_bounds)| {
+                Some(*id) != entity
+                    && bounds.hidden_by(*box_bounds, sight, transform, scene.foliage_wind.abs())
+            })
+        };
         for (plan, screen_level) in renderer.actor_plans.iter().zip(&mut self.levels) {
             let entity = &scene.entities[plan.entity];
             if !game.frame.entity_active(&entity.id) {
@@ -206,25 +246,30 @@ impl View {
             }
             let ([x, y, z], yaw) = game.shown_actor(entity);
             let (sin, cos) = yaw.to_radians().sin_cos();
-            let position = Vec3::new(x, y, z);
-            let level = if let Some(bounds) = &plan.screen_bounds {
-                let height = bounds.projected_height(view, projection_y, position, sin, cos);
-                *screen_level = lod::screen_level(&plan.meshes.alternatives, height, *screen_level);
-                *screen_level
-            } else {
-                plan.meshes.by_distance(position.distance_squared(eye))
-            };
+            let transform = [x, y, z, sin, cos];
+            let level = plan.level(transform, sight, view, projection_y, screen_level);
             let frame = game.frame.frames.get(&entity.id).map_or(0, |f| *f as usize);
             let batch = plan.meshes.batch(level, frame);
             self.instances[batch].end += 1;
-            self.selected
-                .push((Some(plan.entity), batch, [x, y, z, sin, cos]));
+            self.selected.push((
+                Some(plan.entity),
+                batch,
+                transform,
+                hidden(Some(plan.entity), batch, transform),
+            ));
         }
         let mut walkers = Vec::new();
         for plan in &renderer.crowd_plans {
             let crowd = &scene.crowds[&plan.id];
             let (count, tick) = game.shown_crowd(&plan.id, crowd);
-            for index in 0..count {
+            let placed = game.frame.crowd_figures.get(&plan.id);
+            for index in 0..placed.map_or(0, |figures| figures.len()) {
+                let figure = game.shown_figure(&plan.id, index);
+                let figure = figure.expect("a placed figure");
+                walkers.push((plan, figure.pose(crowd, index), 0.));
+            }
+            // Placed figures replace those that walk along the paths.
+            for index in 0..if placed.is_some() { 0 } else { count } {
                 walkers.push((
                     plan,
                     crowd.pose(index, tick),
@@ -244,7 +289,9 @@ impl View {
             let ([x, y, z], [east, south]) = (pose.position, pose.facing);
             self.instances[batch].end += 1;
             // Meshes face negative Z, and a yaw of 90 degrees faces positive X.
-            self.selected.push((None, batch, [x, y, z, east, -south]));
+            let transform = [x, y, z, east, -south];
+            self.selected
+                .push((None, batch, transform, hidden(None, batch, transform)));
         }
         let mut offset = 1;
         for instances in &mut self.instances {
@@ -253,13 +300,21 @@ impl View {
             offset += count;
         }
         self.next_transforms.resize(offset as usize, [0.; 5]);
-        for &(entity, batch, transform) in &self.selected {
-            let range = &mut self.instances[batch];
-            if let (Some(highlight), Some(entity)) = (&mut self.highlight, entity) {
-                highlight.place_actor(renderer, game, entity, batch, range.end, transform);
+        for hidden in [false, true] {
+            for &(entity, batch, transform, _) in
+                self.selected.iter().filter(|item| item.3 == hidden)
+            {
+                let range = &mut self.instances[batch];
+                if !hidden && let (Some(highlight), Some(entity)) = (&mut self.highlight, entity) {
+                    highlight.place_actor(renderer, game, entity, batch, range.end, transform);
+                }
+                self.next_transforms[range.end as usize] = transform;
+                range.end += 1;
+                self.culled += u32::from(hidden);
             }
-            self.next_transforms[range.end as usize] = transform;
-            range.end += 1;
+            if !hidden {
+                self.visible_instances.clone_from(&self.instances);
+            }
         }
         let mut dirty_start = None;
         let mut uploaded = 0_u64;
@@ -313,36 +368,24 @@ impl View {
             self.depth = Some((size, depth(&renderer.device, size)));
         }
         let covers = size.width == surface.width && size.height == surface.height;
-        if camera.grid.is_none() && camera.world && covers {
+        if scene.graphics.post.is_none() && camera.grid.is_none() && camera.world && covers {
             self.target = None;
         } else if self.target.as_ref().is_none_or(|t| t.size != size) {
             let compositor = renderer.compositor.as_ref().expect("prepared compositor");
             self.target = Some(compositor.target(&renderer.device, renderer.format, size));
         }
 
-        let (eye, direction) = game.shown_camera(camera);
+        let shown = game.shown_camera(camera, layout.viewport);
+        let (eye, direction) = (shown.eye, shown.direction);
+        let sight = lod::Sight::new(eye, direction, shown.lens);
         let aspect = size.width as f32 / size.height as f32;
-        let baseline = camera
-            .vertical_fov
-            .or(scene.vertical_fov)
-            .unwrap_or(65.)
-            .to_radians();
-        let desired = match camera.grid {
-            Some(grid) if matches!(grid.lock, PixelLock::Width) => {
-                let base_aspect = grid.width as f32 / grid.height as f32;
-                2. * ((baseline * 0.5).tan() * base_aspect / aspect).atan()
+        let projection = match shown.lens {
+            Lens::Perspective(fov) => Mat4::perspective_rh(fov, aspect, lod::NEAR, shown.far),
+            Lens::Orthographic(height) => {
+                let (x, y) = (height * aspect * 0.5, height * 0.5);
+                Mat4::orthographic_rh(-x, x, -y, y, lod::NEAR, shown.far)
             }
-            _ => baseline,
         };
-        // The scene's minimum keeps gameplay visible on portrait displays.
-        let minimum = if camera.main {
-            scene.min_horizontal_fov.to_radians()
-        } else {
-            0.
-        };
-        let required = 2. * ((minimum * 0.5).tan() / aspect).atan();
-        let vertical_fov = desired.max(required).min(150_f32.to_radians());
-        let projection = Mat4::perspective_rh(vertical_fov, aspect, lod::NEAR, FAR);
         let view_matrix = Mat4::look_to_rh(eye, direction, Vec3::Y);
         let matrix = projection * view_matrix;
         self.highlight = camera
@@ -350,11 +393,48 @@ impl View {
             .then(|| outline::Highlight::new(renderer, game, matrix))
             .flatten();
         let uploaded = if camera.world {
-            self.prepare_instances(renderer, game, eye, view_matrix, projection.y_axis.y)
+            let uploaded =
+                self.prepare_instances(renderer, game, sight, view_matrix, projection.y_axis.y);
+            self.hidden_static.clear();
+            if !renderer.occluders.is_empty() {
+                self.hidden_static
+                    .extend(renderer.static_parts.iter().map(|part| {
+                        let entity = &scene.entities[part.entity];
+                        let shape = &entity.components;
+                        let bounds = part.bounds.get_or_init(|| {
+                            shape
+                                .asset
+                                .as_deref()
+                                .and_then(|asset| game.assets.mesh(asset))
+                                .map_or_else(
+                                    || {
+                                        lod::Bounds::from_box(
+                                            Vec3::ZERO,
+                                            shape.bounds.unwrap_or_default().into(),
+                                        )
+                                    },
+                                    lod::Bounds::from_mesh,
+                                )
+                        });
+                        let [x, y, z] = frame.scene_position(entity);
+                        renderer.occluders.iter().any(|(id, box_bounds)| {
+                            *id != part.entity
+                                && box_bounds.beyond_near(eye, direction)
+                                && bounds.hidden_by(
+                                    *box_bounds,
+                                    sight,
+                                    [x, y, z, 0., 1.],
+                                    scene.foliage_wind.abs(),
+                                )
+                        })
+                    }));
+                self.culled += self.hidden_static.iter().filter(|&&hidden| hidden).count() as u32;
+            }
+            uploaded
         } else {
             0
         };
-        let uniforms = renderer.uniforms(scene, frame.tick, matrix, eye, size.height);
+        let uniforms = renderer.uniforms(scene, frame.tick, matrix, sight, size.height);
         renderer
             .queue
             .write_buffer(&self.camera, 0, bytemuck::cast_slice(&uniforms));
@@ -379,7 +459,8 @@ impl View {
                 ));
             }
             let effect = self.effect.as_ref().expect("view effect");
-            effect.prepare(&renderer.queue, volume, !renderer.srgb_attachment);
+            let encoded = !renderer.srgb_attachment;
+            effect.prepare(&renderer.queue, volume, encoded, shown.far, sight);
         } else {
             self.effect = None;
         }
@@ -399,8 +480,10 @@ impl View {
         Ok((
             Shot {
                 layout,
-                eye,
+                sight,
                 matrix,
+                view_matrix,
+                projection_y: projection.y_axis.y,
                 uniforms,
             },
             uploaded,
@@ -409,11 +492,20 @@ impl View {
 }
 
 impl Renderer {
-    fn uniforms(&self, scene: &Scene, tick: u64, matrix: Mat4, eye: Vec3, height: u32) -> Uniforms {
+    fn uniforms(
+        &self,
+        scene: &Scene,
+        tick: u64,
+        matrix: Mat4,
+        sight: lod::Sight,
+        height: u32,
+    ) -> Uniforms {
         let light = &scene.lighting;
         let mut uniforms = [[0_f32; 4]; 12];
         uniforms[..4].copy_from_slice(&matrix.to_cols_array_2d());
-        uniforms[4] = eye.extend(1.).to_array();
+        // A direction from everywhere, instead of a place, has no w.
+        let w = if sight.parallel { 0. } else { 1. };
+        uniforms[4] = sight.eye.extend(w).to_array();
         uniforms[5][..3].copy_from_slice(&light.ambient);
         uniforms[6][..3].copy_from_slice(&light.sunlight);
         uniforms[7] = Vec3::from_array(light.direction)
@@ -445,7 +537,16 @@ impl Renderer {
     }
 
     fn reflection_plane(&self, scene: &Scene) -> Option<f32> {
-        scene.water_reflection_y.filter(|_| self.water_count > 0)
+        scene.water_reflection_y.filter(|_| self.mirrors())
+    }
+
+    /// Whether engine water or a game material shows the planar reflection.
+    fn mirrors(&self) -> bool {
+        self.water_count > 0
+            || self
+                .materials
+                .as_ref()
+                .is_some_and(materials::Materials::reads_reflection)
     }
 
     /// Draw the cameras from back to front. The first one clears the output.
@@ -460,22 +561,45 @@ impl Renderer {
         let scene = &game.project.scenes[&game.frame.scene];
         let direct = |camera: &SceneView| {
             let size = camera.layout(surface).viewport;
-            camera.grid.is_none()
+            scene.graphics.post.is_none()
+                && camera.grid.is_none()
                 && camera.world
                 && size.width == surface.width
                 && size.height == surface.height
         };
         if self.compositor.is_none() && !scene.views.iter().all(direct) {
-            self.compositor = Some(Compositor::new(&self.device, self.format));
+            self.compositor = Some(Compositor::new(&self.device, self.output_format));
+        }
+        let pattern = scene.play_area.as_ref();
+        let pattern = pattern.and_then(|area| area.pattern.as_deref());
+        let kept = |old: &compositor::Pattern| {
+            self.pattern_revision == game.project.revision
+                && pattern.is_some_and(|asset| old.shows(asset))
+        };
+        if !self.pattern.as_ref().is_some_and(kept) {
+            if let Some(old) = self.pattern.take() {
+                self.fences.retired_bytes += old.bytes;
+            }
+            if let Some(asset) = pattern
+                && let Some(image) = game.assets.image(asset)
+                && let Some(compositor) = &self.compositor
+            {
+                self.pattern = Some(compositor.pattern(&self.device, &self.queue, asset, image));
+                self.pattern_revision.clone_from(&game.project.revision);
+            }
         }
         if !game.frame.highlight.is_empty() {
             self.prepare_outliner(&game.project, scene)?;
         }
         let mut shots = Vec::with_capacity(views.len());
         self.instance_upload_bytes = 0;
+        self.occluded_entities = 0;
         for (view, camera) in views.iter_mut().zip(&scene.views) {
             let (shot, uploaded) = view.prepare(self, game, camera, surface)?;
             self.instance_upload_bytes += uploaded;
+            if camera.world {
+                self.occluded_entities += view.culled;
+            }
             shots.push(shot);
         }
         self.prepare_skinned_vertices(game, views);
@@ -490,12 +614,43 @@ impl Renderer {
         let main = scene.views.iter().position(|v| v.main && v.world);
         let caster = main.or_else(|| scene.views.iter().position(|v| v.world));
         let mut submitted = 0;
+        if let Some(index) = caster.filter(|_| {
+            self.solid
+                .as_ref()
+                .is_some_and(|solid| solid.local_lights.has_shadows())
+        }) {
+            submitted += self.cast_local_shadows(
+                &mut encoder,
+                &views[index],
+                shots[index].uniforms,
+                clock.pass(false),
+            );
+        }
         if let Some(index) = caster.filter(|_| self.caster.is_some()) {
             let uniforms = shots[index].uniforms;
             submitted += self
                 .cast_shadows(&mut encoder, &views[index], uniforms, clock.pass(false))
                 .vertices;
         }
+        let area = scene.play_area.as_ref();
+        let area = area.filter(|_| scene.play_region(surface).viewport != surface);
+        let surround = area
+            .zip(self.compositor.as_ref())
+            .zip(self.pattern.as_ref());
+        if let Some(((area, compositor), pattern)) = surround {
+            let output = (output, self.output_format);
+            let clock = clock.pass(false);
+            compositor.surround(
+                &self.queue,
+                &mut encoder,
+                pattern,
+                area,
+                surface,
+                output,
+                clock,
+            );
+        }
+        let surrounded = surround.is_some();
         self.mesh_draw_calls = 0;
         self.mesh_instances = 0;
         for (index, (view, shot)) in views.iter_mut().zip(&shots).enumerate() {
@@ -503,16 +658,34 @@ impl Renderer {
             let last = index + 1 == scene.views.len();
             let image = view.target.as_ref().map(|target| target.color.clone());
             let image = image.as_ref().unwrap_or(output);
-            submitted +=
-                self.draw_view(&mut encoder, scene, camera, view, shot, image, last, &clock);
+            let clock_ends_here = last && view.target.is_none();
+            submitted += self.draw_view(
+                &mut encoder,
+                game,
+                scene,
+                camera,
+                view,
+                shot,
+                image,
+                clock_ends_here,
+                &clock,
+            );
             if let (Some(target), Some(compositor)) = (&view.target, &self.compositor) {
+                compositor.prepare(
+                    &self.queue,
+                    target,
+                    scene.graphics.post.filter(|_| camera.world),
+                    !self.srgb_attachment,
+                    !self.output_format.is_srgb(),
+                );
                 compositor.place(
                     &mut encoder,
                     target,
                     output,
                     shot.layout,
-                    index == 0,
+                    index == 0 && !surrounded,
                     camera.world,
+                    clock.pass(last),
                 );
             }
         }
@@ -524,6 +697,7 @@ impl Renderer {
     fn draw_view(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
+        game: &Session,
         scene: &Scene,
         camera: &SceneView,
         view: &mut View,
@@ -538,7 +712,7 @@ impl Renderer {
         let plane = self.reflection_plane(scene).filter(|_| camera.world);
         let solid = self.solid.as_ref().zip(self.shadows.solid.as_ref());
         let water = self.water.as_ref().zip(self.shadows.water.as_ref());
-        if let (Some(y), Some((solid, shadows)), Some((water, _))) = (plane, solid, water) {
+        if let (Some(y), Some((solid, shadows))) = (plane, solid) {
             let half = wgpu::Extent3d {
                 width: size.width.div_ceil(2),
                 height: size.height.div_ceil(2),
@@ -548,17 +722,21 @@ impl Renderer {
                 view.reflection = Some(Reflection::new(
                     self,
                     &solid.pipeline,
-                    water,
+                    water.map(|(water, _)| water),
                     &view.camera,
                     half,
                 ));
+                view.behind = None;
             }
             let r = view.reflection.as_ref().expect("reflection");
             let mirror = Mat4::from_translation(Vec3::Y * (2. * y))
                 * Mat4::from_scale(Vec3::new(1., -1., 1.));
             let mut uniforms = shot.uniforms;
             uniforms[..4].copy_from_slice(&(shot.matrix * mirror).to_cols_array_2d());
-            uniforms[4] = mirror.transform_point3(shot.eye).extend(1.).to_array();
+            uniforms[4] = mirror
+                .transform_point3(shot.sight.eye)
+                .extend(shot.uniforms[4][3])
+                .to_array();
             uniforms[11][2] = -1.;
             self.queue
                 .write_buffer(&r.camera, 0, bytemuck::cast_slice(&uniforms));
@@ -582,21 +760,33 @@ impl Renderer {
             pass.set_pipeline(&solid.pipeline);
             pass.set_bind_group(1, shadows, &[]);
             pass.set_bind_group(2, &solid.local_lights.bindings, &[]);
+            pass.set_bind_group(
+                3,
+                &self
+                    .production_materials
+                    .as_ref()
+                    .expect("solid surface bindings")
+                    .bindings,
+                &[],
+            );
             submitted += self
-                .geometry(&mut pass, view, &r.geometry, Some(&solid.smooth))
+                .geometry(&mut pass, view, &r.geometry, Some(&solid.smooth), false)
                 .vertices;
         }
 
         let materials = self.materials.as_ref().filter(|_| camera.world);
         let materials = materials.zip(view.materials.as_ref());
         let visible = materials.map_or_else(Default::default, |(materials, _)| {
-            materials.visible(shot.matrix, shot.eye)
+            materials.visible(game, shot, &mut view.material_levels)
         });
         // The world draws into its own image first when a surface reads it.
         let mut behind = None;
         if let (Some(_), Some((materials, _))) = (visible.copy_at, materials) {
-            if view.behind.as_ref().is_none_or(|old| old.size != size) {
-                view.behind = Some(materials.behind(&self.device, size));
+            let mirror = view.reflection.as_ref().map(|r| &r.color);
+            let kept =
+                |old: &materials::Behind| old.size == size && old.mirrored == mirror.is_some();
+            if !view.behind.as_ref().is_some_and(kept) {
+                view.behind = Some(materials.behind(&self.device, size, mirror));
             }
             behind = view.behind.as_ref();
         }
@@ -665,12 +855,21 @@ impl Renderer {
                     pass.set_pipeline(&solid.pipeline);
                     pass.set_bind_group(1, shadows, &[]);
                     pass.set_bind_group(2, &solid.local_lights.bindings, &[]);
-                    let stats = self.geometry(&mut pass, view, material, Some(&solid.smooth));
+                    pass.set_bind_group(
+                        3,
+                        &self
+                            .production_materials
+                            .as_ref()
+                            .expect("solid surface bindings")
+                            .bindings,
+                        &[],
+                    );
+                    let stats = self.geometry(&mut pass, view, material, Some(&solid.smooth), true);
                     submitted += stats.vertices;
                     self.mesh_draw_calls += stats.draws;
                     self.mesh_instances += stats.instances;
                 }
-                let reflected = view.reflection.as_ref().map(|r| &r.water);
+                let reflected = view.reflection.as_ref().and_then(|r| r.water.as_ref());
                 let surface = reflected.or(view.water.as_ref());
                 if let (Some(vertices), Some((water, shadows)), Some(surface)) =
                     (&self.water_vertices, water, surface)
@@ -685,11 +884,12 @@ impl Renderer {
                 if let (Some(water), Some(bindings)) =
                     (&self.patterned_water, &view.patterned_water)
                 {
-                    water.draw(&mut pass, bindings, shot.eye);
+                    water.draw(&mut pass, bindings, shot.sight.eye);
                     submitted += water.count();
                 }
                 if let Some((materials, inputs)) = materials {
                     let part = 0..visible.copy_at.unwrap_or(visible.len());
+                    self.mesh_draw_calls += part.len() as u32;
                     submitted += materials.draw(&mut pass, inputs, None, &visible, part);
                 }
             }
@@ -718,6 +918,7 @@ impl Renderer {
             });
             materials.restore(&mut pass, behind);
             let part = visible.copy_at.unwrap_or_default()..visible.len();
+            self.mesh_draw_calls += part.len() as u32;
             submitted += materials.draw(&mut pass, inputs, Some(behind), &visible, part);
             if let Some(batch) = sprites {
                 batch.draw(&mut pass);
@@ -765,6 +966,10 @@ mod tests {
 
     /// Scene `a` with the given cameras and a scene `b` at full resolution.
     fn start(cameras: Value) -> Result<Session> {
+        start_in(cameras, Value::Null)
+    }
+
+    fn start_in(cameras: Value, play_area: Value) -> Result<Session> {
         let mut atlas = Vec::new();
         let mut encoder = png::Encoder::new(&mut atlas, 8, 8);
         encoder.set_color(png::ColorType::Rgba);
@@ -773,7 +978,7 @@ mod tests {
             .collect();
         encoder.write_header()?.write_image_data(&texels)?;
         let scene = |id: &str, cameras: &Value| {
-            json!({"id":id, "version":1, "gameplay":"render-test", "data":{"probe":"camera-composition"}, "atlas":"atlas", "fixed_camera":true,
+            json!({"id":id, "play_area":play_area, "version":1, "gameplay":"render-test", "data":{"probe":"camera-composition"}, "atlas":"atlas", "fixed_camera":true,
                 "spawn":[0,0,0], "ambient":[0,1,0], "sky":[[0,1,0],[0,0.2,0]],
                 "lighting":{"ambient":[1,1,1],"sunlight":[0,0,0]}, "cameras":cameras,
                 "entities":[{"id":"wall","movable":true,"position":[0,0.55,-3],"components":{"asset":"wall"}}]})
@@ -820,7 +1025,11 @@ capabilities=["presentation"]
     }
 
     fn pixels(cameras: Value) -> Result<Vec<[u8; 4]>> {
-        let image = capture(&start(cameras)?)?;
+        decode(&start(cameras)?)
+    }
+
+    fn decode(game: &Session) -> Result<Vec<[u8; 4]>> {
+        let image = capture(game)?;
         let mut reader = png::Decoder::new(std::io::Cursor::new(image.png)).read_info()?;
         let mut data = vec![0; reader.output_buffer_size().expect("fixture size")];
         reader.next_frame(&mut data)?;
@@ -862,6 +1071,39 @@ capabilities=["presentation"]
 
     #[test]
     #[ignore = "requires an offscreen graphics adapter"]
+    fn both_projections_draw_a_fitted_box_from_edge_to_edge() -> Result<()> {
+        let fit = json!({"area":"board","box":{"center":[0,0.55,-3],"size":[2.6,2,0]}});
+        for lens in ["vertical_fov", "orthographic_height"] {
+            let image = pixels(json!([{"id":"main", lens:40, "fit":fit}]))?;
+            // The wall is as high as the display. It leans, so its lower left corner is
+            // at 4 pixels and its upper right one at 316.
+            let wall = |x: usize, y: usize| at(&image, x, y)[0] > 128;
+            for (x, y) in [(8, 236), (160, 2), (160, 120), (160, 237), (311, 3)] {
+                assert!(wall(x, y), "{lens} at {x},{y}");
+            }
+            for (x, y) in [(1, 236), (60, 3), (260, 236), (318, 3)] {
+                assert!(!wall(x, y), "{lens} at {x},{y}");
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires an offscreen graphics adapter"]
+    fn a_fitted_rectangle_scales_the_sprites() -> Result<()> {
+        // The sprite of 8 by 8 pixels grows to the height of the display.
+        let image = pixels(json!([
+            {"id":"main","world":false,"fit":{"area":"board","rect":[4,4,8,8]}},
+        ]))?;
+        for (x, y) in [(42, 2), (42, 237), (155, 120)] {
+            assert_eq!(at(&image, x, y), [0, 0, 255, 255], "{x},{y}");
+        }
+        assert_ne!(at(&image, 37, 120)[2], 255);
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires an offscreen graphics adapter"]
     fn pixel_sprites_show_the_realistic_camera_behind_them() -> Result<()> {
         let backdrop = pixels(json!([{"id":"back","main":true}]))?;
         let both = pixels(json!([
@@ -880,6 +1122,32 @@ capabilities=["presentation"]
         // The wall keeps the full resolution of the display.
         let row = |image: &[[u8; 4]]| (60..320).map(|x| at(image, x, 120)).collect::<Vec<_>>();
         assert_eq!(row(&both), row(&backdrop));
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires an offscreen graphics adapter"]
+    fn a_play_area_repeats_its_pattern_beside_the_cameras() -> Result<()> {
+        // The area covers x from 100 to 220. The atlas is opaque blue on its left
+        // half, and one repetition is 60 pixels wide and high.
+        let area = |pattern: Value| -> Result<_> {
+            let game = start_in(json!([]), json!({"max_aspect":[1,2],"pattern":pattern}))?;
+            let view = game.frame.viewport;
+            assert_eq!([view.width, view.height], [120, 240]);
+            decode(&game)
+        };
+        let plain = area(Value::Null)?;
+        let tiled = area(json!("atlas"))?;
+        for y in [0, 100, 239] {
+            for x in [0, 99, 220, 319] {
+                assert_eq!(at(&plain, x, y), [0, 0, 0, 255], "bar at {x},{y}");
+                assert_eq!(at(&tiled, x, y), [0, 0, 255, 255], "pattern at {x},{y}");
+            }
+            for x in 100..220 {
+                assert_eq!(at(&plain, x, y), at(&tiled, x, y), "scene at {x},{y}");
+                assert!(at(&plain, x, y)[1] > 40, "scene at {x},{y}");
+            }
+        }
         Ok(())
     }
 

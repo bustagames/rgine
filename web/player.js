@@ -4,8 +4,9 @@ import {errorWindow} from "./errors.js";
 import {queuePointer, validateControls, virtualControls} from "./controls.js";
 import {soundMemory} from "./sounds.js";
 import {scaleHud, setUiScale} from "./ui-scale.js";
+import {followOrientation} from "./turn-hint.js";
 import {counter, hidePageLoading, pageLoading, phases} from "./loading.js";
-import {openMedia, plaintextAddress, prepare, preload, readBody, transfer} from "./stream.js";
+import {bundleFormat, openMedia, plaintextAddress, prepare, preload, readBody, transfer} from "./stream.js";
 
 const canvas = document.querySelector("canvas");
 const hud = document.querySelector("main");
@@ -18,7 +19,7 @@ safeProbe.style.cssText = "position:fixed;left:0;top:0;width:0;height:0;box-sizi
     "var(--rgine-safe-bottom) var(--rgine-safe-left)";
 document.body.append(safeProbe);
 const allowedTags = new Set("div section span button strong em br p h1 h2 h3 small label output style".split(" "));
-const allowedAttributes = new Set("style class data-action data-bind data-capture data-release data-visible data-move data-stick data-deadzone data-floating data-button data-look data-l10n data-locale data-presentation data-prompt data-player data-controls data-fake-reward data-fake-review data-service-diagnostic data-safe-area data-image data-opacity data-reference data-shift data-selectable aria-label aria-live role".split(" "));
+const allowedAttributes = new Set("style class data-action data-bind data-capture data-release data-visible data-move data-stick data-deadzone data-floating data-button data-look data-l10n data-locale data-presentation data-prompt data-player data-controls data-fake-reward data-fake-review data-service-diagnostic data-safe-area data-camera-area data-image data-opacity data-reference data-shift data-selectable aria-label aria-live role".split(" "));
 const OPEN_CONTROLS = "open controls";
 const fakeRewardStatuses = new Set(["accepted", "confirmed", "cancelled", "closed", "failed", "unavailable"]);
 const fakeReviewStatuses = new Set(["accepted", "cancelled", "closed", "failed", "unavailable"]);
@@ -38,6 +39,9 @@ function parseHud(bytes, actions, localization) {
                 node.parentElement?.closest("[data-safe-area]")) {
                 throw Error("data-safe-area requires a non-nested div or section");
             }
+        }
+        if (node.hasAttribute("data-camera-area") && !/^[A-Za-z0-9_:.-]{1,128}$/.test(node.dataset.cameraArea)) {
+            throw Error("data-camera-area needs a name of letters, digits, _, :, - or .");
         }
         if (node.hasAttribute("data-locale")) {
             if (node.localName !== "button") throw Error("data-locale must be set on a button");
@@ -92,6 +96,27 @@ function localizeHud(root, localization, selectedTag) {
     }
 }
 
+// Values that the page's address gives to the parameters in game.toml. The hash
+// wins over the query. Other names belong to the page or to whoever linked it.
+const MAX_PARAMETER_BYTES = 1024;
+function addressParameters(declared = []) {
+    const {search, hash} = new URL(location.href);
+    const found = new Map();
+    for (const part of [search, hash]) {
+        const values = new URLSearchParams(part.slice(1));
+        for (const name of declared) {
+            const value = values.get(name);
+            if (value === null) continue;
+            if (new TextEncoder().encode(value).length > MAX_PARAMETER_BYTES) {
+                console.warn(`The address parameter ${name} is too long, so the game does not receive it`);
+            } else {
+                found.set(name, value);
+            }
+        }
+    }
+    return Object.fromEntries([...found].sort(([a], [b]) => a < b ? -1 : 1));
+}
+
 async function fetchFile(path) {
     const response = await fetch(path);
     if (!response.ok) throw new Error("Could not load " + path);
@@ -118,8 +143,11 @@ const errors = errorWindow({
         if (host.game && !host.panic) {
             details = host.game.failure_report(code, message, BigInt(count), navigator.userAgent, trace);
         } else {
-            const {buildId = "unknown", buildProfile = "development", revision = "unknown", engine} = host.project ?? {};
+            const {buildId = "unknown", buildProfile = "development", revision = "unknown", engine,
+                target, applicationVersion, buildNumber} = host.project ?? {};
             details = [`${code}: ${message}`, `Occurrences: ${count}`, `Build: ${buildId} (${buildProfile})`,
+                ...(target ? [`Target: ${target}`] : []),
+                ...(applicationVersion ? [`Version: ${applicationVersion}${buildNumber ? ` (${buildNumber})` : ""}`] : []),
                 `Project: ${revision}`, `Engine: ${engine?.commit ?? "unknown"}`,
                 `Platform: web, ${navigator.userAgent}`,
                 ...host.position ? [host.position] : [], ...trace ? ["Stack:", trace] : []].join("\n");
@@ -177,6 +205,7 @@ async function start() {
     ready.catch(() => {});
     let project = await (await fetchFile("project.json")).json();
     host.project = project;
+    bundleFormat(project);
     document.title = project.name;
     if (project.versionLabel) {
         const label = document.createElement("small");
@@ -187,6 +216,13 @@ async function start() {
     const requestedLocale = new URL(location.href).searchParams.get("locale");
     const queryLocale = project.localization?.locales[requestedLocale] ? requestedLocale : undefined;
     let selectedLocale = queryLocale ?? project.localization?.default;
+    const parameters = addressParameters(project.parameters);
+    const launched = Object.keys(parameters).length > 0;
+    // A new hash does not load the page again, so do it for the game.
+    const linked = JSON.stringify(parameters);
+    window.addEventListener("hashchange", () => {
+        if (JSON.stringify(addressParameters(project.parameters)) !== linked) location.reload();
+    });
     function validateMedia(doc, name, bytes) {
         if (Object.entries(doc.assets).some(([id,asset])=>id.startsWith("ui-") && asset.path===name)) {
             parseHud(bytes,doc.actions,doc.localization);
@@ -197,7 +233,7 @@ async function start() {
     // The player and the first scene arrive together, so they share one count.
     // The preview names no size, but its server does.
     const playerBytes = project.playerBytes ?? Number((await wasm).headers.get("content-length"));
-    received = counter(playerBytes + project.stream.bootstrapBytes, phase(.8));
+    received = counter(playerBytes + project.stream.bootstrapBytes, phase(launched ? .5 : .8));
     received(early);
     const game = await prepare(project,project.stream.bootstrap,validateMedia,
         async (files,index,decoded)=>{
@@ -256,7 +292,8 @@ async function start() {
         }
     }
     const lifecycle = [];
-    function advance(input) {
+    // `report` shows a transfer on the page's own indicator, which is still visible.
+    function advance(input, report) {
         const serialized = JSON.stringify(input);
         try {
             game.step(serialized);
@@ -267,7 +304,7 @@ async function start() {
             if (!error.assetPaths?.length) throw error;
             pending = new AbortController();
             canvas.dataset.loading = "true";
-            return transfer(game,project,serialized,error,validateMedia,pending).finally(()=>{
+            return transfer(game,project,serialized,error,validateMedia,pending,report).finally(()=>{
                 pending = undefined;
                 delete canvas.dataset.loading;
             });
@@ -330,6 +367,16 @@ async function start() {
             if (verbose && error.code) restoreError = error;
         }
     }
+    if (launched) {
+        // The tick was rolled back if it fails, so the game starts without its link.
+        try {
+            await advance({parameters}, phase);
+        } catch (error) {
+            if (error instanceof WebAssembly.RuntimeError) throw error;
+            console.warn("The game rejected the parameters in the address", error);
+            if (verbose && error.code) restoreError ??= error;
+        }
+    }
     canvas.dataset.backend = game.backend();
     delete status.dataset.state;
     status.hidden = true;
@@ -347,7 +394,10 @@ async function start() {
     const look = [0, 0];
     let viewport;
     let pixelViews;
+    let hasPlayArea = false;
     let pixelRatio;
+    // Areas that moved since the last tick, for its input.
+    let cameraAreas = {};
     let audio;
     let lastSoundEvent;
     let music;
@@ -389,7 +439,10 @@ async function start() {
             canvas.height = size(canvas.clientHeight, Math.min(ratio, 2));
         }
         pixelRatio = ratio;
-        setUiScale(game.ui_scale(viewport.width, viewport.height));
+        const region = game.play_region(viewport.width, viewport.height, new Uint32Array(safe));
+        hasPlayArea = !!region;
+        const [, , hudWidth, hudHeight] = region ?? [0, 0, viewport.width, viewport.height];
+        setUiScale(game.ui_scale(hudWidth, hudHeight), region);
         const hudScale = pixelViews ? ratio : canvas.width / Math.max(1, canvas.clientWidth);
         game.set_hud_insets(...safe.map(value => Math.round(value * hudScale)), hudScale);
     }
@@ -591,6 +644,13 @@ async function start() {
             if (event.code==="Escape") pending.abort();
             return;
         }
+        // Native HTML activation owns Enter and Space on a focused HUD button.
+        if ((hud.contains(event.target) || canvasControls.contains(event.target)) &&
+            event.target.closest?.("button") &&
+            ["Enter", "NumpadEnter", "Space"].includes(event.code)) {
+            if (!event.repeat) activateAudio();
+            return;
+        }
         const used = game.input_key(event.code, event.key, true, event.repeat);
         if (used && inputMenu) event.preventDefault();
         if (["Space","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(event.code)) event.preventDefault();
@@ -633,7 +693,30 @@ async function start() {
     for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
         hud.addEventListener(type, event => held.delete(event.pointerId));
     }
+    function selectHudLocale(tag) {
+        selectedLocale = tag;
+        game.set_hud_locale(selectedLocale);
+        localizeHud(hud, project.localization, selectedLocale);
+        for (const button of canvasControls.querySelectorAll("[data-rgine-locale]")) {
+            button.setAttribute("aria-pressed", String(button.dataset.rgineLocale === selectedLocale));
+        }
+        if (saves) saves.replace("locale", 2, {tag:selectedLocale}).catch(saveError);
+    }
+    const canvasControls = document.querySelector("#canvas-controls");
+    canvasControls.addEventListener("click", event => {
+        if (pending || errors.open || host.stopped) return;
+        const button = event.target.closest("[data-rgine-canvas-button]");
+        if (!button) return;
+        if (event.detail > 0) button.blur();
+        activateAudio();
+        if (button.dataset.rgineLocale) selectHudLocale(button.dataset.rgineLocale);
+        else if ("rgineControls" in button.dataset) inputMenu?.show();
+        else if (button.dataset.rgineAction) action(button.dataset.rgineAction);
+    });
     hud.addEventListener("click", event => {
+        // A button keeps the focus only when the keyboard pressed it. After a
+        // click, Space and Enter belong to the game again.
+        if (event.detail > 0) event.target.closest("button")?.blur();
         const fakeReward = event.target.closest("button[data-fake-reward]");
         if (fakeReward) {
             if (pendingReward && serviceCallbacks.length < 16) {
@@ -652,10 +735,7 @@ async function start() {
         }
         const locale = event.target.closest("[data-locale]");
         if (locale) {
-            selectedLocale = locale.dataset.locale;
-            game.set_hud_locale(selectedLocale);
-            localizeHud(hud, project.localization, selectedLocale);
-            if (saves) saves.replace("locale", 2, {tag:selectedLocale}).catch(saveError);
+            selectHudLocale(locale.dataset.locale);
             return;
         }
         if (event.target.closest("[data-controls]")) {
@@ -770,6 +850,46 @@ async function start() {
     let freesMouse = false;
     const showsAny = selector => [...hud.querySelectorAll(selector)].some(element => !element.closest("[hidden]"));
 
+    function updateCanvasButtons() {
+        const serialized = game.take_hud_buttons();
+        if (serialized === undefined || !canvasHud) return;
+        const visible = JSON.parse(serialized);
+        const buttons = new Map([...canvasControls.querySelectorAll("[data-rgine-canvas-button]")]
+            .map(button => [button.dataset.rgineCanvasButton, button]));
+        const sx = canvas.clientWidth / canvas.width;
+        const sy = canvas.clientHeight / canvas.height;
+        for (const [position, control] of visible.entries()) {
+            const button = buttons.get(control.id) ?? document.createElement("button");
+            buttons.delete(control.id);
+            button.type = "button";
+            button.dataset.rgineCanvasButton = control.id;
+            button.setAttribute("aria-label", control.label);
+            if (control.locale) {
+                button.dataset.rgineLocale = control.locale;
+                button.setAttribute("aria-pressed", String(control.locale === selectedLocale));
+            } else {
+                delete button.dataset.rgineLocale;
+                button.removeAttribute("aria-pressed");
+            }
+            if (control.controls) {
+                button.dataset.rgineControls = "";
+                delete button.dataset.rgineAction;
+            } else if (control.action) {
+                button.dataset.rgineAction = control.action;
+                delete button.dataset.rgineControls;
+            } else {
+                delete button.dataset.rgineAction;
+                delete button.dataset.rgineControls;
+            }
+            const [x, y, w, h] = control.rect;
+            Object.assign(button.style, {left:`${x * sx}px`, top:`${y * sy}px`,
+                width:`${w * sx}px`, height:`${h * sy}px`});
+            const existing = canvasControls.children[position] ?? null;
+            if (existing !== button) canvasControls.insertBefore(button, existing);
+        }
+        for (const button of buttons.values()) button.remove();
+    }
+
     function show(frame) {
         pendingReward = frame.services?.rewardedAds;
         pendingReview = frame.services?.reviewPrompts;
@@ -783,17 +903,20 @@ async function start() {
                 for (const id of sounds.ids) if (!owned.has(id)) sounds.drop(id);
             }
             scene = frame.scene;
+            cameraAreas = {};
+            followOrientation(game.rotation_hint());
             canvasHud = engineHud;
-            // The next scene can use another view style.
-            if (pixelViews !== game.has_pixel_views()) resize();
+            // The next scene can use another view style or play area.
+            if (pixelViews !== game.has_pixel_views() || hasPlayArea || game.has_play_area()) resize();
             const layout = game.payload("ui-" + scene);
             hud.replaceChildren();
+            canvasControls.replaceChildren();
             if (layout && !canvasHud) {
                 const content = parseHud(layout, project.actions, project.localization);
                 if (content.querySelector("[data-opacity],[data-reference],[data-shift]")) {
                     throw Error(`The HUD of ${scene} uses data-opacity, data-reference or data-shift with markup or CSS the engine canvas does not support`);
                 }
-                if (game.ui_scale(1, 1) !== undefined) scaleHud(content);
+                if (hasPlayArea || game.ui_scale(1, 1) !== undefined) scaleHud(content);
                 hud.append(content);
             }
             showImages();
@@ -829,6 +952,23 @@ async function start() {
             const text = frame.presentationCue?.text ?? "";
             if (element.textContent !== text) element.textContent = text;
         }
+    }
+
+    // Fit the cameras to the HUD as it is now. An area that does not show keeps its place.
+    function placeCameraAreas() {
+        if (!game.fits_cameras()) return;
+        const found = {};
+        if (!canvasHud) {
+            const page = canvas.getBoundingClientRect();
+            for (const element of hud.querySelectorAll("[data-camera-area]")) {
+                const {left, top, width, height} = element.getBoundingClientRect();
+                if (!width || !height || found[element.dataset.cameraArea] ||
+                    getComputedStyle(element).visibility === "hidden") continue;
+                found[element.dataset.cameraArea] = [(left - page.left) / page.width, (top - page.top) / page.height,
+                    width / page.width, height / page.height];
+            }
+        }
+        Object.assign(cameraAreas, JSON.parse(game.place_camera_areas(JSON.stringify(found))));
     }
 
     function present() {
@@ -914,8 +1054,9 @@ async function start() {
                 }
                 const services = serviceCallbacks.length ? serviceCallbacks.splice(0) : undefined;
                 const loading = step({...input, services,
-                    pointers:pointers.splice(0, 256), viewport, pixel_ratio:viewport && pixelRatio, calendar:Math.floor(Date.now()/1000)});
+                    pointers:pointers.splice(0, 256), viewport, pixel_ratio:viewport && pixelRatio, camera_areas:cameraAreas, calendar:Math.floor(Date.now()/1000)});
                 viewport = undefined;
+                cameraAreas = {};
                 look.fill(0);
                 accumulated -= 1 / 60;
                 if (loading) await loading;
@@ -925,7 +1066,9 @@ async function start() {
             streamSpriteTexture();
             // The display refreshes at its own rate, so show the time since the last tick.
             game.show_between(accumulated * 60);
+            placeCameraAreas();
             game.draw(canvas.width, canvas.height);
+            updateCanvasButtons();
             // The first frame can take long, so cover it until it is there.
             hidePageLoading();
             meter?.end(now);

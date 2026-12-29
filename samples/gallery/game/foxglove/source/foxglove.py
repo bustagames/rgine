@@ -6,7 +6,7 @@ import random
 from pathlib import Path as _GalleryPath
 import sys as _gallery_sys
 _gallery_sys.path.insert(0, str(_GalleryPath(__file__).resolve().parents[2] / "shared/source"))
-from pixels import CREAM, FOX, GOLD, NIGHT, Sheet, base, fox, mix, tilemap, write_scene
+from pixels import CREAM, GOLD, NIGHT, Sheet, base, cat, mix, tilemap, write_scene
 
 T, COLUMNS = 16, 32
 WIDE, DEEP = 80, 56
@@ -273,15 +273,11 @@ def art():
 
 def sprites(sheet):
     cell = lambda i, y=96: sheet.area(i * 16, y, 16, 16)
-    for i in range(2):  # 0..7 fox: down, up, right, left
-        fox(cell(i), 0, 0, i)
-        fox(cell(2 + i), 0, 0, i)
-        for y in range(3, 9):  # from behind there is no face
-            for x in range(3, 13):
-                if sheet.get(x, y)[3] and sheet.get(x, y)[:3] != tuple(bytes.fromhex(NIGHT)) or 4 < x < 11 and 4 < y < 8:
-                    sheet.dot(x, y, FOX["o"] if (x + y) % 5 else FOX["s"])
-        fox(cell(4 + i), 0, 0, 0 if i == 0 else 2)
-        fox(cell(6 + i), 0, 0, 0 if i == 0 else 2, True)
+    for i in range(2):  # 0..7 cat: down, up, right, left
+        cat(cell(i), 0, 0, i)
+        cat(cell(2 + i), 0, 0, 4 + i)
+        cat(cell(4 + i), 0, 0, 0 if i == 0 else 2)
+        cat(cell(6 + i), 0, 0, 0 if i == 0 else 2, True)
 
     def slime(i, dark, body, shine, squash):
         cell(i)

@@ -245,6 +245,16 @@ impl Failures {
                     known(&build.build_id),
                     known(&build.engine.commit)
                 )));
+                if let Some(version) = &build.application_version {
+                    log.important(Entry::Line(format!(
+                        "Package: {}, version {version}, build {}, signature {}",
+                        known(&build.application_id),
+                        build
+                            .build_number
+                            .map_or("unknown".to_owned(), |n| n.to_string()),
+                        known(&build.signature),
+                    )));
+                }
                 log.important(Entry::Running(true));
                 failures.log = Some(log);
                 if let Some(details) = crashed {

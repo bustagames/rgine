@@ -61,12 +61,6 @@ impl GameModuleV1 for Physics {
         if let Some(speed) = input.data.as_ref().and_then(|data| data["speed"].as_f64()) {
             state["speed"] = json!(speed);
         }
-        if input.phase != PhaseV1::Step
-            || input.lifecycle == Some(LifecycleV1::Suspend)
-            || input.physics.is_none()
-        {
-            return output(state, vec![]);
-        }
         for hit in events(sim) {
             if hit["kind"] == "sensor_entered" && includes(hit, "zone") {
                 state["entries"] = json!(state["entries"].as_u64().unwrap_or(0) + 1);
@@ -74,6 +68,12 @@ impl GameModuleV1 for Physics {
             if hit["kind"] == "sensor_exited" && state["entries"] == 1 {
                 return output(state, vec![CommandV1::Transition("drop".into())]);
             }
+        }
+        if input.phase != PhaseV1::Step
+            || input.lifecycle == Some(LifecycleV1::Suspend)
+            || input.physics.is_none()
+        {
+            return output(state, vec![]);
         }
         let mut commands = Map::from([(
             "actor".into(),

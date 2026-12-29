@@ -5,6 +5,7 @@ import random
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "shared/source"))
+from cats import BELL, COLLAR, GOLD, GRAY, PINK, PUPIL, WHITE  # noqa: E402
 from shapes import Mesh, linear  # noqa: E402
 
 rng = random.Random(5)
@@ -12,29 +13,36 @@ SAMPLE = "lantern-isles"
 GRASS, SOIL, ROCK = "7cc05a", "a56b47", ["7b6a86", "8d7a94", "a08aa0"]
 
 
-def hero(run=None, lean=0., arms=0., crouch=0., legs=(0, 0)):
-    """The fox. `run` is the phase of the stride."""
-    fur, dark, cream = "f0813a", "5a2f26", "fff0d8"
+def hero(run=None, lean=0., arms=0., crouch=0., legs=(0, 0), reach=None):
+    """The cat. `run` is the phase of the stride. `arms` is one lift for both arms or a pair.
+    The arms swing against the legs, unless `reach` gives how far each one swings forward."""
+    lifts = arms if isinstance(arms, tuple) else (arms, arms)
     swing = math.sin(run * math.tau) * 42 if run is not None else 0
+    bends = legs[0] + swing, legs[1] - swing
+    swings = reach or (-bends[0] * .9, -bends[1] * .9)
     mesh = Mesh()
-    for side, bend in ((-1, legs[0] + swing), (1, legs[1] - swing)):
-        leg = Mesh().round(side * .11, 0, 0, [(.02, .07), (.32, .09)], fur, 7)
-        leg.box(side * .11, 0, -.05, .15, .1, .26, dark)
+    for side, bend, lift, swung in zip((-1, 1), bends, lifts, swings):
+        leg = Mesh().round(side * .11, 0, 0, [(.02, .07), (.32, .09)], WHITE, 7)
+        leg.box(side * .11, 0, -.05, .15, .1, .26, WHITE)
         mesh.add(leg.turned((side * .11, .34, 0), x=bend))
-        arm = Mesh().round(side * .25, .34, 0, [(0, .05), (.27, .06)], fur, 6).ball(side * .25, .33, 0, .07, .07, .07, dark, 6, 4)
-        mesh.add(arm.turned((side * .22, .6, 0), x=-bend * .9, z=side * (12 + arms)))
-    mesh.round(0, .28, 0, [(0, .15), (.1, .22), (.3, .19), (.38, .13)], ["e2723a", fur, fur], 10)
-    mesh.ball(0, .46, -.1, .14, .17, .13, cream, 8, 5)
-    mesh.round(0, .62, 0, [(0, .2), (.05, .23), (.1, .19)], "3f8fd2", 10)
-    mesh.box(.1, .5, .16, .1, .16, .05, "3f8fd2")
-    mesh.ball(0, .86, 0, .24, .21, .22, fur, 10, 7)
-    mesh.ball(0, .79, -.16, .13, .1, .17, cream, 8, 5).ball(0, .82, -.33, .04, .035, .04, dark, 6, 4)
+        arm = Mesh().round(side * .25, .34, 0, [(0, .05), (.27, .06)], WHITE, 6).ball(side * .25, .33, 0, .07, .07, .07, WHITE, 6, 4)
+        mesh.add(arm.turned((side * .22, .6, 0), x=swung, z=side * (12 + lift)))
+    mesh.round(0, .28, 0, [(0, .15), (.1, .22), (.3, .19), (.38, .13)], WHITE, 10)
+    mesh.round(0, .625, 0, [(0, .165), (.02, .19), (.055, .19), (.075, .165)], COLLAR, 10)
+    mesh.ball(0, .61, -.2, .045, .045, .04, BELL, 7, 5)
+    # The coat follows the faces of the head: a white front column is the blaze.
+    head = Mesh().ball(0, .86, 0, .24, .21, .22, WHITE, 10, 7)
+    head.painted(lambda x, y, z: y > (.74 if x > .05 else .82) and (z > 0 or abs(x) > -.32 * z), GRAY)
+    mesh.add(head)
+    mesh.ball(0, .79, -.18, .1, .065, .09, "ffffff", 8, 5).ball(0, .825, -.262, .032, .024, .025, PINK, 6, 4)
     for side in (-1, 1):
-        mesh.ball(side * .1, .89, -.19, .034, .05, .025, "241a1a", 6, 4)
-        ear = Mesh().round(side * .14, .98, .02, [(0, .09), (.24, 0)], fur, 5, .5)
-        ear.round(side * .14, 1.12, .02, [(0, .045), (.11, 0)], dark, 5, .5)
+        mesh.ball(side * .1, .885, -.19, .045, .052, .025, GOLD, 8, 4).ball(side * .1, .885, -.206, .02, .04, .014, PUPIL, 6, 4)
+        ear = Mesh().round(side * .14, .98, .02, [(0, .1), (.2, 0)], GRAY, 5, .5)
+        ear.round(side * .14, 1.01, -.012, [(0, .06), (.11, 0)], PINK, 5, .5)
         mesh.add(ear.turned((side * .14, 1, 0), z=-side * 12))
-    tail = Mesh().ball(0, .46, .42, .13, .13, .26, fur, 8, 6).ball(0, .48, .62, .09, .09, .13, cream, 8, 5)
+    # One plume that swells and closes in a point.
+    plume = [(0, .03), (.12, .1), (.28, .14), (.42, .12), (.54, .06), (.6, 0)]
+    tail = Mesh().round(0, 0, 0, plume, GRAY, 8).turned((0, 0, 0), x=90).moved(0, .43, .14)
     mesh.add(tail.turned((0, .36, .16), x=-24 - swing * .2))
     return mesh.turned((0, .35, 0), x=-lean).moved(y=-crouch, scale=(1 + crouch, 1 - crouch, 1 + crouch))
 

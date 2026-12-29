@@ -28,7 +28,7 @@ serde_json.workspace = true
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 rustybuzz = "0.20"
 subsetter = { version = "0.2", default-features = false, optional = true }
-taffy = { version = "0.17", default-features = false, features = ["std", "taffy_tree", "block_layout", "flexbox", "grid"] }
+taffy = { version = "0.17", default-features = false, features = ["std", "taffy_tree", "content_size", "block_layout", "flexbox", "grid"] }
 unicode-bidi = "0.3"
 
 [dev-dependencies]

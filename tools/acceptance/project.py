@@ -3,9 +3,11 @@ import json
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import tempfile
 import unittest
+import zlib
 
 ROOT = Path(__file__).resolve().parents[2]
 CLI = ROOT / "target/debug" / ("rgine.exe" if os.name == "nt" else "rgine")
@@ -17,6 +19,56 @@ state_version = 1
 scenes = ["stage"]
 capabilities = ["scene-state", "presentation", "checkpoint", "physics", "services"]
 '''
+
+
+def png(width, height, pixels):
+    def chunk(kind, data):
+        return (struct.pack(">I", len(data)) + kind + data
+                + struct.pack(">I", zlib.crc32(kind + data)))
+    rows = b"".join(b"\0" + pixels[i:i+4*width] for i in range(0, len(pixels), 4*width))
+    return (bytes.fromhex("89504e470d0a1a0a")
+            + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+def png_rows(data):
+    """Width, height and the bytes of each row of an eight-bit RGBA image."""
+    width, height = struct.unpack_from(">II", data, 16)
+    offset, compressed = 8, bytearray()
+    while offset < len(data):
+        length = struct.unpack_from(">I", data, offset)[0]
+        if data[offset + 4:offset + 8] == b"IDAT":
+            compressed.extend(data[offset + 8:offset + 8 + length])
+        offset += length + 12
+    lines, stride, rows = zlib.decompress(compressed), width * 4 + 1, []
+    above = bytes(width * 4)
+    for y in range(height):
+        kind, row = lines[y * stride], bytearray(lines[y * stride + 1:(y + 1) * stride])
+        for x in range(len(row) if kind else 0):
+            left, corner = (row[x - 4], above[x - 4]) if x >= 4 else (0, 0)
+            up = above[x]
+            nearest = min((left, up, corner), key=lambda value: abs(left + up - corner - value))
+            row[x] = (row[x] + (left, up, (left + up) // 2, nearest)[kind - 1]) % 256
+        rows.append(bytes(row))
+        above = row
+    return width, height, rows
+
+
+def quads(*parts, normal=(0, 0, 1), tangent=(1, 0, 0, 1)):
+    """An RGM3 mesh with one section per quad. Each part is a material ID and
+    four corners in counter-clockwise order, which take the UVs of a full map."""
+    mesh = b"RGM3" + struct.pack("<I", len(parts))
+    mesh += b"".join(struct.pack("<II", material, 2) for material, _ in parts)
+    corners = ((0, 1), (1, 1), (1, 0), (0, 0))
+    for _, points in parts:
+        for index in (0, 1, 2, 0, 2, 3):
+            mesh += struct.pack("<15f", *points[index], 1, 1, 1, *corners[index], *normal, *tangent)
+    return mesh
+
+
+def solid_png(red, green, blue, size=2):
+    """A square image of one opaque colour."""
+    return png(size, size, bytes([red, green, blue, 255]) * size * size)
 
 
 class ProjectCase(unittest.TestCase):
@@ -140,7 +192,7 @@ rgine-module-api = "1"
             self.build_modules()
             proc = subprocess.run(command, cwd=ROOT, text=True, capture_output=True, timeout=timeout)
         if (args[0] == "export" and "--development" in args and "--host" not in args
-                and "rgine modules build --target" in proc.stderr
+                and "rgine modules build" in proc.stderr
                 and (reject is None or reject not in proc.stderr)):
             target = args[args.index("--target") + 1] if "--target" in args else "web"
             self.build_modules(target)

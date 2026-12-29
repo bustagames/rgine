@@ -5,7 +5,10 @@ use crate::jobs::Progress;
 
 use crate::workspace::{Workspace, atomic_write};
 use anyhow::{Context, Result, ensure};
-use rgine_runtime::{CookProfile, CookTarget, Image, Manifest, Project, Sources, dependencies};
+use rgine_runtime::{
+    CookProfile, CookTarget, Image, Manifest, Project, Sources, dependencies,
+    formats::COOK_INDEX_FORMAT,
+};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -48,9 +51,11 @@ fn texture_variant(
 }
 
 #[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Request {
     pub target: CookTarget,
+    #[serde(default)]
+    pub compare_cache: bool,
 }
 
 pub struct Bundle {
@@ -186,17 +191,74 @@ pub fn run_with_progress(
     target: CookTarget,
     progress: &Progress,
 ) -> Result<Bundle> {
+    let cache = workspace.artifacts()?.join("cache");
+    let mut bundle = run_in_cache(project, target, progress, &cache)?;
+    if let Some(models) = crate::model_import::report(project, &cache)? {
+        bundle.report["models"] = models;
+    }
+    Ok(bundle)
+}
+
+/// Compare the same source revision on an empty and then populated variant cache.
+pub fn compare_cache(
+    workspace: &Workspace,
+    project: &Project,
+    target: CookTarget,
+    progress: &Progress,
+) -> Result<Value> {
+    let temp = tempfile::Builder::new()
+        .prefix("cook-compare-")
+        .tempdir_in(workspace.artifacts()?.join("temp"))?;
+    let mut reports = Vec::with_capacity(2);
+    for phase in ["clean-cook", "incremental-cook"] {
+        progress.step(phase, 0, 0)?;
+        let mut report = run_in_cache(project, target, progress, temp.path())?.report;
+        // The index is removed with this disposable cache.
+        report
+            .as_object_mut()
+            .expect("cook report object")
+            .remove("index");
+        reports.push(report);
+    }
+    let [clean, incremental] = reports.as_slice() else {
+        unreachable!()
+    };
+    ensure!(
+        clean["bundle"] == incremental["bundle"],
+        "clean and incremental cooks produced different indexes: {} and {}",
+        clean["bundle"],
+        incremental["bundle"]
+    );
+    Ok(
+        json!({"kind":"cook-comparison","revision":project.revision,"target":target,"bundle":clean["bundle"],
+        "identical":true,"clean":clean,"incremental":incremental}),
+    )
+}
+
+fn run_in_cache(
+    project: &Project,
+    target: CookTarget,
+    progress: &Progress,
+    cache: &Path,
+) -> Result<Bundle> {
+    let started = std::time::Instant::now();
     progress.step("cook", 0, 0)?;
     project.check_modules(target)?;
     project.check_tier(target)?;
     let (mut manifest, mut sources) = project.cook(target)?;
-    let cache = workspace.artifacts()?.join("cache");
-    let profile = project
+    let default_profile = project
         .manifest
         .cook
         .get(&target)
         .copied()
         .unwrap_or_default();
+    let overrides: BTreeMap<_, _> = project
+        .manifest
+        .assets
+        .values()
+        .filter_map(|asset| Some((asset.path.as_str(), *asset.cook.get(&target)?)))
+        .collect();
+    let profile_for = |path: &str| overrides.get(path).copied().unwrap_or(default_profile);
     let version = importer();
     // Multiple IDs (e.g. UI layouts) can refer to one file. Union their dependency graphs.
     let mut inputs = BTreeMap::<String, BTreeSet<String>>::new();
@@ -215,19 +277,27 @@ pub fn run_with_progress(
     let mut texture_hits = 0;
     let mut texture_bytes = 0u64;
     let total = inputs.len() as u64;
+    let prepared = started.elapsed();
+    let transforming = std::time::Instant::now();
     for (path, ids) in inputs {
         progress.step("cook", variants.len() as u64, total)?;
+        let profile = profile_for(&path);
         let transform = Transform::select(&path, profile);
         let settings = transform.settings(profile);
         let mut graph = BTreeMap::new();
         for id in ids {
             let asset = &manifest.assets[&id];
+            let input_profile = profile_for(&asset.path);
             graph.insert(
                 id,
                 (
                     &asset.dependencies,
                     project.source_hash(&asset.path).to_hex().to_string(),
-                    Transform::select(&asset.path, profile).settings(profile),
+                    Transform::select(&asset.path, input_profile).settings(input_profile),
+                    asset
+                        .path
+                        .ends_with(".png")
+                        .then_some(input_profile.texture_format),
                 ),
             );
         }
@@ -238,7 +308,7 @@ pub fn run_with_progress(
         let input = &project.sources[&path];
         let bytes: Arc<[u8]> = if matches!(transform, Transform::Copy) {
             input.clone()
-        } else if let Some(cached) = lookup(&cache, &key) {
+        } else if let Some(cached) = lookup(cache, &key) {
             hits += 1;
             cached
         } else {
@@ -249,7 +319,7 @@ pub fn run_with_progress(
                 Transform::Copy => unreachable!(),
             }
             .with_context(|| format!("cook {target:?} asset {path}"))?;
-            store(&cache, &key, &output)?;
+            store(cache, &key, &output)?;
             output.into()
         };
         if matches!(transform, Transform::Texture) {
@@ -269,21 +339,26 @@ pub fn run_with_progress(
         }
         source_bytes += input.len() as u64;
         asset_bytes += bytes.len() as u64;
+        let output_hash = if matches!(transform, Transform::Copy) {
+            source.clone()
+        } else {
+            digest(&bytes)
+        };
         variants.insert(
             path.clone(),
             json!({"key":key,"source":source,"inputBytes":input.len(),
-            "outputBytes":bytes.len(),"settings":settings}),
+            "output":output_hash,"outputBytes":bytes.len(),"settings":settings}),
         );
         if path.ends_with(".png") && profile.texture_format.is_some() {
-            let (key, hash, size, hit) = texture_variant(&cache, &version, &bytes)
+            let (key, hash, size, hit) = texture_variant(cache, &version, &bytes)
                 .with_context(|| format!("cook {target:?} KTX2 texture {path}"))?;
             texture_hits += usize::from(hit);
             texture_bytes += size as u64;
-            texture_variants.insert(path.clone(), hash);
+            texture_variants.insert(path.clone(), hash.clone());
             let variant = variants.get_mut(&path).unwrap();
-            variant["fallback"] = json!(digest(&bytes));
+            variant["fallback"] = json!(output_hash);
             variant["texture"] =
-                json!({"container":"ktx2","format":"bc3-srgb","key":key,"bytes":size});
+                json!({"container":"ktx2","format":"bc3-srgb","key":key,"hash":hash,"bytes":size});
         }
         sources.insert(path, bytes);
     }
@@ -293,6 +368,8 @@ pub fn run_with_progress(
         "game.toml".into(),
         toml::to_string(&manifest)?.into_bytes().into(),
     );
+    let transformed = transforming.elapsed();
+    let indexing = std::time::Instant::now();
     // Re-open exactly what a player will receive, including resized atlas metadata.
     let cooked = Project::read_cached(Some(project), |path| {
         sources.get(path).cloned().context("missing cooked file")
@@ -307,7 +384,7 @@ pub fn run_with_progress(
         {
             cooked.source_hash(path).to_hex().to_string()
         } else {
-            store_blob(&cache, bytes)?
+            store_blob(cache, bytes)?
         };
         if let Some(texture) = texture_variants.get(path) {
             portable_files.insert(path, hash);
@@ -325,7 +402,7 @@ pub fn run_with_progress(
             Some((path.clone(), texture_variants.get(path)?.clone()))
         })
         .collect();
-    let mut index = json!({"version":1,"importer":version,"target":target,"files":files,"grids":stream["grids"],"materialGrids":stream["materialGrids"],"variants":variants});
+    let mut index = json!({"version":COOK_INDEX_FORMAT,"importer":version,"target":target,"files":files,"grids":stream["grids"],"materialGrids":stream["materialGrids"],"variants":variants});
     if !portable_files.is_empty() {
         index["portableFiles"] = json!(portable_files);
     }
@@ -334,23 +411,35 @@ pub fn run_with_progress(
     let location = cache.join(format!("{bundle}.json"));
     atomic_write(&location, &data)?;
     ensure!(
-        cooked.manifest.cook.is_empty(),
+        cooked.manifest.cook.is_empty()
+            && cooked
+                .manifest
+                .assets
+                .values()
+                .all(|asset| asset.cook.is_empty()),
         "build settings leaked into runtime manifest"
     );
-    let mut report = json!({"target":target,"revision":project.revision,"profile":profile,"memoryLimits":manifest.memory_limits(target),
+    let mut report = json!({"target":target,"revision":project.revision,"profile":default_profile,"memoryLimits":manifest.memory_limits(target),
         "bootstrapBytes":stream["bootstrapBytes"],"bootstrapFiles":stream["bootstrapFiles"],
         "bundle":bundle,"index":location,"files":files.len(),"assets":variants.len(),
         "sourceAssetBytes":source_bytes,"cookedAssetBytes":asset_bytes,
         "hits":hits,"misses":misses,"copied":variants.len()-hits-misses});
+    let ms = |duration: std::time::Duration| duration.as_secs_f64() * 1000.;
+    report["timingsMs"] = json!({"prepare":ms(prepared),"variants":ms(transformed),
+        "index":ms(indexing.elapsed()),"total":ms(started.elapsed())});
+    let asset_profiles: BTreeMap<_, _> = overrides
+        .into_iter()
+        .filter(|(path, _)| variants.contains_key(*path))
+        .collect();
+    if !asset_profiles.is_empty() {
+        report["assetProfiles"] = json!(asset_profiles);
+    }
     if !texture_variants.is_empty() {
         report["textureVariants"] = json!({"count":texture_variants.len(),"hits":texture_hits,
             "misses":texture_variants.len()-texture_hits,"bytes":texture_bytes});
     }
     if fonts.as_object().is_some_and(|fonts| !fonts.is_empty()) {
         report["fonts"] = fonts;
-    }
-    if let Some(models) = crate::model_import::report(project, &cache)? {
-        report["models"] = models;
     }
     Ok(Bundle {
         stream,
@@ -448,7 +537,13 @@ fn run_test(
         digest(&data) == report["bundle"],
         "invalid cook index digest"
     );
-    let index = serde_json::from_slice(&data)?;
+    let index: Value = serde_json::from_slice(&data)?;
+    ensure!(
+        index["version"] == COOK_INDEX_FORMAT,
+        "unsupported cook index version {}, regenerate the cook cache with the pinned engine",
+        index["version"]
+    );
+    let index = serde_json::from_value(index)?;
     let cache = path.parent().context("missing cache directory")?.to_owned();
     let reads = Arc::new(Mutex::new((0u64, 0u64)));
     let counters = reads.clone();

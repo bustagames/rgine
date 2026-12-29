@@ -97,7 +97,9 @@ async function exercise(page, mode, failure) {
         assert.deepEqual(await checkpoint(page), original, "aborted write changed durable state");
         await page.keyboard.press("r");
         await page.locator('canvas[data-save="saved"]').waitFor();
-        assert.deepEqual(await checkpoint(page), {version:1, payload:progress(fresh)});
+        const {payload:{modules, ...saved}, version} = await checkpoint(page);
+        assert.deepEqual({version, payload:saved}, {version:1, payload:progress(fresh)});
+        assert(modules, "the state of the game modules was not saved");
         await page.reload();
         await canvas.waitFor();
         await openSample(page, 1);

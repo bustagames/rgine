@@ -10,7 +10,7 @@ two-views-pixel = "scenes/board.json"
 
 [assets]
 garden = { path = "assets/garden.rgm" }
-fox = { path = "assets/fox.rgm" }
+cat = { path = "assets/cat.rgm" }
 quest-art = { path = "assets/quest.png" }
 ui-two-views = { path = "ui/views.html" }
 ui-two-views-pixel = { path = "ui/views.html" }

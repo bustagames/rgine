@@ -32,12 +32,16 @@ struct Preview {
     error: Option<String>,
 }
 
-fn player_project(project: &Project) -> Result<Project> {
+fn player_project(project: &Project, entry: Option<&str>) -> Result<Project> {
     let (mut manifest, mut sources) = if project.manifest.model_import.is_some() {
         project.cook(CookTarget::Web)?
     } else {
         (project.manifest.clone(), project.sources.clone())
     };
+    if let Some(scene) = entry {
+        manifest.select_entry(scene)?;
+        manifest.save_id = None;
+    }
     crate::cook::pack_shaders(project, &mut manifest, &mut sources);
     let game = toml::to_string(&manifest)?.into_bytes();
     sources.insert("game.toml".into(), game.into());
@@ -48,7 +52,7 @@ fn player_project(project: &Project) -> Result<Project> {
 }
 
 impl Preview {
-    fn refresh(&mut self, workspace: &Workspace) {
+    fn refresh(&mut self, workspace: &Workspace, entry: Option<&str>) {
         if !self.watched.is_empty()
             && self
                 .watched
@@ -120,7 +124,7 @@ impl Preview {
         }
         // The watch list retains the authoring inputs. The browser receives
         // only compiled models, the shaders its scenes use and the runtime inventory.
-        let player = match player_project(&project) {
+        let player = match player_project(&project, entry) {
             Ok(player) => player,
             Err(error) => {
                 self.error = Some(format!("{error:#}"));
@@ -145,10 +149,11 @@ impl Preview {
         };
         let mut index = json!({
             "stream":stream,
-            "livePreview":true, "name":project.manifest.name, "saveId":project.manifest.save_id,
+            "livePreview":true, "name":project.manifest.name, "saveId":player.manifest.save_id,
             "revision":project.revision, "files":files, "sizes":sizes, "localization":project.manifest.localization,
             "reportEmail":project.manifest.report_email,
-            "assets":player.manifest.assets, "actions":project.manifest.actions
+            "assets":player.manifest.assets, "actions":project.manifest.actions,
+            "parameters":project.manifest.parameters
         });
         if let Some(settings) = &project.manifest.input {
             match settings.resolve(&project.manifest.actions) {
@@ -233,9 +238,9 @@ impl PageLog {
     }
 }
 
-pub fn serve(workspace: Workspace, host: &Path, port: u16) -> Result<()> {
+pub fn serve(workspace: Workspace, host: &Path, port: u16, scene: Option<&str>) -> Result<()> {
     let mut preview = Preview::default();
-    preview.refresh(&workspace);
+    preview.refresh(&workspace, scene);
     if let Some(error) = &preview.error {
         return Err(anyhow!("{error}"));
     }
@@ -279,18 +284,19 @@ pub fn serve(workspace: Workspace, host: &Path, port: u16) -> Result<()> {
             .unwrap_or_default()
             .to_owned();
         let page;
+        let icon;
         let (mime, bytes): (&str, &[u8]) = match path.as_str() {
             "/" | "/index.html" => {
-                page = crate::export::web_page(preview.current.as_ref());
+                page = crate::export::web_page(preview.current.as_ref())?;
                 ("text/html", page.as_bytes())
             }
-            "/favicon.png" => (
-                "image/png",
-                preview.current.as_ref().map_or_else(
-                    || include_bytes!("../../../assets/logo.png").as_slice(),
-                    crate::export::icon_png,
-                ),
-            ),
+            "/favicon.png" => ("image/png", {
+                icon = match &preview.current {
+                    Some(project) => crate::icons::favicon(project)?,
+                    None => crate::icons::LOGO_SMALL.into(),
+                };
+                &icon
+            }),
             "/player.js" => ("text/javascript", include_bytes!("../../../web/player.js")),
             "/stream.js" => ("text/javascript", include_bytes!("../../../web/stream.js")),
             "/decode.js" => ("text/javascript", include_bytes!("../../../web/decode.js")),
@@ -298,6 +304,10 @@ pub fn serve(workspace: Workspace, host: &Path, port: u16) -> Result<()> {
             "/controls.js" => (
                 "text/javascript",
                 include_bytes!("../../../web/controls.js"),
+            ),
+            "/turn-hint.js" => (
+                "text/javascript",
+                include_bytes!("../../../web/turn-hint.js"),
             ),
             "/ui-scale.js" => (
                 "text/javascript",
@@ -314,11 +324,11 @@ pub fn serve(workspace: Workspace, host: &Path, port: u16) -> Result<()> {
             "/rgine_render.js" => ("text/javascript", &bindings),
             "/rgine_render_bg.wasm" => ("application/wasm", &wasm),
             "/project.json" => {
-                preview.refresh(&workspace);
+                preview.refresh(&workspace, scene);
                 ("application/json", &preview.index)
             }
             "/changes" => {
-                preview.refresh(&workspace);
+                preview.refresh(&workspace, scene);
                 if let Some(error) = &preview.error {
                     send(
                         request,

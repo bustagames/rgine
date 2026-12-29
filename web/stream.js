@@ -98,11 +98,20 @@ async function decodeBatch(paths, sources, signal, report) {
     return new Map(entries.map(([path,bytes])=>[path,decode_media(path,bytes)]));
 }
 
+export function bundleFormat(project) {
+    const format = project.bundleFormat === undefined ? 1 : project.bundleFormat;
+    if (format !== 1) {
+        throw Error(`Unsupported package bundleFormat ${String(format)}. This player reads 1. Re-export the game with its pinned engine.`);
+    }
+    return format;
+}
+
 export function indexFor(project) {
     const files = project.mediaEncryption ?
         Object.fromEntries(Object.entries(project.files).map(([path,hash])=>[path,plaintextAddress(project,hash)])) :
         project.files;
-    return JSON.stringify({files, grids:project.stream.grids, materialGrids:project.stream.materialGrids ?? {}});
+    return JSON.stringify({bundleFormat:bundleFormat(project), files, grids:project.stream.grids,
+        materialGrids:project.stream.materialGrids ?? {}});
 }
 
 // Read a whole response and tell `received` the size of each piece. Without
@@ -216,7 +225,8 @@ function batchBytes(project, paths) {
 
 // One pending input owns the transfer. Escape aborts all its requests. A failed
 // batch keeps the last rendered frame available and retries the original input.
-export async function transfer(game, project, input, request, validate, controller) {
+// `report` replaces the panel's indicator while the page still shows its own.
+export async function transfer(game, project, input, request, validate, controller, report) {
     const {signal} = controller;
     const panel = document.createElement("aside");
     panel.id = "asset-transfer";
@@ -233,7 +243,7 @@ export async function transfer(game, project, input, request, validate, controll
     for (const button of [retry,cancel]) button.style.cssText = "font:inherit;margin:4px;padding:8px 14px;border-radius:6px;cursor:pointer";
     const indicator = copyLoading();
     if (indicator) card.append(indicator);
-    const phase = phases(indicator);
+    const phase = report ?? phases(indicator);
     card.append(message,retry,cancel);
     panel.append(card);
     const show = () => {
@@ -242,7 +252,7 @@ export async function transfer(game, project, input, request, validate, controll
             document.body.append(panel);
         }
     };
-    const timer = setTimeout(show,180);
+    const timer = report ? undefined : setTimeout(show,180);
     const sources = new Map();
     const stop = () => controller.abort();
     window.addEventListener("pagehide",stop);

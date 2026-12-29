@@ -59,6 +59,25 @@ impl Offscreen {
         self.renderer.mesh_instances
     }
 
+    pub fn occluded_entities(&self) -> u32 {
+        self.renderer.occluded_entities
+    }
+
+    pub fn render_target_bytes(&self) -> u64 {
+        self.renderer.target_bytes()
+    }
+
+    pub fn graphics_report(&self, scene: &rgine_runtime::Scene) -> serde_json::Value {
+        self.renderer.graphics_report(scene)
+    }
+
+    pub fn gpu_particle_stats(&self) -> Option<(u32, u64, u64)> {
+        self.renderer
+            .sprites
+            .as_ref()
+            .and_then(crate::sprites::Batch::gpu_particle_stats)
+    }
+
     pub fn instance_upload_bytes(&self) -> u64 {
         self.renderer.instance_upload_bytes
     }
@@ -242,6 +261,7 @@ mod tests {
     #[cfg(feature = "game-modules")]
     use rgine_runtime::Input;
     use rgine_runtime::Project;
+    use serde_json::json;
     #[cfg(feature = "game-modules")]
     use std::collections::BTreeMap;
 
@@ -270,31 +290,125 @@ mod tests {
         })
     }
 
+    /// Mesh sections with every kind of map, a baked lightmap and both kinds of probe.
+    fn mapped_surfaces() -> Result<Project> {
+        // Two sections of smooth geometry: one quad each, side by side.
+        let mut panel = b"RGM3".to_vec();
+        for word in [2_u32, 1, 2, 2, 2] {
+            panel.extend(word.to_le_bytes());
+        }
+        for left in [-1., 0.] {
+            for [u, v] in [[0., 0.], [1., 0.], [1., 1.], [0., 0.], [1., 1.], [0., 1.]] {
+                let position = [left + u, v, 0.];
+                let vertex = [1., 1., 1., u, 1. - v, 0., 0., 1., 1., 0., 0., 1.];
+                for value in position.into_iter().chain(vertex) {
+                    panel.extend(f32::to_le_bytes(value));
+                }
+            }
+        }
+        let map = |size: u32| -> Result<Vec<u8>> {
+            let mut bytes = Vec::new();
+            let mut encoder = png::Encoder::new(&mut bytes, size, size);
+            encoder.set_color(png::ColorType::Rgba);
+            encoder
+                .write_header()?
+                .write_image_data(&vec![128; (4 * size * size) as usize])?;
+            Ok(bytes)
+        };
+        let materials = json!({"1":"tiles", "2":"lamp"});
+        let scene = json!({"version":1, "id":"room", "static_scene":true, "entities":[
+            {"id":"wall", "position":[0,0,-3],
+             "components":{"asset":"panel", "mesh_materials":materials}},
+            {"id":"door", "movable":true, "position":[0,0,-2],
+             "components":{"asset":"panel", "mesh_materials":materials}}],
+            "graphics":{"texture_edge":64, "surfaces":{
+                "tiles":{"base_color_texture":"color", "normal_texture":"normal",
+                    "metallic_roughness_texture":"rough", "occlusion_texture":"occlusion",
+                    "lightmap":"baked"},
+                "lamp":{"emissive_texture":"glow"}},
+                "light_probes":[{"position":[0,1,-2], "radius":4, "upper":[1,1,1], "lower":[0,0,0]}],
+                "reflection_probes":[{"position":[0,1,-2], "radius":4, "panorama":"around",
+                    "intensity":1}]}});
+        Project::read(|path| {
+            Ok(match path {
+                "game.toml" => br#"version=1
+name="Mapped surfaces"
+description="Engine-owned fixture for the memory of material maps"
+entry="room"
+actions=[]
+[scenes]
+room="room.json"
+[assets]
+panel={path="panel.rgm"}
+color={path="color.png"}
+glow={path="glow.png"}
+around={path="around.png"}
+normal={path="normal.png"}
+rough={path="rough.png"}
+occlusion={path="occlusion.png"}
+baked={path="baked.png"}
+"#
+                .to_vec(),
+                "room.json" => serde_json::to_vec(&scene)?,
+                "panel.rgm" => panel.clone(),
+                // The scene's limit shrinks this one. Smaller maps grow to fill their array.
+                "color.png" => map(128)?,
+                "glow.png" => map(16)?,
+                path if path.ends_with(".png") => map(64)?,
+                _ => anyhow::bail!("unexpected fixture file {path}"),
+            })
+        })
+    }
+
+    /// Bytes that the renderer allocates for a project's first scene and its material maps.
+    fn admitted(target: &mut Offscreen, project: Project) -> Result<u64> {
+        let game = Session::start(project, 1)?;
+        target.draw(&game, None)?;
+        let used = target.gpu_assets();
+        let used = used.bytes() - used.sprite_bytes;
+        let id = &game.frame.scene;
+        let planned = rgine_runtime::scene_gpu_bytes(&game.project.scenes[id], &game.assets);
+        assert!(
+            used <= planned && planned <= used + used / 4 + 4096,
+            "{} {id}: uses {used}, planned {planned}",
+            game.project.manifest.name
+        );
+        Ok(used)
+    }
+
     #[test]
     #[ignore = "requires an offscreen graphics adapter"]
     fn scene_admission_covers_what_the_renderer_allocates() -> Result<()> {
         let mut checked = 0;
         let mut target = Offscreen::with_size(1, [64, 64])?;
-        for path in ["samples/gallery", "fixtures/lod", "fixtures/materials"] {
+        for path in [
+            "fixtures/lod",
+            "fixtures/materials",
+            "fixtures/memory",
+            "fixtures/signal-vault",
+            "fixtures/views",
+        ] {
             let sample = sample(path)?;
             for id in sample.scenes.keys() {
                 let mut project =
                     Project::read_cached(Some(&sample), |name| Ok(sample.sources[name].clone()))?;
                 project.manifest.entry.clone_from(id);
-                let game = Session::start(project, 1)?;
-                target.draw(&game, None)?;
-                let used = target.gpu_assets();
-                let used = used.bytes() - used.sprite_bytes;
-                let planned =
-                    rgine_runtime::scene_gpu_bytes(&game.project.scenes[id], &game.assets);
-                assert!(
-                    used <= planned && planned <= used + used / 4 + 4096,
-                    "{path} {id}: uses {used}, planned {planned}"
-                );
+                admitted(&mut target, project)?;
                 checked += 1;
             }
         }
         assert!(checked > 5, "only {checked} scenes started");
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires an offscreen graphics adapter"]
+    fn scene_admission_covers_material_maps_and_probes() -> Result<()> {
+        let mut target = Offscreen::with_size(1, [64, 64])?;
+        let used = admitted(&mut target, mapped_surfaces()?)?;
+        // Three color and four data maps, each group with a blank layer, at 64 pixels with mips.
+        let maps = 4 * 5461 * (3 + 1 + 4 + 1);
+        assert!(used > maps, "uses {used}, the maps alone take {maps}");
         Ok(())
     }
 

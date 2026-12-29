@@ -51,12 +51,14 @@ try {
             if(all.has(hash))requests.push(hash);
         });
         // Simulate a delayed track and then a damaged response for the same URL.
-        let attempts=0,resume;
+        let attempts=0,resume,begin;
         const gate=new Promise(resolve=>{resume=resolve;});
+        const begun=new Promise(resolve=>{begin=resolve;});
         const course=index.files[models+track];
         await page.route(base+"/"+course,async route=>{
             const attempt=++attempts;
             if(attempt===1) {
+                begin();
                 await gate;
                 await route.fulfill({body:Buffer.from("obsolete response")}).catch(()=>{});
             } else if(attempt===2) {
@@ -107,6 +109,8 @@ try {
             await play(8);
             await panel.waitFor();
             assert(await menu.isVisible(),"old scene must be present until commit");
+            // A slow machine shows the panel first. Cancel a request that the server has seen.
+            await begun;
             await page.keyboard.press("Escape");
             await panel.waitFor({state:"detached"});
             await menu.waitFor();

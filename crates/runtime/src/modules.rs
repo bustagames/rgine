@@ -29,7 +29,7 @@ pub const MODULE_CAPABILITIES: [&str; 9] = [
     "services",
     "timers",
 ];
-const INTERFACE: &str = "v1";
+use crate::formats::MODULE_INTERFACE as INTERFACE;
 const MAX_MODULES: usize = 32;
 /// Part of a checkpoint that belongs to the engine in games with modules.
 const SAVED: &str = "modules";
@@ -187,7 +187,9 @@ pub(crate) struct ModuleTick {
     tilemap_offset: Option<[i32; 2]>,
     tiles: Option<Vec<crate::TileEdit>>,
     crowds: Option<BTreeMap<String, crate::CrowdControl>>,
+    crowd_figures: BTreeMap<String, crate::CrowdFigures>,
     cameras: Option<BTreeMap<String, [f64; 5]>>,
+    camera_fits: BTreeMap<String, crate::FitTarget>,
     animations: BTreeMap<String, crate::ClipPlay>,
     highlight: Option<Vec<String>>,
     retain: BTreeMap<String, crate::scene_state::Retained>,
@@ -196,6 +198,7 @@ pub(crate) struct ModuleTick {
     present: Option<Vec<crate::presentation_pool::PresentationCue>>,
     spatial_sound: Option<Value>,
     emit_particles: Option<Vec<crate::ParticleBurst>>,
+    material_params: BTreeMap<String, crate::MaterialOverrides>,
     physics: Option<Value>,
     save_physics: bool,
     restore_physics: Option<Value>,
@@ -245,6 +248,11 @@ impl ModuleTick {
                     return Err(conflict(&format!("the pose of {id}")));
                 }
             }
+            for (id, params) in std::mem::take(&mut self.material_params) {
+                if changes.material_params.insert(id.clone(), params).is_some() {
+                    return Err(conflict(&format!("the material parameters of {id}")));
+                }
+            }
             for (id, frame) in std::mem::take(&mut self.frames) {
                 if changes.frames.insert(id.clone(), frame).is_some() {
                     return Err(conflict(&format!("the frame of {id}")));
@@ -285,6 +293,11 @@ impl ModuleTick {
                     );
                 }
             }
+            for (id, figures) in std::mem::take(&mut self.crowd_figures) {
+                if changes.crowd_figures.insert(id.clone(), figures).is_some() {
+                    return Err(conflict(&format!("the figures of crowd {id}")));
+                }
+            }
             if let Some(cameras) = self.cameras.take() {
                 for (id, pose) in cameras {
                     ensure!(
@@ -292,6 +305,12 @@ impl ModuleTick {
                         "two participants set camera {id} in one tick"
                     );
                 }
+            }
+            for (id, target) in std::mem::take(&mut self.camera_fits) {
+                ensure!(
+                    changes.camera_fits.insert(id.clone(), target).is_none(),
+                    "two participants fitted camera {id} in one tick"
+                );
             }
             for (id, play) in std::mem::take(&mut self.animations) {
                 ensure!(
@@ -478,7 +497,7 @@ mod linked {
     use crate::controls::ControlView;
     use rgine_module_api::{
         CommandV1, ControlsV1, GameModuleV1, LifecycleV1, ModuleErrorV1, ModuleV1, PhaseV1,
-        PointerPhaseV1, PointerV1, PoseV1, RandomV1, ServiceResultV1, StateV1, TickInputV1,
+        PointerPhaseV1, PointerV1, PoseV1, RandomV1, RayV1, ServiceResultV1, StateV1, TickInputV1,
     };
     use std::{
         cell::{Cell, RefCell},
@@ -711,16 +730,24 @@ mod linked {
                 pointers: raw
                     .pointers
                     .iter()
-                    .map(|pointer| PointerV1 {
-                        id: pointer.id,
-                        phase: match pointer.phase {
-                            crate::PointerPhase::Down => PointerPhaseV1::Down,
-                            crate::PointerPhase::Move => PointerPhaseV1::Move,
-                            crate::PointerPhase::Up => PointerPhaseV1::Up,
-                            crate::PointerPhase::Cancel => PointerPhaseV1::Cancel,
-                        },
-                        x: pointer.x,
-                        y: pointer.y,
+                    .map(|pointer| {
+                        let (ray, sprite) = frame.under(scene, [pointer.x, pointer.y]);
+                        PointerV1 {
+                            id: pointer.id,
+                            phase: match pointer.phase {
+                                crate::PointerPhase::Down => PointerPhaseV1::Down,
+                                crate::PointerPhase::Move => PointerPhaseV1::Move,
+                                crate::PointerPhase::Up => PointerPhaseV1::Up,
+                                crate::PointerPhase::Cancel => PointerPhaseV1::Cancel,
+                            },
+                            x: pointer.x,
+                            y: pointer.y,
+                            ray: ray.map(|[origin, direction]| RayV1 {
+                                origin: origin.to_array(),
+                                direction: direction.to_array(),
+                            }),
+                            sprite,
+                        }
                     })
                     .collect(),
                 services: service_results,
@@ -750,6 +777,7 @@ mod linked {
                 saved: saved.is_some(),
                 saved_checkpoint: saved
                     .map(|payload| Arc::new(scene_part(&project.manifest, payload))),
+                parameters: raw.parameters.clone(),
                 physics: events.physics.as_ref().map(|value| Arc::new(value.clone())),
                 animations: events
                     .animations
@@ -833,14 +861,8 @@ mod linked {
                 let mut record = Vec::with_capacity(commands.len());
                 for command in commands {
                     record.push(
-                        tick.request(
-                            id,
-                            phase,
-                            &allowed,
-                            scene.gameplay.as_deref() == Some(id),
-                            command,
-                        )
-                        .map_err(|message| failure(format!("module {id}: {message}")))?,
+                        tick.request(id, &allowed, scene.gameplay.as_deref() == Some(id), command)
+                            .map_err(|message| failure(format!("module {id}: {message}")))?,
                     );
                 }
                 let entry = json!([frame.tick, phase, id, state, record]);
@@ -862,7 +884,6 @@ mod linked {
         fn request(
             &mut self,
             id: &str,
-            phase: &str,
             allowed: &dyn Fn(&str) -> bool,
             owner: bool,
             command: CommandV1,
@@ -890,7 +911,9 @@ mod linked {
                 | CommandV1::TilemapOffset(_)
                 | CommandV1::Tiles(_)
                 | CommandV1::Crowds(_)
+                | CommandV1::CrowdFigures { .. }
                 | CommandV1::Cameras(_)
+                | CommandV1::FitCamera { .. }
                 | CommandV1::Animation { .. }
                 | CommandV1::Highlight(_)
                 | CommandV1::Retain { .. }
@@ -900,6 +923,7 @@ mod linked {
                 | CommandV1::Present(_)
                 | CommandV1::SpatialSound { .. }
                 | CommandV1::EmitParticles(_)
+                | CommandV1::MaterialParams { .. }
                     if !allowed("presentation") =>
                 {
                     return Err("the request needs the capability presentation in game.toml".into());
@@ -1061,6 +1085,27 @@ mod linked {
                     let before = self.crowds.replace(crowds);
                     (record, before.is_some())
                 }
+                CommandV1::CrowdFigures { crowd, figures } => {
+                    if figures.len() > crate::MAX_CROWD as usize {
+                        return Err(format!("a crowd has at most {} figures", crate::MAX_CROWD));
+                    }
+                    // Thousands of figures would make a long record of every tick.
+                    let mut digest = blake3::Hasher::new();
+                    for figure in &figures {
+                        let [x, y, z] = figure.position;
+                        for value in [x, y, z, figure.yaw, figure.cycle] {
+                            digest.update(&value.to_le_bytes());
+                        }
+                    }
+                    let record = json!([
+                        "crowd-figures",
+                        crowd,
+                        figures.len(),
+                        digest.finalize().to_hex().as_str()
+                    ]);
+                    let before = self.crowd_figures.insert(crowd, figures.into());
+                    (record, before.is_some())
+                }
                 CommandV1::Cameras(cameras) => {
                     let record = json!(["cameras", cameras]);
                     let before = self.cameras.replace(cameras);
@@ -1103,6 +1148,17 @@ mod linked {
                     )
                     .map_err(|error| format!("invalid retention: {error}"))?;
                     let before = self.retain.insert(key, retained);
+                    (record, before.is_some())
+                }
+                CommandV1::FitCamera { camera, fit } => {
+                    let target = crate::FitTarget {
+                        volume: fit
+                            .volume
+                            .map(|[center, size]| crate::FitBox { center, size }),
+                        rect: fit.rect,
+                    };
+                    let record = json!(["fit-camera", camera, fit.volume, fit.rect]);
+                    let before = self.camera_fits.insert(camera, target);
                     (record, before.is_some())
                 }
                 CommandV1::Release(key) => {
@@ -1199,10 +1255,30 @@ mod linked {
                     let repeated = self.emit_particles.replace(parsed).is_some();
                     (json!(["emit-particles", values]), repeated)
                 }
-                CommandV1::Log(message) => {
-                    if phase != "step" {
-                        return Err("log entries are supported only in step updates".into());
+                CommandV1::MaterialParams { entity, params } => {
+                    use rgine_module_api::MaterialParamV1;
+                    if params.len() > crate::MAX_MATERIAL_PARAMS {
+                        return Err("too many material parameters".into());
                     }
+                    let overrides: crate::MaterialOverrides = params
+                        .into_iter()
+                        .map(|(name, value)| {
+                            let value = match value {
+                                MaterialParamV1::Number(value) => {
+                                    crate::MaterialParam::Number(value)
+                                }
+                                MaterialParamV1::Vector(values) => {
+                                    crate::MaterialParam::Vector(values)
+                                }
+                            };
+                            (name, value)
+                        })
+                        .collect();
+                    let record = json!(["material-params", entity, overrides]);
+                    let before = self.material_params.insert(entity, overrides);
+                    (record, before.is_some())
+                }
+                CommandV1::Log(message) => {
                     if message.len() > 4096 {
                         return Err("a log entry exceeds 4096 bytes".into());
                     }
@@ -1317,7 +1393,6 @@ mod linked {
             assert!(
                 tick.request(
                     "probe",
-                    "step",
                     &none,
                     true,
                     CommandV1::Animation {
@@ -1332,7 +1407,6 @@ mod linked {
             let present = |name: &str| name == "presentation";
             tick.request(
                 "probe",
-                "step",
                 &present,
                 true,
                 CommandV1::Animation {
@@ -1344,7 +1418,6 @@ mod linked {
             assert!(
                 tick.request(
                     "probe",
-                    "step",
                     &present,
                     true,
                     CommandV1::Animation {
@@ -1357,22 +1430,15 @@ mod linked {
             );
             tick.request(
                 "probe",
-                "step",
                 &present,
                 true,
                 CommandV1::Highlight(vec!["crate".into()]),
             )
             .unwrap();
             assert!(
-                tick.request(
-                    "probe",
-                    "step",
-                    &present,
-                    true,
-                    CommandV1::Highlight(vec![])
-                )
-                .unwrap_err()
-                .contains("repeats")
+                tick.request("probe", &present, true, CommandV1::Highlight(vec![]))
+                    .unwrap_err()
+                    .contains("repeats")
             );
         }
 
@@ -1382,7 +1448,6 @@ mod linked {
             let present = |name: &str| name == "presentation";
             let missing = tick.request(
                 "probe",
-                "step",
                 &present,
                 true,
                 CommandV1::Service(ServiceRequestV1 {
@@ -1394,7 +1459,6 @@ mod linked {
             assert_eq!(
                 tick.request(
                     "probe",
-                    "step",
                     &present,
                     true,
                     CommandV1::Frame {
@@ -1408,7 +1472,6 @@ mod linked {
             assert!(
                 tick.request(
                     "probe",
-                    "step",
                     &present,
                     true,
                     CommandV1::Frame {
@@ -1421,7 +1484,6 @@ mod linked {
             );
             tick.request(
                 "probe",
-                "step",
                 &present,
                 true,
                 CommandV1::Active {
@@ -1432,7 +1494,6 @@ mod linked {
             .unwrap();
             tick.request(
                 "probe",
-                "step",
                 &present,
                 true,
                 CommandV1::Sprites(vec![[0, 0, 16, 16, 20, 30]]),
@@ -1440,7 +1501,6 @@ mod linked {
             .unwrap();
             tick.request(
                 "probe",
-                "step",
                 &present,
                 true,
                 CommandV1::TilemapOffset([-20, -30]),
@@ -1448,7 +1508,6 @@ mod linked {
             .unwrap();
             tick.request(
                 "probe",
-                "step",
                 &present,
                 true,
                 CommandV1::Tiles(vec![TileEditV1 {
@@ -1460,7 +1519,6 @@ mod linked {
             .unwrap();
             tick.request(
                 "probe",
-                "step",
                 &present,
                 true,
                 CommandV1::Crowds(BTreeMap::from([(
@@ -1474,7 +1532,6 @@ mod linked {
             .unwrap();
             tick.request(
                 "probe",
-                "step",
                 &present,
                 true,
                 CommandV1::Cameras(BTreeMap::from([("map".into(), [0., 10., 0., 0., -90.])])),
@@ -1489,7 +1546,6 @@ mod linked {
             let service = |name: &str| name == "services";
             tick.request(
                 "probe",
-                "step",
                 &service,
                 true,
                 CommandV1::Service(ServiceRequestV1 {

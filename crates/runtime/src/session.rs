@@ -17,6 +17,10 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const TICK_RATE: u32 = 60;
 /// Pointer events that one tick accepts.
 pub const MAX_POINTERS: usize = 256;
+/// Parameters that a game can declare.
+pub const MAX_PARAMETERS: usize = 32;
+/// UTF-8 bytes in the value of one parameter. `web/player.js` has the same limit.
+pub const MAX_PARAMETER_BYTES: usize = 1024;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
@@ -29,6 +33,10 @@ pub struct Input {
     pub held: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub saved: Option<Value>,
+    /// Values of the `parameters` in game.toml that the page's address sets.
+    /// A player sends them once, after it restores a save.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub parameters: BTreeMap<String, String>,
     pub movement: [f32; 2],
     pub look: [f32; 2],
     /// Values of the axes declared in `input.controls`.
@@ -50,6 +58,11 @@ pub struct Input {
     /// needs it to scale by whole device pixels. Defaults to 1.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pixel_ratio: Option<f64>,
+    /// Where the HUD shows its `data-camera-area` elements, as left, top, width and
+    /// height in fractions of the display. An area keeps its place until it is sent
+    /// again or the scene changes.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub camera_areas: crate::CameraAreas,
     pub calendar: Option<i64>,
     /// Language of this screen, recorded when it changes. Only `view` reads it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -130,6 +143,16 @@ impl Input {
         if let Some(saved) = &self.saved {
             validate_checkpoint(manifest, saved)?;
         }
+        for (name, value) in &self.parameters {
+            ensure!(
+                manifest.parameters.contains(name),
+                "undeclared parameter {name}. List it in parameters in game.toml"
+            );
+            ensure!(
+                value.len() <= MAX_PARAMETER_BYTES,
+                "parameter {name} is longer than {MAX_PARAMETER_BYTES} bytes"
+            );
+        }
         self.values().validate(manifest)?;
         validate_sources(manifest, self)?;
         ensure!(
@@ -141,6 +164,7 @@ impl Input {
                 .is_none_or(|ratio| self.viewport.is_some() && (0.1..=16.).contains(&ratio)),
             "pixel_ratio needs a viewport and a value from 0.1 to 16"
         );
+        crate::camera_fit::validate_areas(&self.camera_areas)?;
         if let Some(tag) = &self.locale {
             ensure!(
                 manifest
@@ -214,12 +238,17 @@ pub struct Snapshot {
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub poses: std::collections::BTreeMap<String, [f64; 4]>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub material_params: BTreeMap<String, crate::MaterialOverrides>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub frames: BTreeMap<String, u32>,
     /// The distance LOD chosen for each streaming actor in the committed frame.
     #[serde(skip)]
     pub lod_levels: BTreeMap<usize, usize>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub crowds: BTreeMap<String, crate::CrowdControl>,
+    /// Figures that a module placed in this tick. Reports show their number.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub crowd_figures: BTreeMap<String, crate::CrowdFigures>,
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     inactive_entities: BTreeSet<String>,
     #[cfg(feature = "scene-inspector")]
@@ -229,6 +258,15 @@ pub struct Snapshot {
     pub camera: Option<[f64; 5]>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub cameras: BTreeMap<String, [f64; 5]>,
+    /// What cameras show in their area instead of what the scene declares.
+    #[serde(skip)]
+    pub(crate) fits: BTreeMap<String, crate::FitTarget>,
+    /// Places of the HUD's camera areas on this screen.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub camera_areas: crate::CameraAreas,
+    /// Where the cameras are after they were fitted to their areas.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub fitted_cameras: BTreeMap<String, crate::Fitted>,
     /// Entities outlined on this screen.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub highlight: Vec<String>,
@@ -288,6 +326,20 @@ impl Surface {
         });
         (layout, self.pixel_ratio)
     }
+
+    /// The layout of any camera, with the display that it is part of.
+    fn camera(self, view: &crate::SceneView) -> (crate::Presentation, Viewport) {
+        let mut display = self.viewport;
+        if view.grid.is_some() {
+            let physical = |n: u32| (f64::from(n) * self.pixel_ratio).round() as u32;
+            display = Viewport {
+                width: physical(display.width).max(1),
+                height: physical(display.height).max(1),
+                insets: display.insets.map(physical),
+            };
+        }
+        (view.layout(display), display)
+    }
 }
 
 pub struct Session {
@@ -303,11 +355,21 @@ pub struct Session {
     particle_overflows: u64,
     #[cfg(not(target_arch = "wasm32"))]
     particle_timer: Option<Option<std::time::Duration>>,
+    #[cfg(not(target_arch = "wasm32"))]
+    subsystem_timings: Option<SubsystemTimings>,
     overflowed: Vec<crate::Pool>,
     log: RuntimeLog,
     modules: Modules,
     /// The asset that a host is loading ahead, and its missing sources.
     preload: Option<(String, Vec<String>)>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Default)]
+pub struct SubsystemTimings {
+    pub physics: Option<std::time::Duration>,
+    pub animation: Option<std::time::Duration>,
+    pub scene_activation: Option<std::time::Duration>,
 }
 
 /// Logs emitted by the session after a committed tick.
@@ -319,8 +381,20 @@ struct RuntimeLog {
 }
 
 impl RuntimeLog {
-    fn settle(&mut self, _result: &Result<()>, _retry: bool) {}
+    /// Keep what the modules wrote, once nothing can reject their tick.
+    fn commit(&mut self, scene: &str, tick: u64, lines: ModuleLogs) {
+        if self.quiet || self.off {
+            return;
+        }
+        for (source, message) in lines {
+            self.log
+                .write(crate::Level::Info, scene, tick, &source, &message);
+        }
+    }
 }
+
+/// The module and text of each line.
+type ModuleLogs = Vec<(String, String)>;
 
 impl Session {
     pub fn start(project: Project, seed: u32) -> Result<Self> {
@@ -334,6 +408,11 @@ impl Session {
     pub fn player_status(&self, player: u8) -> Option<PlayerStatus> {
         let index = usize::from(player).checked_sub(1)?;
         self.controls.players.get(index).map(|player| player.status)
+    }
+
+    /// The part of a display that the active scene uses.
+    pub fn play_region(&self, display: Viewport) -> crate::Region {
+        self.project.scenes[&self.frame.scene].play_region(display)
     }
 
     pub fn surface_viewport(&self) -> Viewport {
@@ -374,14 +453,19 @@ impl Session {
             sprites: Vec::new(),
             sprite_camera: None,
             poses: Default::default(),
+            material_params: BTreeMap::new(),
             frames: BTreeMap::new(),
             lod_levels: BTreeMap::new(),
             crowds: BTreeMap::new(),
+            crowd_figures: BTreeMap::new(),
             inactive_entities: BTreeSet::new(),
             #[cfg(feature = "scene-inspector")]
             inspector: Default::default(),
             camera: None,
             cameras: BTreeMap::new(),
+            fits: BTreeMap::new(),
+            camera_areas: BTreeMap::new(),
+            fitted_cameras: BTreeMap::new(),
             highlight: Vec::new(),
             sound: None,
             sound_playback: None,
@@ -407,6 +491,8 @@ impl Session {
             particle_overflows: 0,
             #[cfg(not(target_arch = "wasm32"))]
             particle_timer: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            subsystem_timings: None,
             overflowed: Vec::new(),
             log: RuntimeLog::default(),
             preload: None,
@@ -415,22 +501,22 @@ impl Session {
 
     // A deferred entry may be retried after each asset or decode batch.
     pub(crate) fn enter(&mut self) -> Result<()> {
-        let result = self.try_enter();
-        self.log.settle(&result, false);
-        result
+        self.try_enter()
     }
 
     fn try_enter(&mut self) -> Result<()> {
         let mut frame = self.frame.clone();
         let mut assets = Residency::default();
-        self.simulation = activate(
+        let (simulation, logs) = activate(
             &self.project,
             &mut frame,
             &mut assets,
             &self.controls.rest(),
             &self.modules,
-            &self.log,
+            self.surface,
         )?;
+        self.simulation = simulation;
+        self.log.commit(&frame.scene, frame.tick, logs);
         self.project.discard_transfers();
         self.frame = frame;
         self.motion.stop();
@@ -521,12 +607,23 @@ impl Session {
     }
 
     pub fn reload(&mut self, candidate: Project) -> Result<()> {
-        let result = self.try_reload(candidate);
-        self.log.settle(&result, false);
-        result
+        self.reload_checked(candidate, |_, _, _| Ok(()))
     }
 
-    fn try_reload(&mut self, mut candidate: Project) -> Result<()> {
+    /// Inspect the staged frame and assets before a host accepts a live reload.
+    pub fn reload_checked(
+        &mut self,
+        candidate: Project,
+        check: impl FnOnce(&Project, &Snapshot, &Residency) -> Result<()>,
+    ) -> Result<()> {
+        self.try_reload(candidate, check)
+    }
+
+    fn try_reload(
+        &mut self,
+        mut candidate: Project,
+        check: impl FnOnce(&Project, &Snapshot, &Residency) -> Result<()>,
+    ) -> Result<()> {
         ensure!(
             self.project.manifest.services == candidate.manifest.services,
             "service provider configuration changed, restart required"
@@ -596,7 +693,7 @@ impl Session {
             (&Input::default(), &controls.rest()),
             (&self.simulation, &animation),
             &[],
-            (&self.modules, &self.log),
+            &self.modules,
         )?;
         ensure!(update.scene.is_none(), "reload requires a scene restart");
         let replace_particles = scene.particles != old_scene.particles
@@ -634,7 +731,10 @@ impl Session {
         )?;
         frame.camera = update.camera;
         frame.cameras = std::mem::take(&mut update.cameras);
+        frame.fits = std::mem::take(&mut update.camera_fits);
+        frame.fit_cameras(scene, self.surface);
         frame.poses = std::mem::take(&mut update.poses);
+        frame.material_params = std::mem::take(&mut update.material_params);
         frame.select_lod(scene);
         let assets = loop {
             let result =
@@ -661,11 +761,13 @@ impl Session {
         };
         frame.state = update.state;
         frame.view_state = update.view_state;
+        let logs = std::mem::take(&mut update.modules.logs);
         frame.commit_module_tick(update.modules);
         frame.sprites = update.sprites;
         frame.sprite_camera = update.sprite_camera;
         frame.frames = update.frames;
         frame.crowds = update.crowds;
+        frame.crowd_figures = update.crowd_figures;
         frame.highlight = update.highlight;
         frame.apply_activity(scene, update.active);
         frame.sound = None;
@@ -674,7 +776,9 @@ impl Session {
             audio.clear();
         }
         frame.checkpoint = None;
+        check(&candidate, &frame, &assets)?;
         candidate.discard_transfers();
+        self.log.commit(&frame.scene, frame.tick, logs);
         self.controls = controls;
         self.project = candidate;
         self.assets = assets;
@@ -716,9 +820,37 @@ impl Session {
         self.motion.moves()
     }
 
-    /// Position and direction of a camera at the shown moment.
-    pub fn shown_camera(&self, camera: &crate::SceneView) -> (Vec3, Vec3) {
-        self.motion.camera(&self.frame, camera)
+    /// A camera at the shown moment, on a viewport of this shape.
+    pub fn shown_camera(
+        &self,
+        camera: &crate::SceneView,
+        viewport: Viewport,
+    ) -> crate::ShownCamera {
+        let scene = &self.project.scenes[&self.frame.scene];
+        self.motion.camera(&self.frame, scene, camera, viewport)
+    }
+
+    /// Whether a camera of the active scene follows an area of the HUD.
+    pub fn fits_cameras(&self) -> bool {
+        self.project.scenes[&self.frame.scene].fits_cameras()
+    }
+
+    /// Fit the cameras to where the HUD shows its areas now, for the images until
+    /// the next tick. Send the same areas in the input of that tick, because the
+    /// game reads pointers through these cameras.
+    pub fn place_camera_areas(&mut self, areas: &crate::CameraAreas) -> Result<()> {
+        crate::camera_fit::validate_areas(areas)?;
+        let known = &self.frame.camera_areas;
+        if areas
+            .iter()
+            .all(|(name, area)| known.get(name) == Some(area))
+        {
+            return Ok(());
+        }
+        self.frame.merge_camera_areas(areas);
+        let scene = &self.project.scenes[&self.frame.scene];
+        self.frame.fit_cameras(scene, self.surface);
+        Ok(())
     }
 
     /// Position and yaw of an actor at the shown moment.
@@ -729,6 +861,11 @@ impl Session {
     /// Figures of a crowd, and the tick of their walk at the shown moment.
     pub fn shown_crowd(&self, id: &str, crowd: &crate::Crowd) -> (u32, f64) {
         self.motion.crowd(&self.frame, id, crowd)
+    }
+
+    /// The figure of a crowd that a module placed, at the shown moment.
+    pub fn shown_figure(&self, id: &str, index: usize) -> Option<crate::CrowdFigure> {
+        self.motion.figure(&self.frame, id, index)
     }
 
     /// The frame's HUD values with what only the session knows.
@@ -858,11 +995,30 @@ impl Session {
         self.particle_timer.replace(None).flatten()
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn time_subsystems(&mut self) -> Option<SubsystemTimings> {
+        self.subsystem_timings.replace(SubsystemTimings::default())
+    }
+
     pub fn particles(&self) -> impl Iterator<Item = crate::ParticleDraw> {
         self.simulation
             .particles
             .iter()
             .flat_map(|pool| pool.draws(self.frame.tick))
+    }
+
+    pub fn particle_revision(&self) -> Option<&crate::ParticleRevision> {
+        self.simulation
+            .particles
+            .as_ref()
+            .map(|pool| &pool.revision)
+    }
+
+    pub fn particle_spawns(&self) -> impl Iterator<Item = &crate::ParticleSpawn> {
+        self.simulation
+            .particles
+            .iter()
+            .flat_map(|pool| pool.spawns())
     }
 
     /// Rejected presentation cue insertions since the session began.
@@ -977,7 +1133,6 @@ impl Session {
             let retry = result
                 .as_ref()
                 .is_err_and(|error| self.assets.evict_for(error));
-            self.log.settle(&result, retry);
             if !retry {
                 break result;
             }
@@ -1039,6 +1194,10 @@ impl Session {
     /// Release sessions skip script output and keep playing when a pool fills.
     pub fn set_mode(&mut self, mode: crate::BuildMode) {
         self.log.quiet = mode == crate::BuildMode::Release;
+        if self.log.quiet {
+            // A player can enter its first scene before it reads its mode.
+            self.log.log.keep_warnings();
+        }
     }
 
     /// Keep no script output at all. Only a measurement of the log's own cost
@@ -1077,6 +1236,8 @@ impl Session {
         };
         let mut next = self.frame.clone();
         next.viewport = layout.viewport;
+        next.merge_camera_areas(&input.camera_areas);
+        next.fit_cameras(&self.project.scenes[&next.scene], surface);
         if let Some(t) = input.calendar {
             next.calendar = t;
         }
@@ -1133,10 +1294,11 @@ impl Session {
                 (input, &controls),
                 (&self.simulation, &self.simulation.animation),
                 &service_step.events,
-                (&self.modules, &self.log),
+                &self.modules,
             )?;
             let module_logs = std::mem::take(&mut update.modules.logs);
             let log_scene = next.scene.clone();
+            let mut enter_logs = ModuleLogs::new();
             let service_request = update.services.pop();
             if let Some(request) = &service_request {
                 self.services.validate_request(&service_step, request)?;
@@ -1151,8 +1313,8 @@ impl Session {
                 update.tilemap_offset,
             )?;
             ensure!(
-                tile_patch.is_none() || (!left_scene && !next.suspended),
-                "tile updates require an active scene without a transition"
+                tile_patch.is_none() || !left_scene,
+                "tile updates cannot accompany a scene change"
             );
             let cue: Option<SpatialSound> = update
                 .spatial_sound
@@ -1204,10 +1366,14 @@ impl Session {
             next.sprites = update.sprites;
             next.sprite_camera = update.sprite_camera;
             next.poses = update.poses;
+            next.material_params = update.material_params;
             next.frames = update.frames;
             next.crowds = update.crowds;
+            next.crowd_figures = update.crowd_figures;
             next.camera = update.camera;
             next.cameras = update.cameras;
+            next.fits = update.camera_fits;
+            next.fit_cameras(scene, surface);
             next.highlight = update.highlight;
             next.sound = clip;
             next.sound_playback = playback;
@@ -1244,17 +1410,33 @@ impl Session {
                 if let Some(scene) = self.project.scenes.get(&next.scene) {
                     next.viewport = surface.layout(scene).0.viewport;
                 }
-                self.simulation = activate(
+                #[cfg(not(target_arch = "wasm32"))]
+                let begun = self
+                    .subsystem_timings
+                    .as_ref()
+                    .map(|_| std::time::Instant::now());
+                let (simulation, logs) = activate(
                     &self.project,
                     &mut next,
                     staged.as_mut().unwrap(),
                     &controls.rest(),
                     &self.modules,
-                    &self.log,
+                    surface,
                 )?;
+                self.simulation = simulation;
+                enter_logs = logs;
+                #[cfg(not(target_arch = "wasm32"))]
+                if let Some((timings, begun)) = self.subsystem_timings.as_mut().zip(begun) {
+                    timings.scene_activation = Some(begun.elapsed());
+                }
             } else {
                 #[cfg(any(feature = "physics-2d", feature = "physics-3d"))]
                 if let Some(world) = &mut self.simulation.world {
+                    #[cfg(not(target_arch = "wasm32"))]
+                    let begun = self
+                        .subsystem_timings
+                        .as_ref()
+                        .map(|_| std::time::Instant::now());
                     if let Some(saved) = update.restore_physics {
                         let declaration =
                             scene.physics.as_ref().expect("active physics declaration");
@@ -1268,14 +1450,27 @@ impl Session {
                         world.advance(update.physics, !next.suspended, save)?;
                         next.keep_scene_save(&self.project.manifest);
                     }
+                    #[cfg(not(target_arch = "wasm32"))]
+                    if let Some((timings, begun)) = self.subsystem_timings.as_mut().zip(begun) {
+                        timings.physics = Some(begun.elapsed());
+                    }
                 }
                 if !scene.skeletons.is_empty() && (!next.suspended || !update.animations.is_empty())
                 {
+                    #[cfg(not(target_arch = "wasm32"))]
+                    let begun = self
+                        .subsystem_timings
+                        .as_ref()
+                        .map(|_| std::time::Instant::now());
                     if !next.suspended {
                         self.simulation.animation.advance(scene);
                     }
                     self.simulation.animation.play(scene, &update.animations);
                     self.simulation.place_feet(scene, &next);
+                    #[cfg(not(target_arch = "wasm32"))]
+                    if let Some((timings, begun)) = self.subsystem_timings.as_mut().zip(begun) {
+                        timings.animation = Some(begun.elapsed());
+                    }
                 }
                 if let Some(patch) = tile_patch {
                     self.simulation
@@ -1313,23 +1508,15 @@ impl Session {
             self.services
                 .commit(service_step, service_request, left_scene);
             self.controls = controls;
-            if !self.log.quiet && !self.log.off {
-                for (source, message) in module_logs {
-                    self.log.log.write(
-                        crate::Level::Info,
-                        &log_scene,
-                        next.tick,
-                        &source,
-                        &message,
-                    );
-                }
-            }
+            self.log.commit(&log_scene, next.tick, module_logs);
+            self.log.commit(&next.scene, next.tick, enter_logs);
         }
         if let Some(assets) = staged {
             self.assets = assets.commit();
         }
         let last = std::mem::replace(&mut self.frame, next);
-        let crowds = !self.project.scenes[&self.frame.scene].crowds.is_empty();
+        let mut crowds = self.project.scenes[&self.frame.scene].crowds.values();
+        let crowds = crowds.any(|crowd| !crowd.paths.is_empty());
         self.motion.follow(last, &self.frame, crowds, input);
         self.surface = surface;
         self.project.discard_transfers();
@@ -1343,8 +1530,8 @@ fn activate(
     assets: &mut Residency,
     controls: &Controls,
     modules: &Modules,
-    log: &RuntimeLog,
-) -> Result<SceneSimulation> {
+    surface: Surface,
+) -> Result<(SceneSimulation, ModuleLogs)> {
     #[cfg(feature = "scene-inspector")]
     {
         frame.inspector = Default::default();
@@ -1360,6 +1547,10 @@ fn activate(
     frame.pitch = 0.;
     frame.camera = None;
     frame.cameras.clear();
+    // The next HUD has its own areas.
+    frame.fits.clear();
+    frame.camera_areas.clear();
+    frame.fit_cameras(scene, surface);
     frame.highlight.clear();
     #[cfg(feature = "game-modules")]
     {
@@ -1392,15 +1583,16 @@ fn activate(
             .map(|physics| physics.build(&scene.id, project.manifest.save_id.is_some()))
             .transpose()?,
     };
-    let change = dispatch(
+    let mut change = dispatch(
         project,
         frame,
         "enter",
         (&Input::default(), controls),
         (&simulation, &simulation.animation),
         &[],
-        (modules, log),
+        modules,
     )?;
+    let logs = std::mem::take(&mut change.modules.logs);
     ensure!(
         change.scene.is_none(),
         "enter cannot trigger a nested scene change"
@@ -1431,12 +1623,17 @@ fn activate(
     frame.sprites = change.sprites;
     frame.sprite_camera = change.sprite_camera;
     frame.poses = change.poses;
+    frame.material_params = change.material_params;
     frame.frames = change.frames;
     frame.crowds = change.crowds;
+    frame.crowd_figures = change.crowd_figures;
     frame.camera = change.camera;
     frame.cameras = change.cameras;
+    frame.fits = change.camera_fits;
+    frame.fit_cameras(scene, surface);
     frame.highlight = change.highlight;
     frame.apply_activity(scene, change.active);
+    frame.lod_levels.clear();
     frame.select_lod(scene);
     assets.select_lod(project, scene, &frame.lod_levels)?;
     crate::memory::admit_scene(project, scene, assets, frame)?;
@@ -1448,7 +1645,7 @@ fn activate(
     }
     simulation.animation.play(scene, &change.animations);
     simulation.place_feet(scene, frame);
-    Ok(simulation)
+    Ok((simulation, logs))
 }
 
 fn sound_event(
@@ -1513,7 +1710,7 @@ fn dispatch(
     (input, controls): (&Input, &Controls),
     (_simulation, _animation): (&SceneSimulation, &crate::animation::Animation),
     service_events: &[crate::ServiceResult],
-    (modules, _log): (&Modules, &RuntimeLog),
+    modules: &Modules,
 ) -> Result<Changes> {
     let scene = &project.scenes[&frame.scene];
     // Rust modules see the previous committed snapshot. Their outputs are
@@ -1532,7 +1729,11 @@ fn dispatch(
             physics: {
                 #[cfg(any(feature = "physics-2d", feature = "physics-3d"))]
                 {
-                    _simulation.world.as_ref().map(|world| world.snapshot(true))
+                    // Only an active step consumes events. On a reload or a
+                    // suspended tick they wait, so a module sees each one once.
+                    let active = phase == "step" && !frame.suspended;
+                    let world = _simulation.world.as_ref();
+                    world.map(|world| world.snapshot(active))
                 }
                 #[cfg(not(any(feature = "physics-2d", feature = "physics-3d")))]
                 {
@@ -1604,6 +1805,22 @@ fn dispatch(
             scene.id
         );
     }
+    ensure!(
+        changes.material_params.len() <= crate::material::MAX_MATERIAL_UPDATES,
+        "{}: too many material parameter updates",
+        scene.id
+    );
+    for (id, params) in &changes.material_params {
+        let custom = scene
+            .entities
+            .iter()
+            .find(|entity| &entity.id == id)
+            .and_then(|entity| entity.components.custom_material.as_ref())
+            .with_context(|| format!("{}: {id} needs a custom material", scene.id))?;
+        custom
+            .validate_overrides(&project.manifest.materials[&custom.id], params)
+            .with_context(|| format!("{}: invalid material parameters for {id}", scene.id))?;
+    }
     for (id, control) in &changes.crowds {
         ensure!(
             scene.crowds.get(id).is_some_and(|crowd| {
@@ -1611,6 +1828,21 @@ fn dispatch(
                     && control.tick.is_none_or(|tick| tick.abs() <= 1.0e12)
             }),
             "{}: crowds names an unknown crowd {id}, or a count or tick out of range",
+            scene.id
+        );
+    }
+    for (id, figures) in &changes.crowd_figures {
+        ensure!(
+            scene
+                .crowds
+                .get(id)
+                .is_some_and(|crowd| figures.len() <= crowd.count as usize),
+            "{}: the figures name an unknown crowd {id}, or exceed its count",
+            scene.id
+        );
+        ensure!(
+            figures.finite(),
+            "{}: a figure of crowd {id} has no finite pose",
             scene.id
         );
     }
@@ -1648,6 +1880,17 @@ fn dispatch(
             "{}: invalid pose for camera {id}",
             scene.id
         );
+    }
+    for (id, target) in &changes.camera_fits {
+        let view = scene
+            .views
+            .iter()
+            .find(|view| view.id == *id && view.fit.is_some())
+            .with_context(|| format!("{}: camera {id} has no fit in its scene", scene.id))?;
+        target
+            .validate()
+            .and_then(|()| crate::display::check_fit(*target, view.main, view.world))
+            .with_context(|| format!("{}: invalid fit for camera {id}", scene.id))?;
     }
     crate::sprite::validate(scene, &changes.sprites)?;
     if let Some(id) = &changes.sound {
@@ -1896,25 +2139,68 @@ impl Snapshot {
 
     /// Select the same LOD family for every view using the main camera eye.
     fn select_lod(&mut self, scene: &Scene) {
-        self.lod_levels.clear();
+        let previous = std::mem::take(&mut self.lod_levels);
         if scene.streamed_lod_entities.is_empty() {
             return;
         }
-        let (eye, _) = self.camera_view(scene.main_view());
+        let camera = scene.main_view();
+        let (eye, direction) = self.camera_view(camera);
+        let viewport = camera.layout(self.viewport).viewport;
+        let lens = self.camera_lens(scene, camera, viewport);
+        let factor = match lens {
+            crate::Lens::Perspective(fov) => (fov * 0.5).tan().recip(),
+            crate::Lens::Orthographic(height) => 2. / height,
+        };
         for &index in &scene.streamed_lod_entities {
             let entity = &scene.entities[index];
             let (position, _) = self.actor_pose(entity);
-            let distance_sq = Vec3::from_array(position).distance_squared(eye);
-            let level = entity.components.lod.partition_point(|level| {
-                let distance = level.distance.expect("validated distance rule");
-                distance_sq >= distance * distance
-            });
+            let delta = Vec3::from_array(position) - eye;
+            let levels = &entity.components.lod;
+            let level = if let Some(radius) = entity
+                .components
+                .lod_radius
+                .filter(|_| levels[0].screen_height.is_some())
+            {
+                let depth = delta.dot(direction);
+                let height = if depth <= -radius {
+                    0.
+                } else if matches!(lens, crate::Lens::Orthographic(_)) {
+                    radius * factor
+                } else {
+                    radius * factor / (depth - radius).max(0.05)
+                };
+                let before = previous.get(&index).copied().unwrap_or(0).min(levels.len());
+                levels
+                    .iter()
+                    .enumerate()
+                    .take_while(|(i, level)| {
+                        let threshold = level.screen_height.expect("validated screen rule");
+                        height <= threshold * if *i < before { 1.1 } else { 1. }
+                    })
+                    .count()
+            } else {
+                let distance_sq = delta.length_squared();
+                levels.partition_point(|level| {
+                    let distance = level.distance.expect("validated distance rule");
+                    distance_sq >= distance * distance
+                })
+            };
             self.lod_levels.insert(index, level);
         }
     }
 
     /// Position and direction of the main camera.
     pub fn view(&self) -> (Vec3, Vec3) {
+        let (eye, direction) = self.pose();
+        let fitted = self.fitted_cameras.values().find(|fitted| fitted.main);
+        (
+            fitted.and_then(|fitted| fitted.eye).map_or(eye, Vec3::from),
+            direction,
+        )
+    }
+
+    /// Where the player or the script puts the main camera, before it is fitted.
+    fn pose(&self) -> (Vec3, Vec3) {
         self.camera.map_or_else(
             || {
                 (
@@ -1929,7 +2215,109 @@ impl Snapshot {
     /// Position and direction of any camera of the scene.
     pub fn camera_view(&self, camera: &crate::SceneView) -> (Vec3, Vec3) {
         let pose = self.cameras.get(&camera.id).copied().or(camera.pose);
-        pose.map_or_else(|| self.view(), look)
+        let (eye, direction) = pose.map_or_else(|| self.view(), look);
+        let fitted = self.fitted_cameras.get(&camera.id);
+        (
+            fitted.and_then(|fitted| fitted.eye).map_or(eye, Vec3::from),
+            direction,
+        )
+    }
+
+    /// The projection of a camera on a viewport of this shape.
+    pub(crate) fn camera_lens(
+        &self,
+        scene: &Scene,
+        camera: &crate::SceneView,
+        viewport: Viewport,
+    ) -> crate::Lens {
+        let fitted = self.fitted_cameras.get(&camera.id);
+        fitted.and_then(|fitted| fitted.height).map_or_else(
+            || crate::camera_fit::lens(scene, camera, viewport),
+            crate::Lens::Orthographic,
+        )
+    }
+
+    /// The scale and place of the main camera's sprites, tiles and particles.
+    pub fn sprite_fit(&self) -> crate::SpriteFit {
+        let fitted = self.fitted_cameras.values().find(|fitted| fitted.main);
+        fitted.and_then(|fitted| fitted.sprites).unwrap_or_default()
+    }
+
+    #[cfg(feature = "game-modules")]
+    /// What is below a place in the main camera's viewport: the origin and direction
+    /// of a ray in the world, and the coordinates of the sprites there.
+    pub(crate) fn under(&self, scene: &Scene, place: [f32; 2]) -> (Option<[Vec3; 2]>, [f32; 2]) {
+        let camera = scene.main_view();
+        let (eye, direction) = self.view();
+        let ray = camera.world.then(|| {
+            let shown = crate::ShownCamera {
+                eye,
+                direction,
+                lens: self.camera_lens(scene, camera, self.viewport),
+                far: crate::CAMERA_FAR,
+            };
+            crate::camera_fit::ray(shown, self.viewport, place)
+        });
+        let [x, y] = self.sprite_fit().invert(place);
+        let [left, top] = self.sprite_camera.unwrap_or_default();
+        (ray, [x + left as f32, y + top as f32])
+    }
+
+    fn merge_camera_areas(&mut self, areas: &crate::CameraAreas) {
+        for (name, area) in areas {
+            self.camera_areas.insert(name.clone(), *area);
+        }
+    }
+
+    /// Fit the cameras of the scene that follow an area of the HUD.
+    fn fit_cameras(&mut self, scene: &Scene, surface: Surface) {
+        self.fitted_cameras.clear();
+        if !scene.fits_cameras() {
+            return;
+        }
+        // The main camera comes first, because others can look where it does.
+        let main = scene.views.iter().filter(|view| view.main);
+        for view in main.chain(scene.views.iter().filter(|view| !view.main)) {
+            let Some(fit) = &view.fit else {
+                continue;
+            };
+            let target = self
+                .fits
+                .get(&view.id)
+                .copied()
+                .unwrap_or_else(|| fit.target());
+            let (layout, display) = surface.camera(view);
+            let area = self.camera_areas.get(&fit.area);
+            let window = crate::camera_fit::window(area, layout, display);
+            let mut fitted = crate::Fitted {
+                main: view.main,
+                eye: None,
+                height: None,
+                reach: 0.,
+                sprites: target.rect.map(|rect| {
+                    let grid = view.grid.is_some();
+                    crate::camera_fit::fit_rect(rect, window, layout.viewport, grid)
+                }),
+            };
+            if let Some(volume) = target.volume {
+                let pose = if view.main {
+                    self.pose()
+                } else {
+                    self.camera_view(view)
+                };
+                let (eye, height, reach) = crate::camera_fit::fit_box(
+                    volume,
+                    window,
+                    pose,
+                    crate::camera_fit::lens(scene, view, layout.viewport),
+                    crate::camera_fit::aspect(layout.viewport),
+                );
+                fitted.eye = Some(eye.to_array());
+                fitted.height = height;
+                fitted.reach = reach;
+            }
+            self.fitted_cameras.insert(view.id.clone(), fitted);
+        }
     }
 }
 
