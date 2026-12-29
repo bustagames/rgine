@@ -156,7 +156,7 @@ module, phase and tick. It has no wall clock, path, GPU handle or engine referen
 | `module-states` | Reads the previous committed states of other modules |
 | `poses` | Reads the poses of movable entities |
 | `checkpoint` | Can request a save or provide scene-owned checkpoint data as the scene owner |
-| `presentation` | Can set entity poses, frames, activation and material parameters, plus cameras and what they [fit](architecture.md#camera-areas), sprites, tiles, crowds and their single figures, particle bursts and one sound |
+| `presentation` | Can set entity poses, [rotations](#rotations), frames, activation and material parameters, plus cameras and what they [fit](architecture.md#camera-areas), sprites, tiles, crowds and their single figures, particle bursts and one sound |
 | `physics` | Can command physics bodies, and save or restore the physics world |
 | `services` | Can request an optional service attempt and observe its result |
 | `timers` | Schedules and cancels scene-local one-shot timers and receives due IDs |
@@ -178,6 +178,26 @@ One tick is one transaction:
 When a tick leaves the scene, requests for poses, camera and sound are dropped.
 A module's state outlives the scene, and the module continues with it in the next
 scene that lists it. Modules receive the suspend event, then pause until resume.
+
+### Rotations
+
+A pose turns a movable mesh around the vertical axis only. Send
+`CommandV1::Rotations` as well when it should lean, roll or tumble, such as a car
+on its springs and the wheels below it:
+
+```rust
+output.request(CommandV1::Rotations(Map::from([(
+    "wheel".into(),
+    [half.sin(), 0., 0., half.cos()],
+)])))?;
+```
+
+A rotation is a quaternion with length 1, as `[x, y, z, w]`. It turns the mesh
+around its own origin before the yaw of its pose does. Like poses, rotations last
+for one tick, and two participants cannot set the same one. Between ticks the
+engine blends them the short way. They only change what is drawn. An entity
+without one stands upright. Rhai scripts cannot set them.
+[Parallel Parking](../samples/gallery/game/parallel-parking/README.md) is an example.
 
 ### Material parameters
 

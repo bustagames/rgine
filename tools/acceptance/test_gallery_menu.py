@@ -1,6 +1,8 @@
 """Check the authored gallery filter and HUDs against the real session and menu state."""
 import json
+import re
 import subprocess
+import tomllib
 import unittest
 
 from project import CLI, ROOT
@@ -19,6 +21,14 @@ class GalleryMenu(unittest.TestCase):
     def test_gallery_huds_work_without_a_browser(self):
         warnings = json.loads(self.invoke("validate"))["warnings"]
         self.assertEqual([line for line in warnings if "native players ignore" in line], [])
+        self.assertEqual([line for line in warnings if "no font for" in line], [])
+
+    def test_settings_offer_every_language(self):
+        gallery = ROOT / "samples/gallery"
+        manifest = tomllib.loads((gallery / "game.toml").read_text(encoding="utf8"))
+        settings = (gallery / "game/menu/ui/settings.html").read_text(encoding="utf8")
+        self.assertEqual(sorted(re.findall(r'data-locale="([^"]+)"', settings)),
+                         sorted(manifest["localization"]["locales"]))
 
     def test_gallery_tag_filters(self):
         scenario = ROOT / "samples/gallery/game/menu/tests/filters.json"

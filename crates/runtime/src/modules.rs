@@ -180,6 +180,7 @@ pub(crate) struct ModuleTick {
     checkpoint: bool,
     checkpoint_data: Option<Value>,
     poses: BTreeMap<String, [f64; 4]>,
+    rotations: BTreeMap<String, [f64; 4]>,
     frames: BTreeMap<String, u32>,
     active: BTreeMap<String, bool>,
     sprites: Option<Vec<crate::Sprite>>,
@@ -246,6 +247,11 @@ impl ModuleTick {
             for (id, pose) in std::mem::take(&mut self.poses) {
                 if changes.poses.insert(id.clone(), pose).is_some() {
                     return Err(conflict(&format!("the pose of {id}")));
+                }
+            }
+            for (id, turn) in std::mem::take(&mut self.rotations) {
+                if changes.rotations.insert(id.clone(), turn).is_some() {
+                    return Err(conflict(&format!("the rotation of {id}")));
                 }
             }
             for (id, params) in std::mem::take(&mut self.material_params) {
@@ -920,6 +926,7 @@ mod linked {
                 | CommandV1::Release(_)
                 | CommandV1::Stream(_)
                 | CommandV1::Poses(_)
+                | CommandV1::Rotations(_)
                 | CommandV1::Present(_)
                 | CommandV1::SpatialSound { .. }
                 | CommandV1::EmitParticles(_)
@@ -1216,6 +1223,17 @@ mod linked {
                     for (entity, pose) in poses {
                         let [x, y, z] = pose.position;
                         repeated |= self.poses.insert(entity, [x, y, z, pose.yaw]).is_some();
+                    }
+                    (record, repeated)
+                }
+                CommandV1::Rotations(rotations) => {
+                    if rotations.len() > 4096 {
+                        return Err("one rotation batch may contain at most 4096 entities".into());
+                    }
+                    let record = json!(["rotations", rotations]);
+                    let mut repeated = false;
+                    for (entity, turn) in rotations {
+                        repeated |= self.rotations.insert(entity, turn).is_some();
                     }
                     (record, repeated)
                 }

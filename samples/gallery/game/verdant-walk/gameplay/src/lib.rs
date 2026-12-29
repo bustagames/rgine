@@ -80,7 +80,8 @@ impl GameModuleV1 for Meadow {
         kept["wildlife"] = life.save();
         let mut output = TickOutputV1::state(kept);
         output.request(CommandV1::SceneState(shown))?;
-        if input.phase == PhaseV1::Step {
+        // A hidden page plays nothing, and resuming starts the sounds again.
+        if input.phase == PhaseV1::Step && input.lifecycle != Some(LifecycleV1::Suspend) {
             match scene.sound {
                 Some(wildlife::Cue::Step) => {
                     output.request(CommandV1::Sound("grass-step".into()))?
@@ -204,6 +205,21 @@ mod tests {
         assert!(heard.iter().any(|command| {
             matches!(command, CommandV1::SpatialSound { asset, .. } if asset == "falls-loop")
         }));
+
+        let mut waiting = state.clone().into_value();
+        waiting["wildlife"]["queue"] = json!([[1, 0, 0, 0]]);
+        let waiting = StateV1::new(waiting);
+        for (lifecycle, sounds) in [(None, 1), (Some(LifecycleV1::Suspend), 0)] {
+            let mut hidden = input(PhaseV1::Step);
+            hidden.tick = 12;
+            hidden.lifecycle = lifecycle;
+            let (_, commands) = game.update(hidden, waiting.clone()).unwrap().into_parts();
+            let played = commands
+                .iter()
+                .filter(|command| matches!(command, CommandV1::SpatialSound { .. }))
+                .count();
+            assert_eq!(played, sounds);
+        }
 
         let mut arrive = input(PhaseV1::Step);
         arrive.target = Some("overlook".into());

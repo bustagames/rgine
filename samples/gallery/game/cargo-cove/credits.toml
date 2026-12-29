@@ -1,0 +1,30 @@
+[[credit]]
+kind = "Music"
+author = "Kevin MacLeod"
+source = "incompetech.com"
+url = "https://incompetech.com"
+license = "CC-BY-4.0"
+works = ["Captain Scurvy"]
+changes = "Cut to a loop, with the level adjusted"
+
+[[credit]]
+kind = "Textures"
+author = "Kenney"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "Roguelike/RPG pack", url = "https://opengameart.org/content/roguelikerpg-pack-1700-tiles" },
+]
+changes = "Recoloured, resized and combined into one atlas"
+
+[[credit]]
+kind = "Textures"
+author = "Shade"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "MiniWorld Sprites", url = "https://opengameart.org/content/miniworld-sprites" },
+]
+changes = "Recoloured, resized and combined into one atlas"

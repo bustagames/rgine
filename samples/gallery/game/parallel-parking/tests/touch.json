@@ -1,0 +1,13 @@
+{"seed":5,"steps":[
+  {"ticks":1,"input":{"actions":["parking"]},"expect":{"/scene":"parking","/state/viewName":"Top","/state/gear":"N","/state/speed":0,"/state/crashed":false,"/sound":null}},
+  {"ticks":1},
+  {"ticks":120,"input":{"held":["gas"]},"expect":{"/state/gear":"D","/state/crashed":false}},
+  {"ticks":100,"input":{"held":["jump"]},"expect":{"/state/gear":"N","/state/braking":true,"/state/speed":0}},
+  {"ticks":80,"input":{"held":["reverse","steer_right"]},"expect":{"/state/gear":"R","/state/crashed":false}},
+  {"ticks":20,"input":{"held":["reverse"]}},
+  {"ticks":28,"input":{"held":["reverse","steer_left"]}},
+  {"ticks":90,"input":{"held":["jump","steer_left"]},"expect":{"/state/speed":0,"/state/crashed":false}},
+  {"ticks":1,"input":{"actions":["restart"]},"expect":{"/state/crashed":false}},
+  {"ticks":100,"input":{"held":["gas","steer_right"]},"expect":{"/state/crashed":true}},
+  {"ticks":1,"input":{"actions":["Escape"]},"expect":{"/scene":"menu"}}
+]}

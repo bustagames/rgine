@@ -1,0 +1,30 @@
+[[credit]]
+kind = "Music"
+author = "Kevin MacLeod"
+source = "incompetech.com"
+url = "https://incompetech.com"
+license = "CC-BY-4.0"
+works = ["Carpe Diem"]
+changes = "Cut to a loop, with the level adjusted"
+
+[[credit]]
+kind = "Sounds"
+author = "rubberduck"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "80 CC0 RPG SFX", url = "https://opengameart.org/content/80-cc0-rpg-sfx" },
+]
+changes = "Cut to length, filtered and levelled"
+
+[[credit]]
+kind = "Sounds"
+author = "StarNinjas"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "4 Metal Dings/Rings", url = "https://opengameart.org/content/4-metal-dingsrings" },
+]
+changes = "Cut to length, filtered and levelled"

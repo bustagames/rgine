@@ -72,6 +72,9 @@ pub struct Manifest {
     pub prefabs: BTreeMap<String, String>,
     #[serde(default)]
     pub assets: BTreeMap<String, Asset>,
+    /// Optional named asset bundles for packaged builds on every target.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asset_bundles: Option<crate::AssetBundles>,
     /// Materials drawn with a WGSL shader of the game.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub materials: BTreeMap<String, ShaderMaterial>,
@@ -137,6 +140,8 @@ fn font_path(name: &str) -> String {
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Localization {
+    /// The language when the game has none that the player's system prefers.
+    /// Replays and captures always start in it.
     pub default: String,
     pub fallback: String,
     /// TTF or OTF files for characters that the engine's fonts lack, searched
@@ -145,6 +150,59 @@ pub struct Localization {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fonts: Vec<String>,
     pub locales: BTreeMap<String, Locale>,
+}
+
+impl Localization {
+    /// The game's language for a player who prefers `languages`, best first.
+    /// They are tags such as `pt-PT`, and also `pt_PT.UTF-8` as some systems
+    /// write them. Another region or script of a language is better than the
+    /// next language. The web player follows the same rules.
+    pub fn preferred(&self, languages: &[impl AsRef<str>]) -> Option<&str> {
+        languages.iter().find_map(|wanted| {
+            let wanted = LanguageTag::read(wanted.as_ref());
+            let mut best: Option<(u8, &str)> = None;
+            for tag in self.locales.keys() {
+                let own = LanguageTag::read(tag);
+                let score = 2 * u8::from(own.script == wanted.script)
+                    + u8::from(own.region == wanted.region);
+                if own.language == wanted.language && best.is_none_or(|(most, _)| score > most) {
+                    best = Some((score, tag));
+                }
+            }
+            best.map(|(_, tag)| tag)
+        })
+    }
+}
+
+#[derive(Default)]
+struct LanguageTag {
+    language: String,
+    script: Option<String>,
+    region: Option<String>,
+}
+
+impl LanguageTag {
+    fn read(tag: &str) -> Self {
+        let tag = tag.split(['.', '@']).next().unwrap_or_default();
+        let mut parts = tag.split(['-', '_']).map(str::to_ascii_lowercase);
+        let mut found = Self {
+            language: parts.next().unwrap_or_default(),
+            ..Self::default()
+        };
+        for part in parts {
+            match part.len() {
+                4 if found.script.is_none() => found.script = Some(part),
+                2 | 3 if found.region.is_none() => found.region = Some(part),
+                _ => {}
+            }
+        }
+        // Chinese tags often leave the script to the region.
+        if found.language == "zh" && found.script.is_none() {
+            let traditional = matches!(found.region.as_deref(), Some("tw" | "hk" | "mo"));
+            found.script = Some(if traditional { "hant" } else { "hans" }.into());
+        }
+        found
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
@@ -438,6 +496,9 @@ pub struct Scene {
     pub music: Option<Music>,
     #[serde(default = "default_speed")]
     pub move_speed: f32,
+    /// Optional terrain for a walking first-person camera.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walk_grid: Option<crate::WalkGrid>,
     /// Optional first-person jump over the scene's spawn-height ground plane.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub jump: Option<Jump>,
@@ -1561,6 +1622,9 @@ impl Project {
         }
         manifest.validate_memory()?;
         manifest.validate_modules()?;
+        if let Some(bundles) = &manifest.asset_bundles {
+            bundles.validate(validate_path)?;
+        }
         for path in manifest.modules.iter().filter_map(|m| m.path.as_ref()) {
             validate_path(path)?;
         }
@@ -2298,6 +2362,16 @@ impl Project {
                 (0.0..=120.0).contains(&scene.move_speed),
                 "{path}: move_speed must be in [0,120]"
             );
+            if let Some(grid) = &scene.walk_grid {
+                ensure!(
+                    !scene.fixed_camera && scene.jump.is_none(),
+                    "{path}: walk_grid requires a movable camera without jump"
+                );
+                grid.validate().with_context(|| path.clone())?;
+                scene.spawn[1] = grid
+                    .player_y(scene.spawn[0], scene.spawn[2])
+                    .with_context(|| format!("{path}: spawn outside walk_grid"))?;
+            }
             if let Some(jump) = scene.jump {
                 ensure!(
                     !scene.fixed_camera
@@ -2500,6 +2574,7 @@ impl Project {
         manifest.cook.clear();
         manifest.budgets.clear();
         manifest.build_profiles.clear();
+        manifest.asset_bundles = None;
         manifest.model_import = None;
         // The player turns the screen itself. Other settings only shape the package.
         manifest.distribution = manifest

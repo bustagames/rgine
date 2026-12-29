@@ -102,6 +102,8 @@ pub struct InputMapper {
     bindings: Vec<Bindings>,
     /// Keys that are down. Repeats of an ignored press move, but press nothing.
     keys: BTreeMap<Key, bool>,
+    /// Typed actions whose key is still down.
+    typing: BTreeMap<Key, String>,
     pads: BTreeMap<u32, Pad>,
     /// Which player uses each set of keys.
     seats: Vec<Option<u8>>,
@@ -145,6 +147,7 @@ impl InputMapper {
             bindings: defaults.clone(),
             defaults,
             keys: BTreeMap::new(),
+            typing: BTreeMap::new(),
             pads: BTreeMap::new(),
             seats: vec![None; count],
             slots: (0..count).map(|_| Slot::default()).collect(),
@@ -201,6 +204,7 @@ impl InputMapper {
 
     fn change(&mut self, key: Key, text: Option<&str>, down: bool, repeat: bool) -> bool {
         if !down {
+            self.typing.remove(&key);
             return self.keys.remove(&key).is_some();
         }
         if self.menu_open {
@@ -245,6 +249,7 @@ impl InputMapper {
             .map(str::to_owned);
             if let Some(action) = action {
                 self.press(&action, "keyboard".into(), Some(1));
+                self.typing.insert(key, action);
                 return true;
             }
         }
@@ -523,6 +528,7 @@ impl InputMapper {
     /// stay down must be released before they act again.
     pub fn clear(&mut self) {
         self.keys.clear();
+        self.typing.clear();
         self.pressed.clear();
         self.touch = Touch::default();
         for pad in self.pads.values_mut() {
@@ -560,6 +566,10 @@ impl InputMapper {
                     }
                 }
             }
+        }
+        if !self.typing.is_empty() {
+            let held = &mut sums.entry(1).or_default().held;
+            held.extend(self.typing.values().cloned());
         }
         for pad in self.pads.values() {
             let bindings = &self.bindings[usize::from(pad.player.unwrap_or(1)) - 1];

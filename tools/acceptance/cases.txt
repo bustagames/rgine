@@ -26,6 +26,7 @@ gpu m1_4_capture_localized_hud
 gpu m1_4_pixel_capture_hud
 native-ios-sim m1_4_ios_safe_area_viewport
 native-ios-sim m1_4_ios_pixel_grid_hud
+quick m1_4_walk_grid
 quick m1_4_skeletal_sampling
 quick m1_4_clip_blending
 quick m1_4_clip_foot_contacts
@@ -36,7 +37,10 @@ quick m2_10_activation_updates_collision_and_target
 quick m2_15_seeded_audio_variation
 quick gallery_scores
 quick gallery_tag_filters
+quick gallery_credits_are_current
+quick gallery_credits_join_games
 quick gallery_huds_work_without_a_browser
+quick settings_offer_every_language
 web m2_15_browser_audio_variation
 model-tools m2_16_blender_models
 quick m2_18_named_build_profiles
@@ -142,6 +146,8 @@ gpu m3_8_pixel_view_is_the_same_on_every_tier
 quick m3_2_streams_screen_lod
 quick m3_7_scripts_change_material_parameters
 quick m4_0_distribution_settings_are_checked
+quick m4_0_named_asset_bundles
+quick m4_0_download_packs
 quick m4_0_compatibility_names_upgrade_risks
 quick m4_0_release_evidence_belongs_to_one_clean_commit
 quick m4_0_android_bundle_module_layout

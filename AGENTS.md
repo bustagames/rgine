@@ -41,6 +41,14 @@ open questions and assumptions in [the interview](docs/interview.md).
   prompts, reports, tests, fixtures, comments, examples, metadata, binaries,
   commit messages and release notes. Describe the technical requirement in
   generic terms. Keep required third-party license notices intact.
+- **Never put the owner at legal risk. This is a hard requirement for the engine,
+  its samples and every game made with it.** Record the origin of each picture,
+  sound, font and model in `docs/origins.toml`. Take from others only what a
+  license clearly lets us sell, change and redistribute, and keep the license and
+  credit it asks for. Never copy code without its license, or characters, levels,
+  music, logos, real brands or protected emblems such as the red cross. Search a
+  new name for games and trademarks first. When in doubt, leave it out and tell the
+  owner. See [asset origins](docs/architecture.md#asset-origins).
 - Keep private comparison notes, scripts, fixtures and results under the
   ignored root `references/` directory. Keep actual ports in the respective
   game repositories. Never force-add private or generated files. Never archive
@@ -130,8 +138,8 @@ open questions and assumptions in [the interview](docs/interview.md).
   finished work to `main`, or to a branch of its own when it could break `main`. A
   push to `release` publishes the binaries and the gallery, so create, move or push
   `release` only when the owner asks for a release.
-- The site on GitHub Pages comes from `release`. Do not commit a build of the gallery
-  to `play/` unless the owner explicitly asks for one. Keep every other build in
+- The site on GitHub Pages comes from `release`. The release workflow
+  builds the gallery for it. Never commit a build, and keep local ones in
   ignored folders. See [the steps](docs/architecture.md#gallery-on-github-pages).
 - For itch.io, produce a self-contained HTML5 ZIP with root `index.html`,
   relative URLs and required notices. Check the packaged build over HTTP,

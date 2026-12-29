@@ -100,8 +100,8 @@ async function decodeBatch(paths, sources, signal, report) {
 
 export function bundleFormat(project) {
     const format = project.bundleFormat === undefined ? 1 : project.bundleFormat;
-    if (format !== 1) {
-        throw Error(`Unsupported package bundleFormat ${String(format)}. This player reads 1. Re-export the game with its pinned engine.`);
+    if (format !== 1 && format !== 2) {
+        throw Error(`Unsupported package bundleFormat ${String(format)}. This player reads 1 and 2. Re-export the game with its pinned engine.`);
     }
     return format;
 }
@@ -138,35 +138,181 @@ export async function readBody(response, received, keep = true) {
     return bytes;
 }
 
-// `received` gets the number of bytes in each piece as it arrives.
+function packSlice(project, hash) {
+    if (!Object.hasOwn(project.packs ?? {}, hash)) return;
+    const {file, offset, length, size, encoding, decodedLength} = project.packs[hash];
+    if (!/^[a-z0-9_-]{1,48}-[a-f0-9]{64}\.rgpack$/.test(file) ||
+        ![offset,length,size].every(Number.isSafeInteger) ||
+        offset < 0 || length <= 0 || length > size - offset ||
+        (encoding === undefined ? decodedLength !== undefined :
+            !["zlib","zlib-pcm16"].includes(encoding) || !Number.isSafeInteger(decodedLength) || decodedLength <= length)) {
+        throw Error("Invalid asset pack range for "+hash);
+    }
+    return {file,offset,end:offset+length,size,encoding,decodedLength};
+}
+
+async function unpack({encoding, decodedLength}, bytes) {
+    if (decodedLength === undefined) return bytes;
+    const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate")).getReader();
+    const decoded = new Uint8Array(decodedLength);
+    let offset = 0;
+    for (;;) {
+        const {done, value} = await reader.read().catch(cause=>{
+            throw Error("Damaged asset pack payload",{cause});
+        });
+        if (done) break;
+        if (value.length > decodedLength - offset) {
+            await reader.cancel().catch(()=>{});
+            throw Error("Invalid decoded asset pack length");
+        }
+        decoded.set(value,offset);
+        offset += value.length;
+    }
+    if (offset !== decodedLength) throw Error("Invalid decoded asset pack length");
+    return encoding === "zlib-pcm16" ? joinSamples(decoded) : decoded;
+}
+
+// Undo split_samples in crates/runtime/src/pack_codec.rs, which explains it.
+function joinSamples(split) {
+    const view = new DataView(split.buffer);
+    let at = 12, channels = 0;
+    while (view.getUint32(at) !== 0x64617461) { // "data"
+        if (view.getUint32(at) === 0x666d7420) channels = view.getUint16(at+10,true); // "fmt "
+        const size = view.getUint32(at+4,true);
+        at += 8 + size + size%2;
+    }
+    const start = at+8;
+    const frame = channels*2;
+    const count = Math.floor(Math.min(view.getUint32(at+4,true),split.length-start)/frame);
+    const bytes = split.slice();
+    for (let channel=0;channel<channels;channel++) {
+        const low = start + channel*count*2;
+        const high = low + count;
+        let last = 0, before = 0;
+        for (let i=0,to=start+channel*2;i<count;i++,to+=frame) {
+            const folded = split[low+i] | split[high+i]<<8;
+            const sample = (folded>>1 ^ -(folded&1)) + 2*last - before;
+            bytes[to] = sample;
+            bytes[to+1] = sample>>8;
+            before = last;
+            last = sample<<16>>16;
+        }
+    }
+    return bytes;
+}
+
+// A host that ignores Range sends the pack once per batch. Copy only the
+// requested slices and stop reading after the last one.
+async function readPack(response, offset, limit, entries, consume, received) {
+    if (!response.body) throw Error("Missing asset pack response body");
+    const reader = response.body.getReader();
+    let index = 0;
+    let bytes;
+    try {
+        while (index < entries.length) {
+            const {done,value} = await reader.read();
+            if (done || value.length > limit - offset) throw Error("Invalid asset pack response length");
+            const next = offset + value.length;
+            while (index < entries.length && entries[index].slice.offset < next) {
+                const {hash, slice} = entries[index];
+                bytes ??= new Uint8Array(slice.end - slice.offset);
+                const from = Math.max(slice.offset,offset);
+                const through = Math.min(slice.end,next);
+                bytes.set(value.subarray(from-offset,through-offset),from-slice.offset);
+                received?.(through-from);
+                if (through < slice.end) break;
+                await consume(hash,await unpack(slice,bytes));
+                bytes = undefined;
+                index++;
+            }
+            offset = next;
+        }
+    } finally {
+        await reader.cancel().catch(()=>{});
+    }
+}
+
+async function fetchPack(entries, signal, consume, received) {
+    entries.sort((a,b)=>a.slice.offset-b.slice.offset);
+    const {file,size} = entries[0].slice;
+    for (let i=0;i<entries.length;i++) {
+        if (entries[i].slice.size !== size || (i && entries[i-1].slice.end > entries[i].slice.offset)) {
+            throw Error("Inconsistent asset pack ranges for "+file);
+        }
+    }
+    for (let i=0;i<entries.length;) {
+        const {offset} = entries[i].slice;
+        let end = entries[i].slice.end;
+        let j = i+1;
+        while (j<entries.length && entries[j].slice.offset === end) {
+            end = entries[j++].slice.end;
+        }
+        const response = await fetch("./"+file,{signal,headers:{Range:`bytes=${offset}-${end-1}`}});
+        const range = response.headers.get("Content-Range");
+        if (response.status === 200 && !range) {
+            return readPack(response,0,size,entries.slice(i),consume,received);
+        }
+        if (response.status !== 206 || range !== `bytes ${offset}-${end-1}/${size}`) {
+            await response.body?.cancel().catch(()=>{});
+            throw Error("Could not read asset pack "+file+" (HTTP "+response.status+")");
+        }
+        await readPack(response,offset,end,entries.slice(i,j),consume,received);
+        i = j;
+    }
+}
+
+async function fetchLoose(hash,signal,received) {
+    const response = await fetch("./"+hash,{signal});
+    if (!response.ok) throw Error("Could not load "+hash+" (HTTP "+response.status+")");
+    return readBody(response,received);
+}
+
+export async function fetchContent(project, hash, signal) {
+    if (!digestPattern.test(hash)) throw Error("Invalid content address");
+    const slice = packSlice(project,hash);
+    let bytes;
+    if (slice) {
+        await fetchPack([{hash,slice}],signal,(_,payload)=>{ bytes = payload; });
+    } else {
+        bytes = await fetchLoose(hash,signal);
+    }
+    return openMedia(project,hash,bytes);
+}
+
+// `received` counts requested bytes, including when the server sends an entire pack.
 export async function fetchBatch(project, paths, signal, validate, received) {
-    const groups = new Map();
+    const addresses = new Map();
     for (const name of paths) {
         const hash = project.files[name];
         if (!digestPattern.test(hash)) throw Error("Invalid content address for "+name);
-        if (!groups.has(hash)) groups.set(hash, []);
-        groups.get(hash).push(name);
+        if (!addresses.has(hash)) addresses.set(hash, []);
+        addresses.get(hash).push(name);
     }
-    const work = groups.entries();
+    const groups = new Map();
+    for (const hash of addresses.keys()) {
+        const slice = packSlice(project,hash);
+        const group = slice?.file ?? hash;
+        if (!groups.has(group)) groups.set(group,[]);
+        groups.get(group).push({hash,slice});
+    }
+    const work = groups.values();
     const data = new Map();
     const controller = new AbortController();
     const stop = () => controller.abort();
     signal?.addEventListener("abort",stop,{once:true});
+    async function consume(hash,payload) {
+        const bytes = await openMedia(project,hash,payload);
+        controller.signal.throwIfAborted();
+        for (const name of addresses.get(hash)) {
+            validate(project,name,bytes);
+            data.set(name,bytes);
+        }
+    }
     async function worker() {
-        for (const [hash,names] of work) {
-            const response = await fetch("./"+hash,{signal:controller.signal});
-            if (!response.ok) throw Error("Could not load "+names[0]+" (HTTP "+response.status+")");
-            let bytes;
-            try {
-                bytes = await openMedia(project,hash,await readBody(response,received));
-            } catch (error) {
-                throw Error("Could not open "+names[0]+": "+error.message,{cause:error});
-            }
-            controller.signal.throwIfAborted();
-            for (const name of names) {
-                validate(project,name,bytes);
-                data.set(name,bytes);
-            }
+        for (const entries of work) {
+            const {hash,slice} = entries[0];
+            if (slice) await fetchPack(entries,controller.signal,consume,received);
+            else await consume(hash,await fetchLoose(hash,controller.signal,received));
         }
     }
     try {

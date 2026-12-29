@@ -1,0 +1,20 @@
+{"seed":5,"steps":[
+  {"ticks":1,"input":{"actions":["parking"]},"expect":{"/scene":"parking","/state/viewName":"Top","/state/gear":"N","/state/speed":0,"/state/crashed":false,"/sound":null}},
+  {"ticks":1,"expect":{"/sound":"parking-engine-4"}},
+  {"ticks":120,"input":{"movement":[0,1]},"expect":{"/state/gear":"D","/state/crashed":false}},
+  {"ticks":100,"input":{"held":["jump"]},"expect":{"/state/gear":"N","/state/braking":true,"/state/speed":0}},
+  {"ticks":80,"input":{"movement":[1,-1]},"expect":{"/state/gear":"R","/state/crashed":false}},
+  {"ticks":20,"input":{"movement":[0,-1]}},
+  {"ticks":28,"input":{"movement":[-1,-1]}},
+  {"ticks":90,"input":{"movement":[-1,0],"held":["jump"]},"expect":{"/state/speed":0,"/state/crashed":false}},
+  {"ticks":1,"input":{"actions":["c"]},"expect":{"/state/viewName":"High","/state/view":1}},
+  {"ticks":1,"input":{"actions":["c"]},"expect":{"/state/viewName":"Side","/state/view":2}},
+  {"ticks":1,"input":{"actions":["c"]},"expect":{"/state/viewName":"Follow","/state/view":3}},
+  {"ticks":1,"input":{"actions":["c"]},"expect":{"/state/viewName":"Driver","/state/view":4}},
+  {"ticks":1,"input":{"actions":["restart"]},"expect":{"/state/crashed":false,"/state/viewName":"Driver"}},
+  {"ticks":100,"input":{"movement":[1,1]},"expect":{"/state/crashed":true}},
+  {"ticks":60,"input":{"movement":[0,-1]},"expect":{"/state/crashed":true,"/state/gear":"R"}},
+  {"ticks":1,"input":{"actions":["restart"]},"expect":{"/state/crashed":false,"/state/viewName":"Driver","/state/gear":"N"}},
+  {"ticks":1,"input":{"actions":["c"]},"expect":{"/state/viewName":"Top"}},
+  {"ticks":1,"input":{"actions":["Escape"]},"expect":{"/scene":"menu"}}
+]}

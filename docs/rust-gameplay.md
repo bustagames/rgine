@@ -186,7 +186,7 @@ small. Check generated content against its generator.
 The gallery is one project. Each sample owns its Rust gameplay crate, scene,
 assets and authored routes. The manifest binds all 29 scenes to Rust and the
 old scripts are removed. Keep navigation and save compatibility across games.
-Do not publish or edit `play/`.
+Do not commit a web build of the gallery.
 
 | Done | Under `samples/gallery/game/` | Start with these scenarios |
 | --- | --- | --- |

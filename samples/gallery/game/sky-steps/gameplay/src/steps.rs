@@ -356,7 +356,7 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
             -90.
         };
         poses.insert(format!("bird-{index}"), at);
-        frames.insert(format!("bird-{index}"), (clock / 9 % 2) as u32);
+        frames.insert(format!("bird-{index}"), (clock / 3 % 4) as u32);
     }
     let mut hero = spot(real(&state["p"]), real(&state["r"]), real(&state["y"]));
     hero[3] += real(&state["face"]);

@@ -7,7 +7,7 @@ use rustybuzz::ttf_parser::Face;
 use std::{collections::BTreeSet, sync::Arc};
 use subsetter::GlyphRemapper;
 
-const ENGINE: [(&str, &[u8]); 2] = [
+const ENGINE: [(&str, &[u8]); 3] = [
     (
         "NotoSansArabic-Regular.ttf",
         include_bytes!("../../../assets/fonts/NotoSansArabic-Regular.ttf"),
@@ -15,6 +15,10 @@ const ENGINE: [(&str, &[u8]); 2] = [
     (
         "NotoSansJP-Regular.otf",
         include_bytes!("../../../assets/fonts/NotoSansJP-Regular.otf"),
+    ),
+    (
+        "NotoSansSC-Regular.otf",
+        include_bytes!("../../../assets/fonts/NotoSansSC-Regular.otf"),
     ),
 ];
 

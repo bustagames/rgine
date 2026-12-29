@@ -3,84 +3,90 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Rgine · Open source game engine for 2D and 3D</title>
-  <meta name="description" content="Rgine is an open source Rust engine for 2D and 3D games. Build by hand, with an AI agent, or both.">
+  <title data-l10n="title">Rgine · Open source game engine for 2D and 3D</title>
+  <meta name="description" data-l10n-content="description" content="Rgine is an open source Rust engine for 2D and 3D games. Build by hand, with an AI agent, or both.">
   <meta property="og:title" content="Rgine">
-  <meta property="og:description" content="Rgine is an open source Rust engine for 2D and 3D games. Build by hand, with an AI agent, or both.">
+  <meta property="og:description" data-l10n-content="description" content="Rgine is an open source Rust engine for 2D and 3D games. Build by hand, with an AI agent, or both.">
   <meta property="og:image" content="https://busta.games/rgine/site/sunwake.jpg">
   <link rel="icon" type="image/svg+xml" href="assets/logo.svg?v=56fee0fd">
   <link rel="stylesheet" href="site/style.css">
+  <script src="site/languages.js"></script>
 </head>
 <body>
   <header class="hero">
-    <img class="hero-poster" src="site/sunwake.jpg" width="1920" height="1080" alt="Sunwake, a sample game: glowing prisms on stone pedestals in a temple at sunset">
+    <img class="hero-poster" src="site/sunwake.jpg" width="1920" height="1080" data-l10n-alt="poster" alt="Sunwake, a sample game: glowing prisms on stone pedestals in a temple at sunset">
     <video class="hero-video" autoplay muted loop playsinline preload="none" poster="site/sunwake.jpg" data-src="site/gallery.mp4" aria-hidden="true"></video>
-    <nav class="wrap" aria-label="Main">
-      <a href="site/features.html">Features</a>
-      <a href="site/roadmap.html">Roadmap</a>
-      <a href="site/start.html">Get started</a>
+    <nav class="wrap" aria-label="Main" data-l10n-label="nav">
+      <a href="site/features.html" data-l10n="features">Features</a>
+      <a href="site/roadmap.html" data-l10n="roadmap">Roadmap</a>
+      <a href="site/start.html" data-l10n="start">Get started</a>
       <a href="https://github.com/bustagames/rgine">GitHub</a>
+      <label class="language" hidden>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c5.5 5.5 5.5 13.5 0 19M12 2.5c-5.5 5.5-5.5 13.5 0 19"/></svg>
+        <span></span>
+        <select aria-label="Language" data-l10n-label="language"></select>
+      </label>
     </nav>
     <div class="wrap pitch">
       <h1><img src="assets/logo.svg?v=56fee0fd" width="224" height="271" alt="">Rgine</h1>
-      <p>An open source Rust engine for 2D and 3D games. Build by hand, with an AI agent, or both.</p>
+      <p data-l10n="pitch">An open source Rust engine for 2D and 3D games. Build by hand, with an AI agent, or both.</p>
       <div class="hero-actions">
-        <a class="play" href="play/">Play the samples</a>
-        <a class="source" href="site/start.html">Get started</a>
+        <a class="play" href="play/" data-l10n="play">Play the samples</a>
+        <a class="source" href="site/start.html" data-l10n="start">Get started</a>
       </div>
-      <p class="hero-release">Version <a id="engine-release" href="https://github.com/bustagames/rgine/releases/latest">0.2.20</a> <a href="site/changelog.html">What’s new</a></p>
+      <p class="hero-release"><span data-l10n="version">Version</span> <a id="engine-release" href="https://github.com/bustagames/rgine/releases/latest">0.2.20</a> <a href="site/changelog.html" data-l10n="whats_new">What’s new</a></p>
     </div>
   </header>
   <main>
     <section>
       <div class="wrap">
-        <h2>From idea to playable build</h2>
+        <h2 data-l10n="idea">From idea to playable build</h2>
         <div class="items brief">
-          <div><h3>Create</h3><p>Describe a change to your agent or edit the files yourself. Both use the same project and tools.</p></div>
-          <div><h3>Play</h3><p>Keep the game open while you work. Scenes and menus update as you save them.</p></div>
-          <div><h3>Test</h3><p>Replay the same moves after every change. Runs are exact, so anything that breaks stands out.</p></div>
-          <div><h3>Share</h3><p>Export for the browser, itch.io, macOS, Windows or Linux from one project.</p></div>
+          <div><h3 data-l10n="create">Create</h3><p data-l10n="create_text">Describe a change to your agent or edit the files yourself. Both use the same project and tools.</p></div>
+          <div><h3 data-l10n="try">Play</h3><p data-l10n="try_text">Keep the game open while you work. Scenes and menus update as you save them.</p></div>
+          <div><h3 data-l10n="test">Test</h3><p data-l10n="test_text">Replay the same moves after every change. Runs are exact, so anything that breaks stands out.</p></div>
+          <div><h3 data-l10n="share">Share</h3><p data-l10n="share_text">Export for the browser, itch.io, macOS, Windows or Linux from one project.</p></div>
         </div>
-        <a class="more" href="site/features.html">Explore the features</a>
+        <a class="more" href="site/features.html" data-l10n="explore">Explore the features</a>
       </div>
     </section>
     <section>
       <div class="wrap">
         <div class="meet">
           <div>
-            <h2>Sixteen games to play now</h2>
-            <p class="lead">Every sample runs in your browser, with nothing to install. The source is included, so you can learn from it or build on it.</p>
-            <p class="lead">Look out for our mascot, the gray cat. She stars in seven of them.</p>
+            <h2 data-l10n="games">Sixteen games to play now</h2>
+            <p class="lead" data-l10n="games_text">Every sample runs in your browser, with nothing to install. The source is included, so you can learn from it or build on it.</p>
+            <p class="lead" data-l10n="mascot">Look out for our mascot, the gray cat. She stars in seven of them.</p>
           </div>
-          <img src="assets/mascot/cat-walk.png" width="640" height="800" alt="The Rgine mascot, a white and gray cat with a blue collar, walking">
+          <img src="assets/mascot/cat-walk.png" width="640" height="800" data-l10n-alt="mascot_picture" alt="The Rgine mascot, a white and gray cat with a blue collar, walking">
         </div>
         <ul class="covers">
-          <li><img src="site/covers/sunwake.jpg" width="420" height="420" alt=""><strong>Sunwake</strong> <span>Light puzzles</span></li>
-          <li><img src="site/covers/verdant-walk.jpg" width="420" height="420" alt=""><strong>Verdant Reach</strong> <span>Meadow walk</span></li>
-          <li><img src="site/covers/ember-depths.jpg" width="420" height="420" alt=""><strong>Ember Depths</strong> <span>First-person shooter</span></li>
-          <li><img src="site/covers/crosswalk-city.jpg" width="420" height="420" alt=""><strong>Crosswalk City</strong> <span>Crowd simulator</span></li>
-          <li><img src="site/covers/lantern-isles.jpg" width="420" height="420" alt=""><strong>Lantern Isles</strong> <span>3D platformer</span></li>
-          <li><img src="site/covers/mesa-karts.png" width="200" height="200" alt=""><strong>Mesa Karts</strong> <span>Kart racing</span></li>
+          <li><img src="site/covers/sunwake.jpg" width="420" height="420" alt=""><strong>Sunwake</strong> <span data-l10n="puzzles">Light puzzles</span></li>
+          <li><img src="site/covers/verdant-walk.jpg" width="420" height="420" alt=""><strong>Verdant Reach</strong> <span data-l10n="walk">Meadow walk</span></li>
+          <li><img src="site/covers/ember-depths.jpg" width="420" height="420" alt=""><strong>Ember Depths</strong> <span data-l10n="shooter">First-person shooter</span></li>
+          <li><img src="site/covers/crosswalk-city.jpg" width="420" height="420" alt=""><strong>Crosswalk City</strong> <span data-l10n="crowd">Crowd simulator</span></li>
+          <li><img src="site/covers/lantern-isles.jpg" width="420" height="420" alt=""><strong>Lantern Isles</strong> <span data-l10n="platformer">3D platformer</span></li>
+          <li><img src="site/covers/mesa-karts.png" width="200" height="200" alt=""><strong>Mesa Karts</strong> <span data-l10n="racing">Kart racing</span></li>
         </ul>
-        <a class="more" href="play/">Open the gallery</a>
-        <p class="samples-build">Gallery build <span id="samples-build">shown in the player</span></p>
+        <a class="more" href="play/" data-l10n="gallery">Open the gallery</a>
+        <p class="samples-build"><span data-l10n="gallery_build">Gallery build</span> <span id="samples-build" data-l10n="build_unknown">shown in the player</span></p>
       </div>
     </section>
     <section>
       <div class="wrap roadmap-home">
         <div>
-          <h2>What’s next</h2>
-          <p>Version 0.4 adds HDR lighting, larger scenes and mobile packages, and is still being tested on more devices. After it comes 1.0.</p>
-          <a class="more" href="site/roadmap.html">See the roadmap</a>
+          <h2 data-l10n="next">What’s next</h2>
+          <p data-l10n="next_text">Version 0.4 adds HDR lighting, larger scenes and mobile packages, and is still being tested on more devices. After it comes 1.0.</p>
+          <a class="more" href="site/roadmap.html" data-l10n="see_roadmap">See the roadmap</a>
         </div>
-        <ol class="roadmap-preview" aria-label="Upcoming versions">
-          <li><strong>0.4</strong><span>More testing for 0.4</span></li>
-          <li><strong>1.0</strong><span>A stable engine for finished games</span></li>
+        <ol class="roadmap-preview" aria-label="Upcoming versions" data-l10n-label="versions">
+          <li><strong>0.4</strong><span data-l10n="v04">More testing for 0.4</span></li>
+          <li><strong>1.0</strong><span data-l10n="v10">A stable engine for finished games</span></li>
         </ol>
       </div>
     </section>
   </main>
-  <footer><div class="wrap foot"><p><img class="mark" src="assets/logo.svg?v=56fee0fd" width="224" height="271" alt="">Free and open source under the MIT license, for personal and commercial games.</p><p><a href="site/changelog.html">Changelog</a> <a href="https://github.com/bustagames/rgine">GitHub</a></p></div></footer>
+  <footer><div class="wrap foot"><p><img class="mark" src="assets/logo.svg?v=56fee0fd" width="224" height="271" alt=""><span data-l10n="license">Free and open source under the MIT license, for personal and commercial games.</span></p><p><a href="site/changelog.html" data-l10n="changelog">Changelog</a> <a href="https://github.com/bustagames/rgine">GitHub</a></p></div></footer>
   <script src="site/hero.js" defer></script>
   <script src="site/versions.js" defer></script>
 </body>

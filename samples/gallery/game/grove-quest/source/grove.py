@@ -8,10 +8,12 @@ import sys as _gallery_sys
 _gallery_sys.path.insert(0, str(_GalleryPath(__file__).resolve().parents[2] / "shared/source"))
 from pixels import GAME, base, write_scene
 
+from ground import tile  # noqa: E402
+from kit import light, paint, part, leafy, spun  # noqa: E402
 from shapes import Mesh, linear, shade  # noqa: E402
 
 # A cell is two metres wide. # is a tree, W a wall, ~ water, = a bridge and , a path.
-# Foes: s slime, r red slime, t spore thrower, K the Slime King. Guardians b, B and D keep
+# Foes: s slime, r red slime, t spore thrower, K the Great Slime. Guardians b, B and D keep
 # the keys 1, 2 and 3. @ start, S shrine, E the arch, c chest, o gem, h heart, X and Y gates.
 SIZE = 2
 CHAPTERS = [
@@ -111,80 +113,78 @@ def chapter(number, spec):
     at = lambda c, r: rows[r][c] if 0 <= c < wide and 0 <= r < deep else "#"
     mesh, middle = Mesh(), lambda c, r: ((c + .5) * SIZE, (r + .5) * SIZE)
     grass, path, wall = ([linear(v) for v in spec[k]] for k in ("grass", "path", "wall"))
-    water = [linear("3a8ac0"), linear("4498cc")]
-    margin = 7
+    margin = 5
+    paved = lambda c, r: at(c, r) in ",XYE@" or number == 2 and 0 < r < 15 and 0 < c < wide - 1
+    # Bridges join the paths on both shores and stand in the river.
+    trod, wet = lambda c, r: paved(c, r) or at(c, r) == "=", lambda c, r: at(c, r) in "~="
+
+    def soil(color):
+        """The grass, the water and the earth of the tiles in the colours of the chapter."""
+        r, g, b = color
+        return linear("3f92c8") if b > .9 else grass[0] if g > r else shade(path[0], r / .89)
     for r in range(-margin, deep + margin):
         for c in range(-margin, wide + margin):
             mark, x, z = at(c, r), c * SIZE, r * SIZE
             near = any(at(c + a, r + b) != "#" for a in (-1, 0, 1) for b in (-1, 0, 1))
             flat = lambda a, b, w, h, y, color: mesh.face([(a, y, b), (a + w, y, b), (a + w, y, b + h), (a, y, b + h)], color, (a, y - 9, b))
             if mark in "~=":
-                flat(x, z, SIZE, SIZE, -.55, water[(c + r) % 2])
+                mesh.add(tile("river", wet, c, r, SIZE, .45, soil).moved(x + 1, 0, z + 1))
                 if rng.random() < .3:
-                    flat(x + rng.random(), z + 1, .7, .12, -.53, linear("9ad8f0"))
-                for a, b, p, q in ((0, -1, (x, z), (x + 2, z)), (0, 1, (x, z + 2), (x + 2, z + 2)), (-1, 0, (x, z), (x, z + 2)), (1, 0, (x + 2, z), (x + 2, z + 2))):
-                    if at(c + a, r + b) not in "~=":
-                        mesh.face([(p[0], 0, p[1]), (q[0], 0, q[1]), (q[0], -.7, q[1]), (p[0], -.7, p[1])], linear("9a7a52"), (x + 1 + a * 5, -.3, z + 1 + b * 5))
+                    flat(x + rng.uniform(.6, .8), z + 1, .6, .1, -.44, linear("9ad8f0"))
                 if mark == "=":
                     along = at(c, r - 1) in "=,." and at(c, r + 1) in "=,."
-                    for k in range(4):
-                        size = (1.8, .44) if along else (.44, 1.8)
-                        px, pz = (x + 1, z + .25 + k * .5) if along else (x + .25 + k * .5, z + 1)
-                        mesh.box(px, -.14, pz, size[0], .15, size[1], ("b07a48", "a06c40")[k % 2])
-            elif mark == "#" and not near:
-                flat(x, z, SIZE, SIZE, 0, grass[2])
+                    plank = part("nature-kit", "bridge_center_wood", SIZE, lambda color: linear("c8925a") if light(color) > .7 else shade(linear("8a5a3a"), light(color) * 1.7))
+                    mesh.add(plank.turned((0, 0, 0), y=0 if along else 90).moved(x + 1, -.34, z + 1))
+            elif paved(c, r):
+                mesh.add(tile("path", trod, c, r, SIZE, .05, soil).moved(x + 1, 0, z + 1))
+                if mark in ".,sr" and rng.random() < .25:
+                    stones = part("platformer-kit", "stones", rng.uniform(1.1, 1.6), paint(shade(path[1], .8), .2))
+                    mesh.add(spun(stones, rng).moved(x + rng.uniform(.7, 1.3), -.05, z + rng.uniform(.7, 1.3)))
             else:
-                paved = mark in ",XYE@" or number == 2 and mark not in "#W" and r < 15
-                for i in range(2):
-                    for j in range(2):
-                        color = rng.choice(path) if paved else rng.choice(grass)
-                        flat(x + i, z + j, 1, 1, 0, shade(color, rng.uniform(.95, 1.04)))
+                mesh.add(part("nature-kit", "ground_grass", SIZE, soil).moved(x + 1, 0, z + 1))
             if mark == "W":
-                h = 2.1 + (.35 if (c * 7 + r * 3) % 5 == 0 else 0)
-                mesh.box(x + 1, 0, z + 1, SIZE, h, SIZE, shade(rng.choice(wall), rng.uniform(.95, 1.05)), shade(wall[0], 1.22))
-                for a, b in ((0, 1), (1, 0), (-1, 0)):
-                    if at(c + a, r + b) not in "W#":
-                        mesh.box(x + 1 + a * .98, .8, z + 1 + b * .98, 2 if b else .1, .12, 2 if a else .1, shade(wall[1], .7))
-                if rng.random() < .2:
-                    mesh.box(x + 1, h, z + 1, 1.2, .5, 1.2, wall[1])
-            elif mark == "#":
+                # A square stone lies on every corner of a wall and on some of the others.
+                stone = paint(wall[0], .5)
+                block = part("castle-kit", "tower-square-base", (2.14, 2.1, 2.14), stone)
+                hidden = lambda p: any(at(c + a, r + b) == "W" and all(q[0] * a + q[2] * b > .9 for q in p) for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+                mesh.add(block.without(hidden).moved(x + 1, 0, z + 1))
+                corner = any(at(c + a, r) == "W" for a in (-1, 1)) and any(at(c, r + b) == "W" for b in (-1, 1))
+                if corner or (c * 7 + r * 3) % 5 == 0:
+                    mesh.add(part("castle-kit", "tower-square-base", (1.3, .5, 1.3), paint(shade(wall[0], 1.1), .5)).moved(x + 1, 2.1, z + 1))
+            elif mark == "#" and (near or (c + r) % 2):  # half of the deep wood is enough
                 px, pz = x + 1 + rng.uniform(-.3, .3), z + 1 + rng.uniform(-.3, .3)
-                h, tint = rng.uniform(.85, 1.25), linear(rng.choice(spec["trees"]))
+                h, tint = rng.uniform(.85, 1.2), linear(rng.choice(spec["trees"]))
                 # Trees below a clearing stay low, so that they never hide the cat.
                 low = any(at(c, r - k) not in "#W" for k in (1, 2))
-                if not near and not low:
-                    ring = [(px + 1.5 * math.cos(k * 1.571 + h), 0, pz + 1.5 * math.sin(k * 1.571 + h)) for k in range(4)]
-                    for k in range(4):
-                        mesh.face([ring[k], ring[k - 1], (px, 3.4 * h, pz)], shade(tint, .8 + .1 * (k % 2)), (px, 0, pz))
-                elif low:
-                    mesh.ball(px, .35, pz, 1.05, .55 * h, 1.05, shade(tint, 1.05), 7, 4)
-                elif rng.random() < .55:
-                    mesh.box(px, 0, pz, .34, .8, .34, "7a4a38")
-                    for k in range(2):
-                        mesh.round(px, .6 + k * 1.1 * h, pz, [(0, (1.2 - .36 * k) * h), (1.8 * h, 0)], shade(tint, .9 + .16 * k), 5)
+                leaves = leafy(shade(tint, .8))
+                if low:  # a round crown on the ground is a bush
+                    crown = part("nature-pack-3", rng.choice(("Bush1", "Bush3")), 1.9 * h, leaves)
+                    tree = crown.without(lambda p: all(q[1] < .75 * h for q in p) and max(q[0] for q in p) - min(q[0] for q in p) < .5).moved(0, -.75 * h, 0)
+                elif not near:
+                    tree = part("tree-pack", rng.choice(("tree001", "tree002")), (1.35, h, 1.35), leaves).moved(0, -.5, 0)
+                elif rng.random() < .4:
+                    tree = part("tree-pack", rng.choice(("tree001", "tree002")), (.8 * h, .78 * h, .8 * h), leaves)
                 else:
-                    mesh.box(px, 0, pz, .4, 1.3, .4, "8a5a40")
-                    mesh.ball(px, 2 * h, pz, 1.15 * h, 1.05 * h, 1.15 * h, shade(tint, 1.12), 6, 4)
-            elif mark in ".," and rng.random() < .34 and at(c, r) == ".":
+                    tree = part("nature-pack-3", rng.choice(("Bush1", "Bush3")), 2.5 * h, leaves)
+                mesh.add(spun(tree, rng).moved(px, 0, pz))
+            elif mark == "." and rng.random() < .5:
                 px, pz = x + rng.uniform(.3, 1.7), z + rng.uniform(.3, 1.7)
                 pick = rng.random()
-                if pick < .3 and number < 2:
-                    cap = rng.choice(("e8484a", "f0a03a", "c86ad8"))
-                    mesh.round(px, 0, pz, [(0, .08), (.24, .07), (.24, .24), (.34, .2), (.44, 0)], ["fff0d8", cap, cap, cap], 6)
-                elif pick < .7:
-                    for k in range(3):
-                        mesh.round(px + rng.uniform(-.25, .25), 0, pz + rng.uniform(-.25, .25), [(0, .06), (.32, 0)], shade(grass[1], 1.2), 3)
-                elif pick < .85:
-                    mesh.round(px, 0, pz, [(0, .22), (.16, .2), (.26, .08)], "a8a4b0", 5)
+                if pick < .25 and number < 2:
+                    name, size, look = rng.choice(("mushroom_red", "mushroom_tan", "mushroom_redGroup")), 2.2, None
+                elif pick < .65:
+                    name, size, look = "grass_leafs", 1.9, leafy(shade(grass[1], 1.15))
+                elif pick < .8:
+                    name, size, look = "stone_smallB", rng.uniform(.9, 1.5), paint(wall[0], .85)
                 else:
-                    for k in range(3):
-                        mesh.box(px + rng.uniform(-.3, .3), 0, pz + rng.uniform(-.3, .3), .1, .16, .1, rng.choice(("ffffff", "ffe05a", "ff9ac0")))
+                    name, size, look = rng.choice(("flower_purpleA", "flower_redC")), 2, leafy(shade(grass[1], 1.2))
+                mesh.add(spun(part("nature-kit", name, size, look), rng).moved(px, 0, pz))
     find = lambda mark: [(c, r) for r in range(deep) for c in range(wide) if rows[r][c] == mark]
     spots = lambda marks: [[float(v) for v in middle(*p)] for mark in marks for p in find(mark)]
     ex, ez = middle(*find("E")[0])
     for s in (-1, 1):
-        mesh.box(ex + s * 1.15, 0, ez, .5, 2.6, .5, "f4e4c0").box(ex + s * 1.15, 0, ez, .7, .35, .7, "c8b48c").box(ex + s * 1.15, 1.2, ez, .56, .2, .56, "ffc23a")
-    mesh.box(ex, 2.6, ez, 3.2, .5, .7, "ffc23a").box(ex, 3.1, ez, 1, .4, .5, "f4e4c0")
+        mesh.add(part("nature-kit", "statue_column", (2.6, 2.7, 2.6), paint("f4e4c0", .85)).moved(ex + s * 1.15, 0, ez))
+    mesh.add(part("platformer-kit", "block-moving", (3.4, 1.8, 1.1), paint("ffc23a", .55)).moved(ex, 2.65, ez))
     triangles = mesh.save("grove-quest", f"grove-{number}")
 
     foes = [{"kind": FOES[mark], "at": [float(v) for v in middle(*p)], "key": {"b": 1, "B": 2, "D": 3}.get(mark, 0)} for mark in FOES for p in find(mark)]
@@ -202,14 +202,14 @@ def chapter(number, spec):
         entity(f"shade-{i}", "shade")
     for i, foe in enumerate(foes):
         kind = foe["kind"]
-        entity(f"foe-{i}", f"grove-{kind}-0", [f"grove-{kind}-1"])
+        entity(f"foe-{i}", f"grove-{kind}-0", [f"grove-{kind}-{k}" for k in range(1, 2 if kind == "thrower" else 4)])
     for i in range(2 if number == 2 else 0):
-        entity(f"foe-{len(foes) + i}", "grove-red-0", ["grove-red-1"])
-        entity(f"foe-{len(foes) + 2 + i}", "grove-slime-0", ["grove-slime-1"])
+        entity(f"foe-{len(foes) + i}", "grove-red-0", ["grove-red-1", "grove-red-2", "grove-red-3"])
+        entity(f"foe-{len(foes) + 2 + i}", "grove-slime-0", ["grove-slime-1", "grove-slime-2", "grove-slime-3"])
     for i, gate in enumerate(gates):
         for k in range(len(gate["cells"])):
             entity(f"gate-{i}-{k}", "grove-gate")
-    for name, marks, asset, frames in (("chest", "c", "grove-chest-0", ["grove-chest-1"]), ("shrine", "S", "grove-shrine-0", ["grove-shrine-1"]), ("gem", "o", "step-gem", ()), ("heart", "h", "temple-heart", ())):
+    for name, marks, asset, frames in (("chest", "c", "grove-chest-0", ["grove-chest-1"]), ("shrine", "S", "grove-shrine-0", ["grove-shrine-1"]), ("gem", "o", "jewel", ()), ("heart", "h", "heart", ())):
         for i in range(len(spots(marks))):
             entity(f"{name}-{i}", asset, frames)
     entity("key", "key")
@@ -218,7 +218,7 @@ def chapter(number, spec):
     for i in range(6):
         entity(f"dust-{i}", "dust-0", ["dust-1", "dust-2"])
     for i in range(8):
-        entity(f"drop-{i}", "grove-star" if i < 6 else "temple-heart")
+        entity(f"drop-{i}", "grove-star" if i < 6 else "heart")
     entity("glow", "grove-glow")
     id = f"grove-{number + 1}" if number else "grove"
     land = {"name": spec["name"], "wide": wide, "deep": deep, "rows": [sum(1 << c for c in range(wide) if rows[r][c] in "#W~XY") for r in range(deep)],
@@ -235,44 +235,22 @@ def chapter(number, spec):
     print(spec["name"], triangles, "triangles", len(foes), "foes", len(entities), "entities")
 
 
-def slime(body, light, size, flat, crown=False, horns=False):
-    w, h = size * (1 + .16 * flat), size * (.78 - .24 * flat)
-    mesh = Mesh().round(0, 0, 0, [(0, w * .84), (h * .3, w), (h * .8, w * .86), (h * 1.25, w * .5), (h * 1.42, 0)], [body, body, light, light], 9)
-    for s in (-1, 1):
-        mesh.box(s * w * .34, h * .62, -w * .84, w * .24, h * .4, w * .16, "ffffff").box(s * w * .34, h * .64, -w * .92, w * .12, h * .24, w * .08, "2a1c3c")
-        if horns:
-            mesh.add(Mesh().round(0, 0, 0, [(0, w * .16), (h * .5, 0)], "fff0c8", 5).turned((0, 0, 0), z=-s * 24).moved(s * w * .48, h * 1.05, 0))
-    if crown:
-        mesh.round(0, h * 1.28, 0, [(0, w * .4), (h * .16, w * .44)], "ffc23a", 8)
-        for k in range(8):
-            a = k * math.tau / 8
-            mesh.round(math.cos(a) * w * .38, h * 1.42, math.sin(a) * w * .38, [(0, w * .1), (h * .26, 0)], "ffc23a", 4)
-    return mesh
-
-
 def models():
+    """The furniture and the light effects. import_monsters.py makes the foes."""
     save = lambda mesh, name: mesh.save("grove-quest", "grove-" + name)
+    pickup = lambda name, size: part("platformer-kit", name, size)
     for i in range(2):
-        save(slime("4ab86a", "8af08a", .55, i), f"slime-{i}")
-        save(slime("d8443a", "ff9a5a", .6, i, horns=True), f"red-{i}")
-        save(slime("3a6ad8", "7ab8ff", .95, i, horns=True), f"guard-{i}")
-        save(slime("7a3ac8", "c08aff", 1.75, i, crown=True), f"king-{i}")
-        cap = ["f4e4d0", "f4e4d0", "c84a9a", "e86ab8", "e86ab8"]
-        thrower = Mesh().round(0, 0, 0, [(0, .3), (.55, .24), (.55, .66 + .06 * i), (.8 - .08 * i, .6), (1.12 - .14 * i, .2)], cap[:4], 8)
-        for s in (-1, 1):
-            thrower.box(s * .12, .28, -.27, .09, .14, .05, "2a1c3c").ball(s * .3, .84 - .1 * i, -.3, .1, .06, .1, "fff0f8", 5, 3)
-        save(thrower.box(0, .16, -.28, .14, .06 + .08 * i, .05, "8a2a4a"), f"thrower-{i}")
-        chest = Mesh().box(0, 0, 0, 1, .5, .7, "a8683a").box(0, .2, -.36, .2, .24, .06, "ffc23a").box(0, 0, 0, 1.06, .1, .76, "6a4030")
-        lid = Mesh().box(0, 0, -.35, 1.04, .28, .74, "c8844a").box(0, .02, -.35, .2, .28, .78, "ffc23a")
-        save(chest.add(lid.turned((0, 0, 0), x=70 * i).moved(0, .5, .35)), f"chest-{i}")
-        shrine = Mesh().box(0, 0, 0, 1.2, .25, 1.2, "a8a0b4").box(0, .25, 0, .5, .8, .5, "c8c0d0").box(0, 1.05, 0, .9, .14, .9, "e0d8e4")
-        shrine.round(0, 1.24, 0, [(0, .06), (.24, .24), (.5, 0)], "5a5a7a" if not i else "7affd8", 6)
-        save(shrine, f"shrine-{i}")
-    gate = Mesh().box(0, 1.9, 0, 2, .3, .5, "5a4a3a")
-    for k in range(4):
-        gate.box(-.75 + k * .5, 0, 0, .22, 1.95, .22, "8a5e3c").box(-.75 + k * .5, .5, 0, .3, .12, .3, "ffc23a").box(-.75 + k * .5, 1.4, 0, .3, .12, .3, "ffc23a")
-    save(gate, "gate")
-    save(Mesh().round(0, -.15, 0, [(0, 0), (.15, .15), (.3, 0)], ["ffd84a", "fff0a0"], 4), "star")
+        chest = part("platformer-kit", "chest", 2, clip="open", phase=float(i))
+        save(chest.turned((0, 0, 0), y=180), f"chest-{i}")
+        crystal = part("platformer-kit", "jewel", 1.6, paint("7affd8" if i else "5a5a7a", .16 if i else .2))
+        save(part("nature-kit", "statue_block", (2.7, 2.1, 2.7), paint("dcd4e2", .85)).add(crystal.moved(0, .84, 0)), f"shrine-{i}")
+    # Golden rails hold the planks of the gate.
+    gate = part("survival-kit", "fence-fortified", (4.1, 4.2, 4), paint("8a5e3c", .28)).moved(0, 0, .9)
+    save(gate.painted(lambda x, y, z: .3 < y < .45 or 1.6 < y < 1.75, "ffc23a"), "gate")
+    save(pickup("star", 1).moved(0, -.2, 0), "star")
+    part("platformer-kit", "jewel", 1.4, paint("3adcc0", .16)).moved(0, -.3, 0).save("shared", "jewel")
+    pickup("heart", 1.4).moved(0, -.28, 0).save("shared", "heart")
+    pickup("key", 1.7).save("shared", "key")
     glow = Mesh()
     for k in range(10):
         a = k * math.tau / 10

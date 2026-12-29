@@ -133,6 +133,12 @@ pub trait Platform {
     /// Size, safe area and scale of the current surface.
     fn display(&self) -> Display;
 
+    /// The languages that the player prefers in the system's settings, best
+    /// first, as tags such as `pt-BR`. A game starts in the first one it has.
+    fn languages(&self) -> Vec<String> {
+        Vec::new()
+    }
+
     fn now(&self) -> Instant {
         Instant::now()
     }

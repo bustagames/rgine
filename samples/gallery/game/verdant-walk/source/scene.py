@@ -54,6 +54,60 @@ def forest():
     return entities
 
 
+def walk_grid(entities, spawn):
+    """Sample the ground, excluding the pond, rock faces and tree trunks."""
+    import numpy as np
+    from generate import CELL, SAMPLE, WATER, terrain
+
+    # Leave a belt of forest beyond the playable hills.
+    x, z = np.meshgrid(np.arange(-18, 20 + CELL, CELL), np.arange(-23, 15 + CELL, CELL))
+    # Resample the bent trail columns and the wider cells in the outer hills.
+    vx, vy, vz, _, _ = terrain()
+    rows = np.array([np.interp(x[0], xs, ys) for xs, ys in zip(vx, vy)])
+    floor = np.array([np.interp(z[:, 0], vz[:, 0], col) for col in rows.T]).T
+    blocked = floor <= WATER + .015
+    for entity in entities:
+        if entity["components"].get("asset") in KINDS:
+            tx, _, tz = entity["position"]
+            blocked |= (x - tx)**2 + (z - tz)**2 < .42**2
+
+    # The cliff and shore each have a single RGM3 section. Mark the footprint
+    # of rock above a low step, leaving gravel and small stones traversable.
+    for name in ("cliffs", "shore"):
+        path = SAMPLE / "assets/models" / f"{name}.rgm"
+        if not path.exists():  # First pass, before generate.py builds the meshes.
+            continue
+        points = np.fromfile(path, dtype="<f4", offset=16).reshape(-1, 15)
+        col = np.rint((points[:, 0] - x[0, 0]) / CELL).astype(int)
+        row = np.rint((points[:, 2] - z[0, 0]) / CELL).astype(int)
+        tall = points[:, 1] > floor[row, col] + .21
+        blocked[row[tall], col[tall]] = True
+
+    # Treat the planks as a single surface, with one cell to step up at each end.
+    deck = (x >= .25) & (x <= 9) & (abs(z + 8) <= .75)
+    floor[deck] = .08
+    blocked[deck] = False
+    heights = np.round(floor, 3).astype(object)
+    heights[blocked] = None
+    # Keep the opening view at the authored spawn height.
+    col = round((spawn[0] - x[0, 0]) / CELL)
+    row = round((spawn[2] - z[0, 0]) / CELL)
+    offset = round(spawn[1] - float(floor[row, col]), 3)
+    return {"origin": [x[0, 0], z[0, 0]], "spacing": CELL, "height_offset": offset,
+            "heights": heights.tolist()}
+
+
+def write_scene(path, scene):
+    """One line per height row and per entity in both versions of the valley."""
+    header = json.dumps({k: v for k, v in scene.items() if k not in ("entities", "walk_grid")}, indent=2)[:-2]
+    grid = scene["walk_grid"]
+    settings = json.dumps({k: v for k, v in grid.items() if k != "heights"})[:-1]
+    rows = ",\n".join("    " + json.dumps(row, separators=(",", ":")) for row in grid["heights"])
+    body = ",\n".join("    " + json.dumps(entity) for entity in scene["entities"])
+    path.write_text(header + ',\n  "walk_grid": ' + settings + ', "heights": [\n' + rows
+                    + '\n  ]},\n  "entities": [\n' + body + "\n  ]\n}\n")
+
+
 def main():
     path = SCENES / "meadow.json"
     scene = {
@@ -92,6 +146,9 @@ def main():
         part("pond", "lake", custom_material={"id": "lake"}),
         part("spray", "mist", custom_material={"id": "mist"}),
     ]
+    for side, z in (("north", -8.8), ("south", -7.2)):
+        entities.append({"id": f"rail-{side}", "position": [4.6, .43, z],
+                         "components": {"solid": True, "bounds": [8.7, .76, .09]}})
     for index, (x, z, kind) in enumerate(NEAR):
         entities += tree(f"tree-{index}", x, 0, z, kind)
     scene["entities"] = entities
@@ -108,9 +165,8 @@ def main():
             "asset": "bee", "mesh_materials": {"7": "plain"}}})
     entities.append({"id": "overlook", "position": [4, 1.1, -8], "components": {
         "bounds": [2.0, 2.2, 1.7], "properties": {"kind": "overlook"}}})
-    header = json.dumps({k: v for k, v in scene.items() if k != "entities"}, indent=2)[:-2]
-    body = ",\n".join("    " + json.dumps(entity) for entity in entities)
-    path.write_text(header + ',\n  "entities": [\n' + body + "\n  ]\n}\n")
+    scene["walk_grid"] = walk_grid(entities, scene["spawn"])
+    write_scene(path, scene)
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@
 import {launchChrome} from "./browser-host.mjs";
 import assert from "node:assert/strict";
 import {createServer} from "node:http";
-import {readFile} from "node:fs/promises";
+import {readFile, readdir} from "node:fs/promises";
 import {extname, join, normalize} from "node:path";
 
 const site = process.argv[2] ?? "target/pages/site";
@@ -25,8 +25,59 @@ const base = "http://127.0.0.1:" + server.address().port;
 const {versionLabel} = JSON.parse(await readFile(join(site, "play/project.json")));
 const latestTag = "v0.9.1+abc1234";
 let browser;
+
+async function checkLanguages() {
+    const source = await readFile(join(site, "index.html"), "utf8");
+    const keys = [...new Set([...source.matchAll(/data-l10n(?:-\w+)?="(\w+)"/g)].map(match => match[1]))].sort();
+    const files = await readdir(join(site, "site/languages"));
+    const texts = {};
+    for (const file of files) {
+        const tag = file.replace(/\.json$/, "");
+        texts[tag] = JSON.parse(await readFile(join(site, "site/languages", file), "utf8"));
+        assert.deepEqual(Object.keys(texts[tag]).sort(), keys, `${file} and index.html have different keys`);
+    }
+    const open = async (locale, context) => {
+        context ??= await browser.newContext({locale, viewport:{width:1100, height:700}});
+        await context.route("https://api.github.com/**", route => route.abort());
+        const page = await context.newPage();
+        await page.goto(base + mount);
+        await page.waitForFunction(() => document.querySelector(".language select")?.value
+            && !document.documentElement.classList.contains("translating"));
+        return {context, page, lang:await page.locator("html").getAttribute("lang")};
+    };
+    for (const [locale, expected] of [["pt-PT", "pt-BR"], ["fr-CA", "fr"], ["zh-CN", "zh-Hans"], ["fi-FI", "en"]]) {
+        const {context, lang} = await open(locale);
+        assert.equal(lang, expected, `${locale} should open in ${expected}`);
+        await context.close();
+    }
+    const {context, page} = await open("de-DE");
+    assert.equal(await page.locator("h2").first().textContent(), texts.de.idea);
+    const list = page.locator(".language select");
+    assert.deepEqual((await list.locator("option").evaluateAll(all => all.map(option => option.value))).sort(),
+        ["en", ...Object.keys(texts)].sort());
+    for (const tag of Object.keys(texts)) {
+        await list.selectOption(tag);
+        await page.waitForFunction(tag => document.documentElement.lang === tag, tag);
+        assert.equal(await page.title(), texts[tag].title);
+        assert.equal(await page.locator("html").getAttribute("dir"), tag === "ar" ? "rtl" : "ltr");
+        for (const width of [1100, 768, 390, 320]) {
+            await page.setViewportSize({width, height:700});
+            assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${tag} scrolls sideways at ${width}`);
+            if (process.argv[3]) await page.screenshot({path:join(process.argv[3], `home-${tag}-${width}.png`), fullPage:true});
+        }
+        await page.setViewportSize({width:1100, height:700});
+    }
+    await list.selectOption("en");
+    await page.waitForFunction(() => document.documentElement.lang === "en");
+    assert.equal(await page.locator("h2").first().textContent(), "From idea to playable build");
+    const again = await open("de-DE", context);
+    assert.equal(again.lang, "en", "the visitor's choice should stay");
+    await context.close();
+}
+
 try {
     browser = await launchChrome();
+    await checkLanguages();
     for (const mode of ["default", "webgl2"]) {
         const page = await browser.newPage({viewport:{width:1100,height:700}});
         await page.route("https://api.github.com/repos/bustagames/rgine/releases/latest", route =>

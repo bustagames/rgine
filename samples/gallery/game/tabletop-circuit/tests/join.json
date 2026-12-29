@@ -1,0 +1,22 @@
+{
+  "seed": 5,
+  "steps": [
+    {"input":{"actions":["racers"]},"expect":{"/scene":"racers","/state/key1":"Space"}},
+    {"input":{"actions":["f"]},"expect":{"/state/key1":"F","/state/seats/0":"f"}},
+    {"input":{"actions":["j"]},"expect":{"/state/key2":"J","/state/human2":true}},
+    {"input":{"actions":["seat_3"]},"expect":{"/state/key3":"Touch"}},
+    {"input":{"actions":["seat_4"]}},
+    {"input":{"actions":["seat_4"]},"expect":{"/state/off4":true}},
+    {"input":{"actions":["x"]},"expect":{"/state/key4":"X"}},
+    {"input":{"actions":["x"]},"expect":{"/state/cpu4":true}},
+    {"input":{"actions":["skill"]},"expect":{"/state/skillText":"Normal"}},
+    {"input":{"actions":["2"]},"expect":{"/state/trackName":"Garden Bridge"}},
+    {"input":{"actions":["start"]},"expect":{"/scene":"racers-2","/state/human3":true}},
+    {"ticks":194},
+    {"input":{"held":["f"]},"ticks":20,"expect":{"/state/s1_1":true,"/state/s2_1":false,"/state/s3_1":false,"/state/s4_1":true}},
+    {"input":{"held":["f","j"]},"ticks":20,"expect":{"/state/s2_1":true,"/state/s3_1":false}},
+    {"input":{"held":["gas_3"]},"ticks":20,"expect":{"/state/s3_1":true}},
+    {"input":{"actions":["restart"]},"expect":{"/state/phase":"lights","/state/s1_1":false}},
+    {"input":{"actions":["camera"]},"expect":{"/state/cameraText":"Whole track"}}
+  ]
+}

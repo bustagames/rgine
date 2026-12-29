@@ -26,6 +26,7 @@
     "clock_rollback": 8,
     "save_migration": 6,
     "walk": 9,
+    "shoreline": 19,
     "jump": 11,
     "push": 5,
     "aim": 11,

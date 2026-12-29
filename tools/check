@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 export RGINE_MODULE_TARGET_DIR
 python3 tools/check-tree.py
 python3 tools/check-samples.py
+python3 tools/check-origins.py
 python3 tools/test-test-suite.py
 python3 tools/test-build-times.py
 tools/cargo fmt --all --check

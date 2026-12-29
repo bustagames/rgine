@@ -67,11 +67,19 @@ struct Output {
     @location(5) tangent: vec4<f32>,
 };
 
+// `tilt` is the vector part of a unit quaternion whose scalar part is not negative.
+// It turns the mesh before the yaw, which comes as sine and cosine.
+fn turned(v: vec3<f32>, yaw: vec2<f32>, tilt: vec3<f32>) -> vec3<f32> {
+    let w = sqrt(max(0., 1. - dot(tilt, tilt)));
+    let p = v + 2. * cross(tilt, cross(tilt, v) + w * v);
+    return vec3<f32>(p.x*yaw.y-p.z*yaw.x, p.y, p.x*yaw.x+p.z*yaw.y);
+}
+
 fn vertex_core(p: vec3<f32>, color: vec3<f32>, uv: vec2<f32>, material: vec4<u32>,
-               offset: vec3<f32>, yaw: vec2<f32>, normal: vec3<f32>, tangent: vec4<f32>) -> Output {
+               offset: vec3<f32>, yaw: vec2<f32>, tilt: vec3<f32>, normal: vec3<f32>,
+               tangent: vec4<f32>) -> Output {
     var output: Output;
-    let rotated = vec3<f32>(p.x*yaw.y-p.z*yaw.x, p.y, p.x*yaw.x+p.z*yaw.y);
-    output.world = rotated + offset;
+    output.world = turned(p, yaw, tilt) + offset;
     if (material.x & 3u) == 1u && scene.surface.x > 0. {
         let wave = dot(output.world.xz, vec2<f32>(1.31, .83)) - scene.fog.z * 1.87;
         let gust = .68 * sin(wave) + .32 * sin(wave * 2.3 + output.world.y * 3.7);
@@ -81,26 +89,26 @@ fn vertex_core(p: vec3<f32>, color: vec3<f32>, uv: vec2<f32>, material: vec4<u32
     output.color = color;
     output.uv = uv;
     output.material = material;
-    output.normal = vec3<f32>(normal.x*yaw.y-normal.z*yaw.x, normal.y,
-                              normal.x*yaw.x+normal.z*yaw.y);
-    output.tangent = vec4<f32>(tangent.x*yaw.y-tangent.z*yaw.x, tangent.y,
-                               tangent.x*yaw.x+tangent.z*yaw.y, tangent.w);
+    output.normal = turned(normal, yaw, tilt);
+    output.tangent = vec4<f32>(turned(tangent.xyz, yaw, tilt), tangent.w);
     return output;
 }
 
 @vertex
 fn vertex(@location(0) p: vec3<f32>, @location(1) color: vec3<f32>, @location(4) uv: vec2<f32>,
           @location(5) material: vec4<u32>,
-          @location(2) offset: vec3<f32>, @location(3) yaw: vec2<f32>) -> Output {
-    return vertex_core(p, color, uv, material, offset, yaw, vec3<f32>(0.), vec4<f32>(0.));
+          @location(2) offset: vec3<f32>, @location(3) yaw: vec2<f32>,
+          @location(8) tilt: vec3<f32>) -> Output {
+    return vertex_core(p, color, uv, material, offset, yaw, tilt, vec3<f32>(0.), vec4<f32>(0.));
 }
 
 @vertex
 fn vertex_smooth(@location(0) p: vec3<f32>, @location(1) color: vec3<f32>,
                  @location(4) uv: vec2<f32>, @location(5) material: vec4<u32>,
                  @location(2) offset: vec3<f32>, @location(3) yaw: vec2<f32>,
+                 @location(8) tilt: vec3<f32>,
                  @location(6) normal: vec3<f32>, @location(7) tangent: vec4<f32>) -> Output {
-    return vertex_core(p, color, uv, material, offset, yaw, normal, tangent);
+    return vertex_core(p, color, uv, material, offset, yaw, tilt, normal, tangent);
 }
 
 // The vertex entry is shared so moving actors and wind stay aligned.

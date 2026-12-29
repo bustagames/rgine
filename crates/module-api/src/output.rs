@@ -196,6 +196,10 @@ pub enum CommandV1 {
     CancelAssetBatch(String),
     /// Set many movable poses in one bounded request. Needs `presentation`.
     Poses(Map<String, PoseV1>),
+    /// Turn movable meshes in any direction, for this tick. Each value is a
+    /// quaternion as x, y, z and w of length 1. It turns the mesh around its
+    /// origin before the yaw of its pose does. Needs `presentation`.
+    Rotations(Map<String, [f64; 4]>),
     /// Show temporary text without saving it. Needs `presentation`.
     Present(Vec<PresentationCueV1>),
     /// Play a positioned sound asset. Needs `presentation`.

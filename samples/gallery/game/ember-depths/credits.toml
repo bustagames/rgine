@@ -1,0 +1,65 @@
+[[credit]]
+kind = "Models"
+author = "Quaternius"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "Animated Mech Pack", url = "https://opengameart.org/content/animated-mech-pack" },
+  { title = "Sci-Fi Essentials Kit", url = "https://opengameart.org/content/sci-fi-essentials-kit" },
+  { title = "LowPoly Modular Sci-Fi Environments", url = "https://opengameart.org/content/lowpoly-modular-sci-fi-environments" },
+]
+changes = "Fewer triangles, new colours and one mesh per pose"
+
+[[credit]]
+kind = "Models"
+author = "Kenney"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "Blaster Kit", url = "https://opengameart.org/content/blaster-kit" },
+]
+changes = "Fewer triangles, new colours and one mesh per pose"
+
+[[credit]]
+kind = "Music"
+author = "Kevin MacLeod"
+source = "incompetech.com"
+url = "https://incompetech.com"
+license = "CC-BY-4.0"
+works = ["Urban Gauntlet"]
+changes = "Cut to a loop, with the level adjusted"
+
+[[credit]]
+kind = "Sounds"
+author = "Kenney"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "Sci-Fi Sounds", url = "https://opengameart.org/content/sci-fi-sounds" },
+]
+changes = "Cut to length, filtered and levelled"
+
+[[credit]]
+kind = "Sounds"
+author = "rubberduck"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "75 CC0 breaking / falling / hit sfx", url = "https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx" },
+]
+changes = "Cut to length, filtered and levelled"
+
+[[credit]]
+kind = "Sounds"
+author = "Spring Spring"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "Various Sound Effects", url = "https://opengameart.org/content/various-sound-effects-0" },
+]
+changes = "Cut to length, filtered and levelled"

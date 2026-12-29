@@ -56,7 +56,7 @@ try{
         assert.equal(stats.instanceUploadBytes,256*20,mode+" should upload each changed transform once");
         assert.equal(stats.gpuAssets.geometryBytes,72*36,
             mode+" should keep one shared marker mesh alongside the static ground");
-        assert.equal(stats.gpuAssets.poseBytes,257*20);
+        assert.equal(stats.gpuAssets.poseBytes,257*32);
         assert.equal(await page.locator("canvas").getAttribute("data-backend"),
             mode==="webgl2"?"Gl":"BrowserWebGpu");
 

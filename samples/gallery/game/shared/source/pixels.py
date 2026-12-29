@@ -20,7 +20,7 @@ GOLD = "ffbc4a"
 
 
 def rgb(code):
-    return code if isinstance(code, tuple) else tuple(bytes.fromhex(code))
+    return tuple(map(round, code)) if isinstance(code, tuple) else tuple(bytes.fromhex(code))
 
 
 def mix(a, b, t):

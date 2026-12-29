@@ -1,0 +1,21 @@
+{
+  "seed": 3,
+  "steps": [
+    {"input":{"actions":["racers"]},"expect":{"/scene":"racers","/state/track1":true,"/state/lapsText":"5","/state/skillText":"Easy","/state/seats/0":"jump","/state/seats/1":"cpu"}},
+    {"input":{"actions":["level_prev"]},"expect":{"/state/track4":true,"/state/trackName":"Breakfast Bends"}},
+    {"input":{"actions":["1"]},"expect":{"/state/track1":true,"/state/hidden/track-1":false,"/state/hidden/track-2":true}},
+    {"input":{"actions":["laps_less"]},"expect":{"/state/lapsText":"3","/state/fewer":false}},
+    {"input":{"actions":["laps_less"]},"expect":{"/state/lapsText":"3"}},
+    {"input":{"actions":["start"]},"expect":{"/scene":"racers-1","/state/phase":"lights","/state/saves/tabletop_circuit/laps":0}},
+    {"input":{"held":["jump"]},"ticks":190,"expect":{"/state/phase":"lights","/state/light":"1","/state/s1_1":false}},
+    {"input":{"held":["jump"]},"ticks":30,"expect":{"/state/phase":"race","/state/light":"GO!","/state/s1_1":true}},
+    {"input":{"actions":["p"]},"expect":{"/state/paused":true}},
+    {"input":{"held":["jump"]},"ticks":60,"expect":{"/state/clock":220}},
+    {"input":{"actions":["p"]},"expect":{"/state/paused":false}},
+    {"input":{"held":["jump"]},"ticks":130},
+    {"input":{"held":["jump"]},"ticks":3600,"expect":{"/state/phase":"done","/state/newRecord":true,"/state/row4":true}},
+    {"input":{"actions":["next"]},"expect":{"/scene":"racers-2","/state/phase":"lights"}},
+    {"input":{"actions":["Escape"]},"expect":{"/scene":"racers","/state/track2":true,"/state/lapsText":"3"}},
+    {"input":{"actions":["Escape"]},"expect":{"/scene":"menu"}}
+  ]
+}

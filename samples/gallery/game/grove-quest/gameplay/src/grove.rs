@@ -324,7 +324,7 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
                 if state["awake"] != true {
                     if far < 9. && !array(&state["gates"]).contains(&json!(true)) {
                         state["awake"] = json!(true);
-                        say(&mut state, "The Slime King!");
+                        say(&mut state, "The Great Slime!");
                         sound = Some("boom");
                         foe["wait"] = json!(70);
                     }
@@ -724,7 +724,7 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
         ) {
             if state["king"] == true {
                 if number(&state["clock"]) > number(&state["noticeEnd"]) {
-                    say(&mut state, "The Slime King holds the arch");
+                    say(&mut state, "The Great Slime holds the arch");
                 }
             } else {
                 let score = number(&state["time"]);
@@ -824,10 +824,9 @@ fn present(
             if number(&foe["wait"]) > 85 { 1 } else { 0 }
         } else if real(&foe["y"]) > 0.05 {
             0
-        } else if number(&foe["wait"]) / 10 % 2 == 0 {
-            1
         } else {
-            0
+            // Four steps of a walk. Each foe starts at another one.
+            (clock / 6 + i as i64) % 4
         };
         pose(
             &mut out,

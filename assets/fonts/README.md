@@ -39,7 +39,17 @@ SHA-256: `dff723ba59d57d136764a04b9b2d03205544f7cd785a711442d6d2d085ac5073`
 
 Copyright 2014-2021 Adobe (http://www.adobe.com/)
 
+`NotoSansSC-Regular.otf` is the unmodified Simplified Chinese font of Noto Sans
+CJK 2.004. An exported native game contains only the characters that its texts
+use and that the Japanese font lacks.
+
+Source: `https://github.com/notofonts/noto-cjk/blob/main/Sans/SubsetOTF/SC/NotoSansSC-Regular.otf`
+
+SHA-256: `faa6c9df652116dde789d351359f3d7e5d2285a2b2a1f04a2d7244df706d5ea9`
+
+Copyright 2014-2021 Adobe (http://www.adobe.com/)
+
 All of these have the license in [OFL.txt](OFL.txt). Web exports contain none
 of them, because browsers have their own fonts. The command line tool contains
-the last two and copies them into exports. Other scripts need a font of the
+the last three and copies them into exports. Other scripts need a font of the
 project in `[localization] fonts`.

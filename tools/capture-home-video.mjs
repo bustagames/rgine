@@ -8,7 +8,10 @@ import {extname, join, normalize, resolve, sep} from "node:path";
 import {fileURLToPath} from "node:url";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
-const build = resolve(root, process.env.RGINE_SITE_VIDEO_BUILD ?? "play");
+if (!process.env.RGINE_SITE_VIDEO_BUILD) {
+    throw new Error("Set RGINE_SITE_VIDEO_BUILD to a web export of the gallery. See docs/site-footage.md");
+}
+const build = resolve(root, process.env.RGINE_SITE_VIDEO_BUILD);
 const frames = join(root, "samples/gallery/.rgine/site-video-frames");
 const fps = 15;
 const ticksPerFrame = 4; // Rgine runs at 60 simulation ticks per second.
@@ -84,8 +87,9 @@ function expand(steps) {
     return inputs;
 }
 
+// The same line as trail() in game/verdant-walk/source/generate.py.
 function trail(z) {
-    return -.35 - .53 * Math.cos(.49 * z) + Math.max(0, -z - 5) * .56;
+    return -.35 - .53 * Math.cos(.49 * z) - .44 * Math.max(0, Math.min(1, (-z - 4) / 2));
 }
 
 function route(shot, scenario) {
@@ -151,7 +155,7 @@ function check(shot, before, after) {
     const start = before.state ?? {}, end = after.state ?? {};
     const okay = {
         sunwake: () => start.count === 3 && after.scene === "sunrise",
-        verdant: () => end.last?.[0] > .8 && end.last?.[2] < -6,
+        verdant: () => end.last?.[2] < -6 && Math.abs(end.last[0] - trail(end.last[2])) < .2,
         ember: () => start.kills <= 16 && end.kills >= 19 && end.health > 0,
         crosswalk: () => before.scene === "city" && after.scene === "city",
         lantern: () => end.beetles?.[2] === false,

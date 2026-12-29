@@ -4,13 +4,13 @@ import math
 import struct
 
 game = Path(__file__).resolve().parents[2]
-# The Two Views fixture has copies of the cat and the garden.
+# Only the Two Views fixture uses the cat and the garden.
+fixture = game.parents[2] / "fixtures/views/assets"
 mesh = bytearray(b"RGM1")
 
 
-def save(name):
-    folder = "shared"
-    (game / folder / "assets/models" / (name+".rgm")).write_bytes(mesh)
+def save(name, folder=game / "shared/assets/models"):
+    (folder / (name+".rgm")).write_bytes(mesh)
     del mesh[4:]
 
 
@@ -79,7 +79,7 @@ box(0,.57,-.26,.24,.11,.1,"ffffff")
 box(0,.65,-.29,.09,.05,.08,"f0a3a6")
 box(0,.19,.31,.26,.2,.39,"6d6a77")
 box(0,.27,.5,.24,.23,.18,"55525f")
-save("cat")
+save("cat", fixture)
 
 peak(0,.01,0,.39,.001,"354855",12)
 save("shade")
@@ -108,4 +108,4 @@ for i in range(-4,5):
 for i in range(4):
     box(2,.015,-i,.86,.01,.8,"c7c28a")
 arch(2,0,-3.4,1,"ffd45a")
-save("garden")
+save("garden", fixture)

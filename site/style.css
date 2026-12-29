@@ -2,10 +2,13 @@
 :root {--ink:#211c3a; --soft:#5f5a75; --line:#e2dfea; --tint:#f5f3f8; --link:#a33a58; --sun:#ffe1a0; color-scheme:light}
 * {box-sizing:border-box}
 html {-webkit-text-size-adjust:100%}
+.translating body {visibility:hidden}
 body {margin:0; background:#fff; color:var(--ink); font:17px/1.6 system-ui,sans-serif}
 h1, h2, h3, p, dl, dd, ul {margin:0}
 h2 {font-size:clamp(24px,3.2vw,32px); line-height:1.2; letter-spacing:-.02em}
 h3 {font-size:17px; line-height:1.4}
+h2, .covers {overflow-wrap:break-word; hyphens:auto}
+.covers li {min-width:0}
 a {color:var(--link); text-underline-offset:3px}
 a:focus-visible {outline:3px solid #e8894a; outline-offset:3px; border-radius:4px}
 code {font:.88em/1.7 ui-monospace,Menlo,Consolas,monospace}
@@ -20,14 +23,21 @@ section + section {border-top:1px solid var(--line)}
 nav {display:flex; flex-wrap:wrap; align-items:center; gap:0 26px}
 nav a {padding-block:12px; color:inherit; text-decoration:none; font-size:16px}
 nav a:hover, nav [aria-current] {text-decoration:underline}
-nav .brand {margin-right:auto; font-size:22px; font-weight:750; letter-spacing:-.03em}
-nav .brand img {width:auto; height:30px; margin-right:9px; vertical-align:-7px}
+nav .brand {margin-inline-end:auto; font-size:22px; font-weight:750; letter-spacing:-.03em}
+nav .brand img {width:auto; height:30px; margin-inline-end:9px; vertical-align:-7px}
+/* The browser's own list covers the button, so it works the same with touch and keys. */
+.language {position:relative; display:flex; align-items:center; gap:7px; padding-block:12px; font-size:16px; line-height:1.6}
+.language[hidden] {display:none}
+.language:hover span {text-decoration:underline}
+.language select {position:absolute; inset:0; width:100%; height:100%; opacity:0; font:inherit; cursor:pointer}
+.language:focus-within {outline:3px solid #e8894a; outline-offset:3px; border-radius:4px}
+.language option {color:#211c3a; background:#fff}
 .bar {border-bottom:1px solid var(--line)}
 .bar nav {padding-block:8px}
 footer {border-top:1px solid var(--line); padding-block:24px; color:var(--soft); font-size:15px}
 .foot {display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px 24px}
-.foot .mark {width:auto; height:26px; margin-right:10px; vertical-align:-7px}
-.foot a {margin-right:18px; color:inherit}
+.foot .mark {width:auto; height:26px; margin-inline-end:10px; vertical-align:-7px}
+.foot a {margin-inline-end:18px; color:inherit}
 
 .hero-actions {display:flex; flex-wrap:wrap; align-items:center; gap:12px}
 .play, .source {display:inline-flex; align-items:center; justify-content:center; min-height:60px; padding:15px 28px; border-radius:6px; font-size:18px; font-weight:700; text-decoration:none}
@@ -42,20 +52,22 @@ footer {border-top:1px solid var(--line); padding-block:24px; color:var(--soft);
 .hero-video {opacity:0}
 .hero-video.is-playing {opacity:1}
 .hero::after {content:""; position:absolute; inset:0; background:linear-gradient(90deg,#1a1633f2 0,#1a1633c7 34%,#1a163300 68%),linear-gradient(#1a1633b0,#1a163300 90px)}
+[dir=rtl] .hero::after {background:linear-gradient(270deg,#1a1633f2 0,#1a1633c7 34%,#1a163300 68%),linear-gradient(#1a1633b0,#1a163300 90px)}
+[dir=rtl] h2 {letter-spacing:0}
 .hero .wrap {position:relative; z-index:1}
 .hero nav {justify-content:flex-end; padding-block:10px}
 .pitch {align-self:center; padding-block:24px 64px}
 .pitch h1 {font-size:clamp(56px,9vw,104px); line-height:1; letter-spacing:-.045em}
-.pitch h1 img {width:auto; height:1.02em; margin-right:.2em; vertical-align:-.17em}
+.pitch h1 img {width:auto; height:1.02em; margin-inline-end:.2em; vertical-align:-.17em}
 .pitch p {max-width:23em; margin:16px 0 28px; font-size:clamp(18px,2vw,21px); line-height:1.5; color:#efeaf6}
 .pitch .hero-release {margin:20px 0 0; font-size:15px}
-.hero-release a {margin-right:14px; padding-block:8px; color:inherit}
+.hero-release a {margin-inline-end:14px; padding-block:8px; color:inherit}
 
 .brief {grid-template-columns:repeat(4,1fr); gap:24px 32px; margin-top:28px}
 .lead {max-width:36em; margin-top:12px; color:var(--soft)}
 /* The mascot walks on the row of covers. Her picture has 14 clear pixels of 800 below the feet. */
 .meet {display:flex; align-items:flex-end; justify-content:space-between; gap:24px}
-.meet > div {padding-bottom:28px}
+.meet > div {min-width:0; padding-bottom:28px}
 .meet img {flex:none; width:clamp(128px,21vw,232px); height:auto; margin:-24px 0 -.4%}
 .meet + .covers {margin-top:0}
 .covers {display:grid; grid-template-columns:repeat(6,1fr); gap:18px; margin-top:24px; padding:0; list-style:none; font-size:15px}
@@ -81,7 +93,7 @@ footer {border-top:1px solid var(--line); padding-block:24px; color:var(--soft);
 .release ul + h3 {margin-top:18px}
 .release div > h2 ~ h3 {font-size:17px}
 .release p {max-width:54em; margin-top:6px}
-.release ul {margin:10px 0 0; padding-left:1.3em}
+.release ul {margin:10px 0 0; padding-inline-start:1.3em}
 .release li + li {margin-top:5px}
 .roadmap-home {display:grid; grid-template-columns:1fr 1fr; gap:28px 72px; align-items:center}
 .roadmap-home p {max-width:32em; margin-top:12px; color:var(--soft)}
@@ -110,7 +122,9 @@ pre {margin:20px 0 0; padding:18px 20px; border-radius:8px; background:var(--tin
   .hero {display:block; min-height:0}
   .hero-poster {position:relative; height:auto; aspect-ratio:16/11}
   .hero-video {inset:0 0 auto; height:auto; aspect-ratio:16/11}
-  .hero::after {background:linear-gradient(#1a1633d9,#1a163300); bottom:auto; height:96px}
+  .language {padding-block:10px}
+  .language span {display:none}
+  .hero::after, [dir=rtl] .hero::after {background:linear-gradient(#1a1633d9,#1a163300); bottom:auto; height:96px}
   .hero nav.wrap {position:absolute; inset:0 0 auto; width:auto; margin:0; padding:4px 20px; gap:0; justify-content:space-between}
   .pitch {padding-block:24px 32px}
   .pitch p {max-width:none; margin:10px 0 22px}

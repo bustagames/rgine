@@ -802,6 +802,61 @@ Run `node tools/test-stream.mjs EXTRACTED_GALLERY_DIRECTORY` against a gallery e
 
 The same probe checks actual worker messages, transfer sizes and digests. It cancels a completed decode before scene activation and verifies the old scene stays playable and the worker is released. It also delays a request, cancels it and enters a different scene, then corrupts a response and retries it successfully. It checks reuse on restart and a fresh request after leaving and re-entering the course. A runtime test compares 100 cycles of deferred loading against the eager simulator, including failed digest verification, canceled staging, explicit retention and release. A separate test checks hot reload with stale bytes. The browser preview probe verifies that an inactive asset stays deferred, 22 scene parameter edits reuse the resident mesh, and changing that mesh causes exactly one new fetch and decode while preserving selection. It also checks that a scene without a sky retains its background when directional lighting changes.
 
+### Asset pack compression
+
+Measured on 2026-12-30 with the gallery on a Linux VM with 4 cores of an Intel
+Xeon at 2.10 GHz. The gallery has 211.9 MB of cooked files, half of them WAV
+sounds. The packs without compression are the baseline. Packs used release
+compression levels in a development package. Repeat with
+`rgine export --target linux` and `rgine-player --probe-ticks 1`.
+
+| Package | Uncompressed | Compressed |
+| --- | --- | --- |
+| Linux game with player | 235.8 MB | 115.4 MB |
+| The same as a `tar.gz` | 137.6 MB | 100.4 MB |
+| Web folder | 223.9 MB | 109.9 MB |
+
+Native time from process start to the first tick, with the scene as the entry of
+the game. The median of 8 runs with a warm file cache and of 3 after dropping it:
+
+| Scene | Warm, uncompressed | Warm, compressed | Cold, uncompressed | Cold, compressed |
+| --- | --- | --- | --- | --- |
+| Menu | 44 ms | 51 ms | 75 ms | 76 ms |
+| Verdant Reach | 94 ms | 119 ms | 144 ms | 162 ms |
+| Tabletop Circuit | 49 ms | 61 ms | 87 ms | 96 ms |
+
+The VM's disk is fast. A slower disk gains more from reading fewer bytes.
+
+Time to fetch and unpack the files of a scene in Chrome, the median of 3 runs. The
+slow column uses Chrome's network emulation at 50 Mbit/s with 30 ms of latency:
+
+| Scene | Requests | Bytes | Local host | 50 Mbit/s |
+| --- | --- | --- | --- | --- |
+| Menu | 28 → 4 | 5.4 → 3.1 MB | 97 → 87 ms | 1866 → 693 ms |
+| Verdant Reach | 13 → 7 | 14.3 → 5.1 MB | 74 → 96 ms | 2766 → 1148 ms |
+| Tabletop Circuit | 9 → 8 | 0.6 → 0.3 MB | 28 → 38 ms | 397 → 295 ms |
+
+Packs in path order need fewer requests than packs in digest order, which is
+part of the gain.
+
+Four samples as download packs. The last column is the size after installing,
+which uses the quick compression level:
+
+| Download | Content | `.rgdl` | Installed |
+| --- | --- | --- | --- |
+| Verdant Reach | 40.0 MB | 17.6 MB | 19.1 MB |
+| Crosswalk City | 14.9 MB | 3.8 MB | 4.9 MB |
+| Tabletop Circuit | 24.7 MB | 3.5 MB | 4.9 MB |
+| Sunwake | 8.2 MB | 2.9 MB | 3.2 MB |
+
+The first start with all four waiting took 1.4 s, and later starts took the usual
+50 ms. The probe then entered Sunwake from its installed pack. Without the pack it
+reported the missing one, and a damaged file left the installed pack in use.
+
+A Node.js run of the browser's decoder turned all 1,065 compressed payloads into the exact bytes of the
+uncompressed build. The Android player passed a type check only. No compressed pack
+has run on Android, iOS, macOS or Windows yet.
+
 ## Project layout and generated files
 
 On 2026-12-24, with `m2-35-project-tools` at `4de5bea6` plus uncommitted
@@ -1005,7 +1060,7 @@ For example, run `target/release/rgine --project samples/gallery profile --scena
 ## Asynchronous jobs and high-resolution showcase
 
 - The engine CLI passed Clippy and the 10 CLI plus 13 runtime contract tests. The new [MCP job probe](../tools/test-jobs.py) passed queued and running cancellation, same-operation retries, stale-revision rejection, play preview during a long profile, revision-pinned replay/profile/cook, local web and itch exports, immutable manifests, exact archive extraction, output cleanup and server disconnect cleanup.
-- [Verdant Reach](../samples/gallery/game/verdant-walk/report.md) runs at 1280 × 720 without a pixel grid. Its 396-tick route reaches the overlook beside the falls. The Chrome probe checks cloud contrast, shadow across the trail, animated water pixels and textured surfaces on WebGPU and WebGL2. Native offscreen Metal profiles cover a route cycle and query slot reuse. Timestamps span all enabled passes from the sun depth map through the reflection, sky and main view. Triangle counts include the additional submissions. GPU asset bytes exclude depth maps and other render targets.
+- [Verdant Reach](../samples/gallery/game/verdant-walk/report.md) runs at 1280 × 720 without a pixel grid. Its 396-tick route reaches the overlook beside the falls. The 785-tick shoreline replay checks the bank, both handrails and the far exit. The Chrome probe checks cloud contrast, shadow across the trail, animated water pixels, textured surfaces and spatial audio on WebGPU and WebGL2. The [walking checks](../samples/gallery/game/verdant-walk/report.md#walking-and-wildlife-checks) include 42 native and WebAssembly snapshot comparisons. Native offscreen Metal profiles cover a route cycle and query slot reuse. Timestamps span all enabled passes from the sun depth map through the reflection, sky and main view. Triangle counts include the additional submissions. GPU asset bytes exclude depth maps and other render targets.
 
 ## Scene edit latency
 
@@ -1365,6 +1420,12 @@ The isolated Crosswalk City module passes its three original routes with
 `python3 tools/test-gallery-crosswalk-city.py`: `traffic` (21 assertions),
 `evening` (13) and `gridlock` (21). The routes cover the full shift, its
 saved score, the unlocked evening shift and three complaints.
+
+The Parallel Parking car keeps the handling of the version it was ported from.
+`python3 tools/test-gallery-parallel-parking.py` compares three drives with points
+measured there: within 5 mm until the first crash, 10 cm after it and 60 cm in the
+air after the ramp. `parking` parks without a scratch, and `parking_touch` repeats it
+with the touch buttons.
 
 The isolated Ember Depths module passes `fallen` (13 assertions) and `escape`
 (10) with `python3 tools/test-gallery-ember-depths.py`. Those original routes

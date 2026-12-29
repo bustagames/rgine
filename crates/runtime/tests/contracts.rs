@@ -144,6 +144,37 @@ fn physics_preserves_pending_events_across_retry_and_reload() -> Result<()> {
 }
 
 #[test]
+fn a_game_picks_its_language_from_the_players_preferences() -> Result<()> {
+    let localization = |tags: &[&str]| -> Result<rgine_runtime::Localization> {
+        let locale = serde_json::json!({"direction":"ltr","messages":{}});
+        let locales: serde_json::Map<_, _> = tags
+            .iter()
+            .map(|tag| ((*tag).to_owned(), locale.clone()))
+            .collect();
+        let value = serde_json::json!({"default":"en","fallback":"en","locales":locales});
+        Ok(serde_json::from_value(value)?)
+    };
+    let game = localization(&["en", "de", "pt-BR", "zh-Hans"])?;
+    for (wanted, expected) in [
+        (&["de-AT"][..], Some("de")),
+        (&["pt-PT", "en-US"], Some("pt-BR")),
+        (&["pt_BR.UTF-8"], Some("pt-BR")),
+        (&["fi-FI", "zh-CN"], Some("zh-Hans")),
+        (&["EN-gb", "de"], Some("en")),
+        (&["fi", "C", ""], None),
+        (&[], None),
+    ] {
+        assert_eq!(game.preferred(wanted), expected, "{wanted:?}");
+    }
+    let regions = localization(&["en", "en-GB", "zh-Hans", "zh-Hant"])?;
+    assert_eq!(regions.preferred(&["en-GB"]), Some("en-GB"));
+    assert_eq!(regions.preferred(&["en-US"]), Some("en"));
+    assert_eq!(regions.preferred(&["zh-TW"]), Some("zh-Hant"));
+    assert_eq!(regions.preferred(&["zh-Hans-HK"]), Some("zh-Hans"));
+    Ok(())
+}
+
+#[test]
 fn localization_catalogs_validate_and_appear_in_project_schema() -> Result<()> {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/contracts");
     let config = b"\n[localization]\ndefault = \"en\"\nfallback = \"en\"\n\
@@ -1028,11 +1059,11 @@ capabilities=["scene-state"]
         })
     };
     // Two pixels, a box and one instance. Four frames of stereo samples.
-    let (gpu, audio) = (8 + 36 * 36 + 20, 32);
+    let (gpu, audio) = (8 + 36 * 36 + 32, 32);
     for (limits, message) in [
         (
             (gpu - 1, audio),
-            "GPU budget exceeded: scene room needs 1324 bytes",
+            "GPU budget exceeded: scene room needs 1336 bytes",
         ),
         ((gpu, audio - 1), "audio budget exceeded: music song"),
     ] {

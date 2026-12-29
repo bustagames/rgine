@@ -14,8 +14,8 @@ use rgine_host::{
     ui_layout::HudLayout,
 };
 use rgine_runtime::{
-    AudioMixer, AudioOutput, BundlePlayer, Gamepad, Input, InputMapper, Pointer, PointerPhase,
-    StreamIndex, Viewport,
+    AudioMixer, AudioOutput, BundlePlayer, Gamepad, Input, InputMapper, PackedFiles, Pointer,
+    PointerPhase, StreamIndex, Viewport,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -61,6 +61,10 @@ fn default_data_dir() -> Result<PathBuf> {
 struct Package {
     name: String,
     revision: String,
+    #[serde(default)]
+    packs: rgine_runtime::PackIndex,
+    #[serde(default)]
+    downloads: rgine_runtime::Downloads,
     #[serde(flatten)]
     index: StreamIndex,
 }
@@ -131,17 +135,32 @@ pub fn run() -> Result<()> {
     } else {
         None
     };
-    let package: Package = rgine_runtime::formats::read_package(&document)?;
+    let mut package: Package = rgine_runtime::formats::read_package(&document)?;
     let index = package.index.clone();
+    let packs = std::mem::take(&mut package.packs);
+    let downloads = std::mem::take(&mut package.downloads);
+    let (packed, errors) = PackedFiles::open(packs, downloads, &data_dir);
+    for error in errors {
+        eprintln!("Download pack: {error:#}");
+    }
+    let packed = Arc::new(packed);
     let open = move || {
         let resources = resources.clone();
+        let packed = packed.clone();
         BundlePlayer::open(&index, 42, move |hash| {
-            let file = resources.join(hash.to_hex().as_str());
-            ensure!(
-                file.symlink_metadata()?.is_file(),
-                "expected a regular packed resource"
-            );
-            Ok(fs::read(file)?.into())
+            let hash = hash.to_hex();
+            let bytes = packed.read(hash.as_str(), |slice| {
+                if let Some(slice) = slice {
+                    return slice.read_file(&resources);
+                }
+                let file = resources.join(hash.as_str());
+                ensure!(
+                    file.symlink_metadata()?.is_file(),
+                    "expected a regular packed resource"
+                );
+                Ok(fs::read(file)?)
+            })?;
+            Ok(bytes.into())
         })
     };
     if mode.as_deref() == Some("--probe-ticks") {
@@ -184,13 +203,17 @@ fn play(
     let event_loop = EventLoop::new()?;
     // Smoke runs write no log and keep no crash marker.
     let log_dir = (count == 0).then_some(data_dir.as_path());
-    let game = NativeGame::new(
+    let mut game = NativeGame::new(
         document,
         &package.name,
         Rc::new(SqliteStorage(data_dir.clone())),
         log_dir,
         open,
     )?;
+    // Smoke runs stay the same on every computer.
+    if count == 0 {
+        game.host.languages = sys_locale::get_locales().collect();
+    }
     let (gamepads, unavailable) = Gamepads::open();
     if let Some(reason) = unavailable {
         eprintln!("Controllers unavailable: {reason}");

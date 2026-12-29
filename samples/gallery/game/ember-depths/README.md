@@ -19,8 +19,8 @@ Hold **Fire** to shoot and tap **1**, **2** or **3** to change guns.
 The bolt gun is quick and exact. The scatter gun fires eight pellets and is best
 at close range. A plasma ball bursts and also hurts whoever stands too near,
 the player included. Armour takes two thirds of the damage while it lasts.
-Gunners throw fire and circle, hounds run in to bite, and brutes throw three
-balls at once.
+The enemies are robots. Gunners throw fire and circle, four-legged hounds run in
+to bite, and brutes throw three balls at once.
 
 | Part | How it works |
 | --- | --- |
@@ -37,8 +37,9 @@ python3 samples/gallery/game/ember-depths/source/placeholders.py
 ```
 
 The `escape` replay plays the whole level with all three guns, and `fallen`
-loses a fight and starts over. The other commands rebuild the level and the
-meshes.
+loses a fight and starts over. The other commands rebuild the level, the
+doors and the effects. The robots, guns, doors and wall panels are free models.
+[ASSETS.md](ASSETS.md) lists their authors and how they were imported.
 
 ## Playtest feedback
 

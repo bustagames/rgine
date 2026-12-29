@@ -43,7 +43,7 @@ for more than a minute.
 target/debug/rgine --project samples/gallery test --scenario traffic
 python3 tools/test-gallery-crosswalk-city.py --minutes 10 --seeds 1 2 3
 target/debug/rgine --project samples/gallery profile --scenario traffic --warmup 1300 --frames 300 --render
-python3 samples/gallery/game/crosswalk-city/source/placeholders.py
+python3 samples/gallery/game/crosswalk-city/source/models.py
 python3 samples/gallery/game/crosswalk-city/source/level.py
 ```
 
@@ -53,5 +53,7 @@ cars, and measures them from outside. It fails if two people overlap, a car
 touches a person or a car, somebody stands for a minute, or a wait at a light
 takes two minutes.
 
-[placeholders.py](source/placeholders.py) builds the meshes.
+[models.py](source/models.py) builds the meshes from low poly kits by Kenney, which
+are in the public domain (CC0). [Sources and changes](source/kenney/README.md) lists
+every kit.
 [level.py](source/level.py) writes the scene and holds the numbers to choose from.

@@ -26,9 +26,9 @@ const ARC: f32 = TURN * std::f32::consts::FRAC_PI_2;
 /// Where a turning car is on its new lane when it starts to turn.
 const JOIN: f32 = 10. - ARC;
 
-pub const KINDS: [&str; 5] = ["car-a", "car-b", "car-c", "car-taxi", "bus"];
-/// The kinds of twelve cars in a row.
-const MIX: [u8; 12] = [0, 1, 3, 2, 0, 4, 1, 2, 3, 0, 1, 2];
+/// Every twelfth car is a bus. The scene chooses the looks of the others.
+const BUS: usize = 5;
+const MIX: usize = 12;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Car {
@@ -48,16 +48,16 @@ pub struct Place {
     pub yaw: f32,
 }
 
-pub fn kind(index: usize) -> usize {
-    MIX[index % MIX.len()] as usize
+fn is_bus(index: usize) -> bool {
+    index % MIX == BUS
 }
 
 pub fn half(index: usize) -> f32 {
-    if kind(index) == 4 { 5. } else { 2.1 }
+    if is_bus(index) { 5. } else { 2.1 }
 }
 
 pub fn width(index: usize) -> f32 {
-    if kind(index) == 4 { 2.4 } else { 1.76 }
+    if is_bus(index) { 2.4 } else { 2.1 }
 }
 
 /// Lanes 0 to 2 lead north, 3 to 5 south, 6 to 8 west and 9 to 11 east.
@@ -356,8 +356,7 @@ pub fn spawn(cars: &mut Vec<Car>, turn: u32) -> bool {
         .sum();
     // Buses never turn. One in each lane at most, or they could all wait for each
     // other. A lane that is mostly full takes nobody new.
-    let bus = |index| self::half(index) > 3.;
-    let taken = bus(index) && (0..index).any(|other| bus(other) && cars[other].lane == lane);
+    let taken = is_bus(index) && (0..index).any(|other| is_bus(other) && cars[other].lane == lane);
     if taken || load(cars, index, lane) > 44. || !free || used + 2. * half + 6. > BLOCK - 2. * LINE
     {
         return false;

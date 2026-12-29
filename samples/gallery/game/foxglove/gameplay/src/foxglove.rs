@@ -768,12 +768,12 @@ fn render(state: &Value, level: &Value, cx: i64, cy: i64, vw: i64, vh: i64) -> V
         ]);
     }
     draw.push([
-        288,
-        112,
+        0,
+        192,
         48,
-        64,
+        96,
         (number(&level["goal"][0]) - 24 - cx) as i32,
-        (number(&level["goal"][1]) - 60 - cy) as i32,
+        (number(&level["goal"][1]) - 92 - cy) as i32,
     ]);
     let clock = number(&state["clock"]);
     for (i, shrine) in array(&level["shrines"]).iter().enumerate() {

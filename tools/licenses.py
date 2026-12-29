@@ -20,7 +20,8 @@ def choose(expr):
     # Accept known simple disjunctions only. Review new compound expressions.
     if expr == "(MIT OR Apache-2.0) AND Unicode-3.0":
         return "MIT AND Unicode-3.0"
-    if expr in ("Apache-2.0 AND ISC", "Apache-2.0 AND MIT"):
+    # zstd-sys has both texts in its archive, for Zstandard and its old formats.
+    if expr in ("Apache-2.0 AND ISC", "Apache-2.0 AND MIT", "BSD-3-Clause AND BSD-2-Clause"):
         return expr
     choices = alternatives(expr)
     return next((lic for lic in ALLOWED if lic in choices), None)
@@ -79,11 +80,11 @@ def inventory(platform=None, features="", root_package="rgine-render", evidence=
                    "https://github.com/notofonts/notofonts.github.io\n"
                    "https://github.com/notofonts/symbols")
     if platform != "wasm32-unknown-unknown":
-        # Games in Arabic or Japanese carry these, whole or in part.
+        # Games in Arabic, Japanese or Chinese carry these, whole or in part.
         notices.append("Noto Sans Arabic — SIL Open Font License 1.1\n"
                        "Copyright 2022 The Noto Project Authors\n"
                        "https://github.com/notofonts/arabic")
-        notices.append("Noto Sans JP — SIL Open Font License 1.1\n"
+        notices.append("Noto Sans JP and Noto Sans SC — SIL Open Font License 1.1\n"
                        "Copyright 2014-2021 Adobe (http://www.adobe.com/)\n"
                        "https://github.com/notofonts/noto-cjk")
     notices.append((ROOT / "assets/fonts/OFL.txt").read_text(encoding="utf8"))

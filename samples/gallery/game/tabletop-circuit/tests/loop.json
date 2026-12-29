@@ -1,0 +1,11 @@
+{
+  "seed": 9,
+  "steps": [
+    {"input":{"actions":["racers"]},"expect":{"/scene":"racers"}},
+    {"input":{"actions":["3"]},"expect":{"/state/trackName":"Starlight Loop"}},
+    {"input":{"actions":["laps_less"]},"expect":{"/state/lapsText":"3"}},
+    {"input":{"actions":["seat_1"]},"expect":{"/state/cpu1":true,"/state/startText":"Watch"}},
+    {"input":{"actions":["start"]},"expect":{"/scene":"racers-3"}},
+    {"ticks":3000,"expect":{"/state/phase":"done","/state/row4":true,"/state/newRecord":false}}
+  ]
+}

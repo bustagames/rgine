@@ -140,7 +140,8 @@ def distance(x, z):
 
 
 def trail(z):
-    return -.35 - .53 * np.cos(.49 * z) + np.maximum(0, -z - 5) * .56
+    # Approach the west end outside the railing, then turn onto the boards.
+    return -.35 - .53 * np.cos(.49 * z) - .44 * np.clip((-z - 4) / 2, 0, 1)
 
 
 def height(x, z):
@@ -179,8 +180,8 @@ def spread(low, high, reach):
     return np.concatenate([low - steps[::-1], core, high + steps]), len(steps)
 
 
-def ground():
-    mesh = Mesh()
+def terrain():
+    """Shared terrain vertices for the render mesh and the walking surface."""
     xs, border = spread(-9, 12, 62)
     zs, _ = spread(-13.5, 7.5, 62)
     x, z = np.meshgrid(xs, zs)
@@ -191,7 +192,12 @@ def ground():
     uneven += noise(np.stack([z * 3.1, np.sign(column) * 9, z * 0], -1)) * .07
     side = np.exp(-((abs(column) - .6) / .3)**2) * np.sign(column)
     x = x + course * np.exp(-(column / 3.4)**2) + uneven * side
-    y = height(x, z)
+    return x, height(x, z), z, column, border
+
+
+def ground():
+    mesh = Mesh()
+    x, y, z, column, border = terrain()
     points = np.stack([x, y, z], -1)
     normals = -sheet_normals(points)
     normals *= np.sign(normals[..., 1:2])
@@ -201,8 +207,8 @@ def ground():
         return np.stack([a, d, b, b, d, c], 2).reshape(-1, 3, v.shape[-1])
 
     # Texture coordinates start over in each tile, since maps do not wrap.
-    ix, iz = np.meshgrid(np.arange(len(xs) - 1), np.arange(len(zs) - 1))
-    fine = ((ix >= border) & (ix < len(xs) - 1 - border) & (iz >= border) & (iz < len(zs) - 1 - border))
+    ix, iz = np.meshgrid(np.arange(x.shape[1] - 1), np.arange(x.shape[0] - 1))
+    fine = ((ix >= border) & (ix < x.shape[1] - 1 - border) & (iz >= border) & (iz < x.shape[0] - 1 - border))
     size = np.where(fine, TILE, 1)
     u0, v0 = (ix - border) % size, (iz - border) % size
     corner = np.array([(0, 0), (0, 1), (1, 0), (1, 0), (0, 1), (1, 1)])
@@ -214,8 +220,10 @@ def ground():
     ragged = noise(mid * [2.3, 0, 2.3]) * .17 + noise(mid * [6, 0, 6] + 9) * .1
     d = distance(mid[:, 0], mid[:, 2])
     lane = abs(cells(np.stack([column] * 3, -1)).mean(1)[:, 0])
+    approach = ((lane < .62) & (mid[:, 2] > -8.6) & (mid[:, 2] < 14))
+    approach |= (abs(mid[:, 2] + 8) < .6) & (mid[:, 0] > -.45) & (mid[:, 0] < .6)
     section = np.where(d + ragged * .16 < 1.035, BED,
-                       np.where((lane < .62) & (mid[:, 2] > -9.6) & (mid[:, 2] < 14), PATH, GRASS))
+                       np.where(approach, PATH, GRASS))
     # Large soft patches hide the repeat of the texture.
     patch = .86 + .2 * fractal(points * [.35, 0, .35] + 3, 3) + .1 * noise(points * [1.7, 0, 1.7])
     warm = noise(points * [.23, 0, .23] + 20)[..., None]
@@ -501,7 +509,8 @@ def meadow():
         x, z = local.uniform(low[0], high[0], count), local.uniform(low[1], high[1], count)
         d, off = distance(x, z), abs(x - trail(z))
         cliff = (z < -10.6) & (x > -2.6) & (x < 12.8)
-        dry = (d > 1.04) & ((off > local.uniform(.5, .95, count)) | (z < -9.6)) & ~cliff
+        deck = (x > -.5) & (x < 9.2) & (abs(z + 8) < .84)
+        dry = (d > 1.04) & ((off > local.uniform(.5, .95, count)) | (z < -8.6)) & ~cliff & ~deck
         return x[dry], z[dry], d[dry], off[dry]
 
     x, z, d, off = places(9800)

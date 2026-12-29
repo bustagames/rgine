@@ -171,7 +171,7 @@ The root `index.html` is the engine's home page. Keep it short: details belong i
 the pages in `site/`, which also holds the shared style and images. These are
 ordinary source files that the release workflow copies into the Pages artifact.
 The home page reads the latest published engine release from GitHub and the
-samples build label from `play/project.json`. These versions can differ. Add
+samples build label from the site's `play/project.json`. These versions can differ. Add
 each version to `site/changelog.html`, with a download link once its GitHub
 Release exists, and keep the home page's fallback version in sync with the latest
 download. Move a finished version from `site/roadmap.html` to the changelog.
@@ -179,6 +179,13 @@ List a feature on
 `site/features.html` once it works, and planned work on `site/roadmap.html`, in
 line with the checklist. The empty `.nojekyll` makes
 Pages serve files as they are.
+
+The home page starts in the visitor's language, or in English. A choice from its
+language button is kept in the browser. The English texts are in `index.html`, with
+a key in `data-l10n` or a similar attribute. The other languages have the same keys
+in `site/languages/TAG.json`. When you change a text, change it in every file.
+`node tools/test-pages.mjs` finds missing and unused keys. The subpages are in English.
+
 The home page and its subpages use the Small page of `assets/logo.svg` as
 their favicon. Fresh gallery exports package the Small PNG as `favicon.png`.
 `assets/logo-cyan.svg` and `assets/logo-cyan.png` are alternatives.
@@ -193,16 +200,14 @@ and creates a GitHub Release tagged `vMAJOR.MINOR.PATCH+COMMIT`. Each ZIP has
 the CLI, one native host, its build receipt, license notices and the full source
 commit. The matching source checkout is still needed for authoring and module
 builds; follow the archive README to install its host. The workflow does not
-commit generated `play/` files. Pages may keep serving the previous files for
+commit the generated `play/` folder. Pages may keep serving the previous files for
 about ten minutes after deployment.
 
 `main` is the development branch. Its pushes run the checks and publish nothing.
 To release, the owner moves `release` to a checked commit of `main`.
 
 `tools/publish-gallery.py` builds the same site in the ignored `target/pages/site`
-for a local check. The `play/` folder holds an older copy that the site does not
-use once Pages is set to GitHub Actions. `--publish` replaces that copy and adds
-its files to Git history, so use it only when the owner asks. The tool stops
+for a local check. The tool stops
 at the Pages limits of 100 MB for a file and 1 GB for the site. The player
 needs no special HTTP headers and uses relative URLs, so it works in a
 subpath. Symbols stay in the ignored `target/pages-symbols` for
@@ -368,7 +373,26 @@ Compatible scene and HUD edits stay live.
   A movable scene camera may set `jump: {"speed": 5.3, "gravity": 16}`.
   The `jump` action lifts it only while grounded, applies gravity at fixed ticks,
   and lands on the scene's spawn-height plane. A scene transition resets the
-  vertical speed. Elevated platforms need a later ground-height contract.
+  vertical speed.
+- For a continuous first-person walking surface, set the optional scene field
+  `walk_grid`. The example below rises towards positive X. Its far right
+  corner is impassable.
+
+  ```json
+  {"walk_grid":{"origin":[-1,-1],"spacing":1,"height_offset":1.1,
+    "heights":[[0,0.1,0.2],[0,0.1,0.2],[0,0.1,null]]}}
+  ```
+
+  Rows run along positive Z and columns along positive X from the first
+  sample at `origin`. Each axis takes 2–1024 samples. Spacing is 0.05–100 m.
+  Each movement substep interpolates the four ground heights bilinearly.
+  A missing sample blocks any move requiring it. The outer edge is closed.
+  The capsule stands on the surface. Player Y is the ground height plus
+  `height_offset` (0.1–10 m), with the eye 0.55 m higher. The grid determines
+  spawn Y and must cover spawn X and Z. Reload preserves X and Z and rejects
+  a grid that would strand the player. Use solid boxes for obstacles and
+  mark steep or inaccessible areas in the grid. This single-height surface
+  excludes jumping, fixed cameras and stacked paths.
 - Scenes can opt into a [2D or 3D physics world](#physics-module-contract). The CLI supports both. Web players include the dimensions used across the project's registered scenes.
 - The first working runtime uses interpreted **Rhai** because the candidate Luau/mlua build did not compile with the installed WebAssembly toolchain. The host limits operations, recursion, string, array, map and serialized-state size. JSON state crosses the runtime boundary. The same scripts compile in native and browser hosts. The [Rust-only decision](interview.md#rust-only-gameplay-decision) retires this prototype once the ports pass.
 - Hot reload compiles and validates the candidate script, UI, or data revision before activation. Transfer versioned, serializable script instance state at a safe boundary. A failed validation or state migration keeps the previous live revision and reports the failing location. Structural changes can request a scene restart with a clear diagnostic. Keep per-session applied revisions and distinguish the last valid preview from current source files.
@@ -1133,7 +1157,7 @@ blend on their logical grid before nearest enlargement.
 
 Status **Implemented with verification pending** for surface maps, HDR, local shadows, and baked lighting. The atlas remains available for scenes and sections that use it.
 
-RGM3 starts with `RGM3`, a little-endian `u32` section count (1–4096), and one `(material ID: u32, triangle count: u32)` pair per section. Sections are consecutive and nonempty. Their triangle vertices follow as 15 little-endian `f32` values for position XYZ, linear RGB, UV, normal XYZ, and tangent XYZW with handedness ±1. The loader rejects truncated tables, mismatched payload lengths, non-finite values and invalid normals or tangents. CPU residency charges the decoded vertex arrays and section ranges. Blender and FBX import emit this layout. Choose each section's surface in the scene or a prefab.
+RGM3 starts with `RGM3`, a little-endian `u32` section count (1–4096), and one `(material ID: u32, triangle count: u32)` pair per section. Sections are consecutive and nonempty. Their triangle vertices follow as 15 little-endian `f32` values for position XYZ, linear RGB, UV, normal XYZ, and tangent XYZW with handedness ±1. The loader rejects truncated tables, mismatched payload lengths, non-finite values and invalid normals or tangents. CPU residency charges the decoded vertex arrays and 12 bytes per section for its material ID and two 32-bit vertex offsets. Blender and FBX import emit this layout. Choose each section's surface in the scene or a prefab.
 
 Set up to 32 named surfaces under `scene.graphics.surfaces`, then assign them with an entity's `components.mesh_materials`, for example `{"1":"stone","2":"trim"}`. RGM1 and RGM2 use section ID zero. Surface fields include `base_color`, `roughness`, `metallic`, `normal_strength` and `emissive`. The `base_color_texture` and `emissive_texture` PNGs are sRGB. `normal_texture` is tangent-space RGB, `metallic_roughness_texture` uses green for roughness and blue for metallic, and `occlusion_texture` uses red. The same registered PNG can supply both metallic-roughness and occlusion. RGM3 provides the tangent basis. The renderer can derive it from screen-space UV gradients for RGM2. Texture layers are deduplicated within each color space and resized to shared dimensions up to `graphics.texture_edge` (256 by default, 16–512 allowed). Mipmapped layer bytes count toward the scene's GPU asset budget.
 
@@ -1549,7 +1573,7 @@ A HUD outside the canvas subset is laid out as a document on native players and 
 
 **Scrolling.** An element with `overflow-y:auto` scrolls when its content is taller than the element. Limit its height, for example with `min-height:0` inside a flex column, and add `pointer-events:auto`, because browsers only scroll elements that take the pointer. Native players scroll it with a finger, which glides on when it lets go, or with the mouse wheel. A press that moves 8 CSS pixels becomes a scroll and no longer presses the button under it. Moving the focus to a control outside the visible part scrolls it into view. A thin bar shows the position. Content does not scroll sideways, and areas inside other scrolling areas are not supported.
 
-**Fonts.** Every native player contains Noto Sans for Latin, Greek and Cyrillic, and a small font of symbols. The engine's tools also have [Noto Sans Arabic and Noto Sans JP](../assets/fonts/README.md). Cooking for a native target looks for characters that the player lacks in the project's documents, scripts and HUDs, and packs only the fonts that have them, under `rgine/fonts/`. A font gets reduced to the characters found, but a font of a script that joins its letters stays whole, because the joining rules need every form. The gallery's Japanese takes 5 KB and Arabic 142 KB. The cook report lists the sizes in `fonts`. Web packages contain none, because browsers bring their own fonts.
+**Fonts.** Every native player contains Noto Sans for Latin, Greek and Cyrillic, and a small font of symbols. The engine's tools also have [Noto Sans Arabic, Noto Sans JP and Noto Sans SC](../assets/fonts/README.md). Cooking for a native target looks for characters that the player lacks in the project's documents, scripts and HUDs, and packs only the fonts that have them, under `rgine/fonts/`. A font gets reduced to the characters found, but a font of a script that joins its letters stays whole, because the joining rules need every form. The gallery's Japanese takes 5 KB and Arabic 142 KB. The cook report lists the sizes in `fonts`. Web packages contain none, because browsers bring their own fonts.
 
 For another script, name TTF or OTF files of the project. They come before the engine's fonts and are reduced in the same way. Check that their licence allows that.
 
@@ -1562,6 +1586,7 @@ fonts = ["fonts/NotoSansThai-Regular.ttf"]
 
 These differences from a browser remain:
 
+- Characters that Chinese and Japanese share have their Japanese form when both fonts are in the package.
 - All text uses one regular face per script, and bold and italic are derived from it. Characters that appear in no file of the project, such as those in a name that a player types or a service returns, show empty boxes unless the player's own fonts have them. Letters do not join across two elements, and Thai needs authored spaces to wrap.
 - Opacity applies to each part of an element instead of to the whole group.
 - `data-opacity`, `data-reference` and `data-shift` need a canvas HUD, as on the web.
@@ -1572,7 +1597,7 @@ The web player renders a pixel-grid camera into a low-resolution texture and pre
 Offscreen CLI and MCP captures and render profiles use the session's physical surface viewport. For pixel-grid projects they use the same nearest-sampled world presentation before compositing the HUD at display resolution, so the PNG includes the full viewport and any letterbox.
 Installed native windows use that same world presentation pass. The world stays at the pixel-grid simulation size while the window surface and supported HUD use physical display pixels, including safe insets and full-viewport siblings.
 
-The UI supports game-owned inline message catalogs in `game.toml`. Set `localization.default`, `localization.fallback`, and locale entries with `direction` and a `messages` table. Mark leaf text elements with `data-l10n="key"`; a missing key in the selected catalog uses the fallback catalog. The shared canvas/native compositor now resolves catalog text for positioned leaf nodes. Native players and the browser pass their selected locale into the same layout, and offscreen captures use the default one. Canvas selection requires a left-to-right locale whose messages need no shaping and fit the bundled font and one line of the portable glyph texture at 2× display scale. Other catalogs keep the HUD on the browser DOM. Live catalog edits update either path, and removing the selected locale returns to the default. A `?locale=TAG` query parameter selects a configured locale for previews and browser exports. HUD buttons with `data-locale="TAG"` switch languages at runtime on the DOM path and on [native players](#native-document-layout). When `save_id` is configured, the browser stores the selected locale in the versioned `locale` slot, migrates older string values to the current record, and restores it before the first HUD frame. The host sets the HUD's `lang` and `dir` attributes so browser shaping and bidirectional layout can apply. Keep fallback entries complete for every key used by the HUD. Locale buttons, font fallback, shaping and bidirectional text on the web canvas remain open, so the browser draws such HUDs itself. No player reads the system's language preference yet.
+The UI supports game-owned inline message catalogs in `game.toml`. Set `localization.default`, `localization.fallback`, and locale entries with `direction` and a `messages` table. Mark leaf text elements with `data-l10n="key"`; a missing key in the selected catalog uses the fallback catalog. The shared canvas/native compositor now resolves catalog text for positioned leaf nodes. Native players and the browser pass their selected locale into the same layout, and offscreen captures use the default one. Canvas selection requires a left-to-right locale whose messages need no shaping and fit the bundled font and one line of the portable glyph texture at 2× display scale. Other catalogs keep the HUD on the browser DOM. Live catalog edits update either path, and removing the selected locale returns to the default. A `?locale=TAG` query parameter selects a configured locale for previews and browser exports. HUD buttons with `data-locale="TAG"` switch languages at runtime on the DOM path and on [native players](#native-document-layout). When `save_id` is configured, the browser stores the selected locale in the versioned `locale` slot, migrates older string values to the current record, and restores it before the first HUD frame. The host sets the HUD's `lang` and `dir` attributes so browser shaping and bidirectional layout can apply. Keep fallback entries complete for every key used by the HUD. Locale buttons, font fallback, shaping and bidirectional text on the web canvas remain open, so the browser draws such HUDs itself. Without a saved choice or a `?locale=TAG`, a game starts in the first language it has among those that the player prefers in the browser or system, and in `default` if it has none. Another region of a language counts, so `pt-PT` gets `pt-BR`. A language found this way is not saved. Headless replays, smoke runs and offscreen captures use `default`, so their results do not depend on the computer.
 
 Use a live scene/component tree, screenshot, and property schema to make world composition as easy for agents to inspect and change as HTML. A structured importer can map selected layout elements of an existing HTML prototype to UI or 2D scene entities using declared mappings. The first UI spike tests a representative existing prototype and reports CSS, JavaScript, and browser behaviors that need mapping or a different embedding strategy.
 
@@ -1707,6 +1732,91 @@ GPU payload accounting covers active mesh vertices, pose buffers, sprite capacit
 
 ### Loading a bundle on demand
 
+Games can group cooked files into named asset packs on web, desktop, Android
+and iOS. A project can opt in by adding this to `game.toml`:
+
+```toml
+[asset_bundles]
+shared = "common"
+
+[asset_bundles.groups]
+arena = ["game/arena/assets/", "game/arena/ui.html"]
+workshop = ["game/workshop/assets/"]
+```
+
+A selector ending in `/` includes a folder. Other selectors name individual
+project-relative files. The most specific match wins. The optional shared pack
+holds unassigned files and identical payloads used by multiple groups. Without
+it, unassigned or cross-group payloads ship as loose files. Empty groups after
+pruning do not emit files. The gallery uses one pack per sample and a shared
+pack for startup documents, covers, and common assets.
+
+Cooking still runs per target. The package index preserves each logical path
+and digest, and maps packed digests to a pack file, offset, and length. A pack
+keeps its files in path order, so the assets of one folder sit together.
+The browser requests adjacent slices together and can
+stream a response from a host that ignores HTTP range requests. It copies only
+the requested slices and discards the rest. Existing digest checks and asset
+leases still govern decoding and release. Preview and the cook cache continue
+to use individual files.
+
+Packs that ship with the game are compressed without loss on every target.
+Each payload is compressed on its own, so a scene still reads only what it
+needs, from several threads:
+
+| Target | Method |
+| --- | --- |
+| Desktop, Android and iOS | Zstandard, level 19 in release builds and 3 in development builds. Both load equally fast. |
+| Web | zlib, which the browser decodes itself with `DecompressionStream`. This needs Chrome 80, Firefox 113, Safari 16.4 or newer. |
+
+The samples of a 16-bit WAV are first replaced with their
+distance from a line through the two samples before, which roughly doubles
+what compression saves on sounds. A payload that would shrink by less than a sixteenth,
+like most PNG files, is stored as it is and costs no time to decode. Android
+stores the packs uncompressed in the APK so that a player can seek in them.
+Loose files are not compressed, so add a `shared` pack to a game that should be small.
+
+### Packs that download separately
+
+List a group under `download` to keep it out of the native package:
+
+```toml
+[asset_bundles]
+shared = "common"
+download = ["winter"]
+
+[asset_bundles.groups]
+winter = ["game/winter/assets/"]
+```
+
+An export to `builds/Game` then also writes
+`builds/Game-downloads/winter-<digest>.rgdl`, and the report and `project.json`
+list its name and size. The whole pack is one LZMA2 stream with similar files
+next to each other. It is smaller than a pack that ships with the game, but
+one asset cannot be read from it. A payload that the rest of the game uses too
+stays in the game. The export fails if the game needs a file of the pack to start.
+
+A native player looks for `*.rgdl` files at startup in
+`downloads/<id>/` under its data folder, where `<id>` is the first 16
+hexadecimal digits of the BLAKE3 digest of the save ID, or of the name of a
+game without one. It checks every payload against its digest, writes an
+ordinary pack that loads like the others, and deletes the download. A file that
+is damaged or belongs to another game is renamed to `.rejected` and leaves an installed
+pack as it was. A new version of a pack replaces the old one. Without the pack
+the game starts, and entering a scene that needs it reports which one is missing.
+`install_download` in `rgine-runtime` does the same for a file at another place.
+The `asset-packs` feature of that crate holds all of this, and the desktop and Android
+players turn it on.
+
+The web export ignores `download`, because a browser already fetches each pack
+when a scene first needs it.
+
+This is the base for downloadable content. These parts do not exist yet: fetching the
+file, installing while the game runs, telling scripts which packs are there,
+and content that the published game did not know about. The header of a pack
+already lists its project paths and digests for the last one. A digest in the
+game's own index is what makes content trusted, so new content also needs a signature.
+
 The tooling validates a complete source project before emitting the browser index. The index lists content hashes, logical sprite grids, startup paths and startup byte totals. Both preview and static web hosts use this index. Startup reads the manifest, scene definitions, scripts, prefab data and the entry scene's transitive requirements. A registered `ui-<scene>` HUD and the scene atlas count as requirements. Preview also reads registered test documents. Scripts may request additional media during entry.
 
 For a scene transition or dynamic request, residency identifies missing source paths. The browser fetches up to four hashes at a time, coalesces duplicates within a batch and verifies each payload against the BLAKE3 digest in the index. The last committed frame remains visible while simulation waits. A transfer lasting more than 180 ms displays a cancel button. Escape also cancels. A failed transfer offers retry and cancel. A retry processes the same input, including its original calendar value. Writes to state, audio and checkpoints occur once after the complete tick succeeds. A canceled request discards staged payloads. While a transition is pending the preview defers applying a newer revision.
@@ -1722,6 +1832,22 @@ Native cooked replay opens project documents before simulation and uses a bounde
 ## Dependency licenses
 
 Rgine uses the MIT license. Runtime, toolchain and platform dependencies must use an explicitly accepted permissive license that allows commercial use, modification and redistribution without requiring downstream games to use a matching free-software license. The current Cargo allow-list is MIT, Apache-2.0, ISC, Zlib, BSD-2-Clause, BSD-3-Clause, CC0-1.0, MIT-0, 0BSD and Unicode-3.0. An unrecognized license blocks the workspace check until reviewed. Browser builds include upstream notices. Rhai's `compact_str` backend avoids its default `smartstring` backend, which is MPL licensed. A pinned check verifies that Cargo's remaining `smartstring` entry is unused by the selected Rhai feature. Review fonts, game content, native SDKs, Python import tools and future providers separately.
+
+## Asset origins
+
+[origins.toml](origins.toml) says where each published picture, sound, font, video and model comes from. `python3 tools/check-origins.py` is part of `tools/check` and fails when a media file has no record, a record has no file, or a license is not accepted. It cannot tell whether a record is true or whether a picture resembles another game, so a person still looks at each new asset.
+
+| `origin` | Use it for | Required fields |
+| --- | --- | --- |
+| `generated` | Files that a script here writes | `source` |
+| `original` | Work that a person made for the project | `author` |
+| `capture` | Pictures and videos of our own games | `source` |
+| `ai` | Output of an AI service | `tool`, `terms` |
+| `third-party` | Work of others | `author`, `url`, `license`, `checked` |
+
+List files one by one. Only models that a script writes may use a pattern. Accepted licenses for work of others are CC0-1.0, CC-BY-3.0, CC-BY-4.0, OFL-1.1, MIT, Apache-2.0, BSD-3-Clause and Zlib. CC-BY needs a visible credit in the game and its package. Licenses with NC, ND or SA terms, GPL, "personal use" and store licenses that forbid sharing the source files are not accepted.
+
+Each sample name also needs a record with the date and result of a search for games and trademarks. A web search is not legal advice. Ask a trademark lawyer before a commercial launch.
 
 ## Asset lifetime requirements
 
@@ -2026,7 +2152,7 @@ keys only from their own table, because all players share one keyboard.
 | `event.input` | Value |
 | --- | --- |
 | `actions` | Buttons pressed in this tick, by any player or device |
-| `held`, `released` | Buttons that are down, and buttons that went up |
+| `held`, `released` | Buttons that are down, and buttons that went up. A letter or digit whose action has the same name counts too |
 | `movement`, `look`, `axes` | The device pushed furthest. Look values add up |
 | `sources` | `action`, `device` and `player` of each press. Player 0 has no place yet |
 | `players` | One entry for each place, with `player`, `status` and the same control fields |
@@ -2106,7 +2232,7 @@ Add `data-floating` to a `move` stick to cover the left half of the screen. The 
 
 A `look` stick produces look deltas. A `hold` button repeats its action each simulation step. Each active control captures one pointer, so players can move and act simultaneously. The host clears contacts on cancellation, focus loss, resize and scene replacement.
 
-For 3D scripts, a mesh entity with `movable: true` accepts a frame pose in `poses[entity_id]` with world x, y, z and yaw in degrees. Omitted poses fall back to the authored position and zero yaw. Set `state.hidden[entity_id]` to hide an entity. The renderer retains vertex data on the GPU, updates a small transform buffer and draws each visible moving mesh. A movable mesh requires a registered RGM asset. Its script owns collision and cannot attach static bounds.
+For 3D scripts, a mesh entity with `movable: true` accepts a frame pose in `poses[entity_id]` with world x, y, z and yaw in degrees. Omitted poses fall back to the authored position and zero yaw. A native module can also [turn the mesh in any direction](native-game-modules.md#rotations). Set `state.hidden[entity_id]` to hide an entity. The renderer retains vertex data on the GPU, updates a small transform buffer and draws each visible moving mesh. A movable mesh requires a registered RGM asset. Its script owns collision and cannot attach static bounds.
 
 `event.target` is the nearest entity with authored `bounds` within three units of
 the centre of the view. Moving meshes have no bounds. To hit them or anything

@@ -32,7 +32,7 @@ const MAX_QUEUED_POINTERS: usize = 64;
 pub const SILENT: &str = "Sound is unavailable";
 const UNSAVED: &str = "New progress will not be saved";
 
-/// The record of the selected language, as in the web player.
+/// The record of the language that the player selected.
 const LOCALE_SLOT: &str = "locale";
 const LOCALE_VERSION: u32 = 2;
 
@@ -141,9 +141,12 @@ pub struct NativeHost {
     drags: BTreeMap<u32, [f32; 2]>,
     /// The HUD shows a `data-look` element.
     aiming: bool,
+    /// The languages that the player prefers in the system's settings, best
+    /// first. Set them before the first frame.
+    pub languages: Vec<String>,
     /// A language the game has not seen yet.
     locale: Option<String>,
-    /// That language comes from the saves, so nothing shows in another first.
+    /// That language comes from the saves or the system, so nothing shows in another first.
     restoring_locale: bool,
     locale_saves: Option<Box<dyn SaveSlots>>,
     pointers: VecDeque<Pointer>,
@@ -191,6 +194,7 @@ impl NativeHost {
             fonts: None,
             drags: BTreeMap::new(),
             aiming: false,
+            languages: Vec::new(),
             locale: None,
             restoring_locale: false,
             locale_saves: None,
@@ -501,7 +505,8 @@ impl NativeHost {
         self.locale = Some(tag);
     }
 
-    /// The language that the player chose in an earlier run.
+    /// The language that the player chose in an earlier run, or else the one
+    /// that the system prefers.
     fn restore_locale(&mut self) -> Result<()> {
         let Some(game) = self.game.session() else {
             return Ok(());
@@ -510,6 +515,11 @@ impl NativeHost {
         let Some(localization) = &manifest.localization else {
             return Ok(());
         };
+        let preferred = localization.preferred(&self.languages);
+        if let Some(tag) = preferred.filter(|tag| *tag != game.frame.locale) {
+            self.locale = Some(tag.to_owned());
+            self.restoring_locale = true;
+        }
         self.locale_saves = open_saves(&*self.storage, manifest.save_id.as_deref())?;
         let saves = self.locale_saves.as_ref();
         let Some((version, record)) = saves.map(|s| s.load(LOCALE_SLOT)).transpose()?.flatten()
@@ -522,9 +532,9 @@ impl NativeHost {
         );
         // An update of the game can remove a language.
         let tag = record["tag"].as_str().unwrap_or_default();
-        if tag != game.frame.locale && localization.locales.contains_key(tag) {
-            self.locale = Some(tag.to_owned());
-            self.restoring_locale = true;
+        if localization.locales.contains_key(tag) {
+            self.restoring_locale = tag != game.frame.locale;
+            self.locale = self.restoring_locale.then(|| tag.to_owned());
         }
         Ok(())
     }
@@ -1449,6 +1459,30 @@ capabilities = ["scene-state"]
         start(&mut next)?;
         // Nothing shows in the other language first.
         assert_eq!(locale(&next), "pt");
+        Ok(())
+    }
+
+    #[test]
+    fn a_game_starts_in_the_language_of_the_system() -> Result<()> {
+        use PointerPhase::{Down, Up};
+        let data = tempfile::tempdir()?;
+        let run = |languages: &[&str]| -> Result<NativeHost> {
+            let mut host = pads(data.path(), PADS)?;
+            host.languages = languages.iter().map(|tag| (*tag).to_owned()).collect();
+            start(&mut host)?;
+            Ok(host)
+        };
+        assert_eq!(locale(&run(&["fi-FI", "ko"])?), "en");
+        let mut host = run(&["fi-FI", "pt-PT", "en-US"])?;
+        assert_eq!(locale(&host), "pt");
+        drop(host);
+        // The system's language was not a choice, so a new one still counts.
+        host = run(&["en-US"])?;
+        assert_eq!(locale(&host), "en");
+        touch(&mut host, 1, Down, 50., 50.)?;
+        touch(&mut host, 1, Up, 50., 50.)?;
+        drop(host);
+        assert_eq!(locale(&run(&["en-US"])?), "pt");
         Ok(())
     }
 

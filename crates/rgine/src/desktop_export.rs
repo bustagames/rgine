@@ -3,7 +3,6 @@ use anyhow::{Context, Result, ensure};
 use rgine_runtime::{CookTarget, Orientation, Project};
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeMap,
     fs,
     io::{Read, Seek, SeekFrom},
     path::{Path, PathBuf},
@@ -254,17 +253,15 @@ impl DesktopBuild<'_> {
             }
             DesktopTarget::Linux => {}
         }
-        let mut files = BTreeMap::new();
-        let total = bundle.sources.len() as u64;
-        for (path, bytes) in bundle.sources {
-            progress.step("stage", files.len() as u64, total)?;
-            let hash = blake3::hash(&bytes).to_hex().to_string();
-            let blob = resources.join(&hash);
-            if !blob.exists() {
-                fs::write(blob, bytes)?;
-            }
-            files.insert(path, hash);
-        }
+        let stage = crate::asset_packs::NativeStage {
+            resources: &resources,
+            output,
+            target: target.name(),
+            development,
+            progress,
+        };
+        let (files, packs, downloads) =
+            stage.run(project, &bundle.manifest, &bundle.stream, bundle.sources)?;
         let profile = if development {
             "development"
         } else {
@@ -277,6 +274,7 @@ impl DesktopBuild<'_> {
         "applicationVersion":app_version,"buildNumber":build_number,
         "reportEmail":bundle.manifest.report_email,
         "engine":export::artifact_engine(engine)});
+        crate::asset_packs::add_index(&mut index, packs, Some(&downloads.index));
         if target.is_ios() || target == DesktopTarget::Macos {
             index["applicationId"] = json!(bundle_id);
         }
@@ -357,6 +355,7 @@ impl DesktopBuild<'_> {
         if let Some(name) = profile_name {
             report["buildProfileName"] = json!(name);
         }
+        downloads.publish(&mut report)?;
         Ok(report)
     }
 }

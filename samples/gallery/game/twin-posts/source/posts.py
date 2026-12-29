@@ -5,7 +5,8 @@ import random
 from pathlib import Path as _GalleryPath
 import sys as _gallery_sys
 _gallery_sys.path.insert(0, str(_GalleryPath(__file__).resolve().parents[2] / "shared/source"))
-from pixels import CREAM, GOLD, NIGHT, Sheet, base, mix, rgb, write_scene
+from packs import corners, cut, place
+from pixels import CREAM, GOLD, NIGHT, Sheet, base, mix, write_scene
 
 WIDE, TALL, PLAY = 400, 300, (256, 180)
 SIDES = {"n": 0, "me": 1, "foe": 2}
@@ -48,6 +49,18 @@ def layout(spec):
     return posts, sorted(roads)
 
 
+SEA = cut("shade/Shore", 3, 0).getpixel((8, 8))[:3]
+SHORES = corners("shade/Cliff-Water", 0, 0, cut("shade/Shore", 3, 0), (3, 0))
+
+
+def waves(sheet, w, h, sea=None):
+    """Short lighter lines on the flat water of the pack. They repeat after 64 x 66 pixels."""
+    for y in range(3, h, 11):
+        for x in range(w):
+            if (x + y // 11 * 22) % 32 < 6 and (sea is None or (x, y) in sea):
+                sheet.dot(x, y, mix(SEA, "ffffff", .22))
+
+
 def paint(sheet, spec, left, top):
     posts, roads = layout(spec)
     rng = random.Random(spec["seed"])
@@ -70,125 +83,83 @@ def paint(sheet, spec, left, top):
             t = min(1, max(0, ((x - a) * dx + (y - b) * dy) / (dx * dx + dy * dy)))
             best = min(best, math.hypot(x - a - t * dx, y - b - t * dy))
         return best
-    grass = ("6ebe5a", "62b04e", "84d068")
-    levels = {}
-    for y in range(TALL):
-        for x in range(WIDE):
-            h = height(x, y)
-            levels[x, y] = h
-            noise = (x * 7919 ^ y * 104729 ^ (x * y) * 31) >> 3 & 31
-            edge = min(x, y, WIDE - 1 - x, TALL - 1 - y)
-            if h > 3.5:
-                color = rgb(grass[2 if noise == 2 else 1 if noise < 5 or h < 5 else 0])
-            elif h > 0:
-                color = rgb("f0dc9c" if noise > 3 else "dcc080")
-            elif h > -4 and height(x, y - 5) > 0:
-                color = rgb("b08a58" if h > -2.4 else "8a6a4c")  # the bank below an island
-            elif h > -9:
-                color = rgb("5ac0d8" if (h + noise * .05) > -6 else "44a8cc")
-            else:
-                color = rgb("3a98c4" if (y % 11 == 3 and (x + y * 3) % 29 < 6) and edge > 0 else "3088b8")
-            sheet.dot(x, y, color)
+    # Land and sea meet on a grid of 16 pixels. Each tile looks at its four corners.
+    wide, tall = WIDE // 16 + 1, TALL // 16 + 2
+    land = {(c, r): height(c * 16, r * 16) > -5 for c in range(wide + 1) for r in range(tall + 1)}
+    changed = True
+    while changed:  # no two pieces of land may touch by a corner only
+        changed = False
+        for c in range(wide):
+            for r in range(tall):
+                p, q, u, v = land[c, r], land[c + 1, r], land[c, r + 1], land[c + 1, r + 1]
+                if p == v and q == u and p != q:
+                    land[c, r] = land[c + 1, r] = land[c, r + 1] = land[c + 1, r + 1] = changed = True
+    for c in range(wide):
+        for r in range(tall):
+            mask = sum(bit for bit, k in ((1, (c, r)), (2, (c + 1, r)), (4, (c, r + 1)), (8, (c + 1, r + 1))) if land[k])
+            place(sheet, SHORES[mask], c * 16, r * 16)
+            if mask == 15 and rng.random() < .4:
+                place(sheet, cut("shade/TexturedGrass", rng.choice((1, 2)), 1), c * 16, r * 16)
+    grass = {cut("shade/Cliff-Water", 1, 1).getpixel((8, 8))[:3], *(p[:3] for p in cut("shade/TexturedGrass", 1, 1, 32).getdata())}
+    levels = {(x, y): sheet.get(x, y)[:3] in grass for x in range(WIDE) for y in range(TALL)}
+    sea = {(x, y) for x in range(WIDE) for y in range(TALL) if sheet.get(x, y)[:3] == SEA}
+    waves(sheet, WIDE, TALL, sea)
     for (a, b), (c, d) in lines:
         size = math.hypot(c - a, d - b)
         ux, uy = (c - a) / size, (d - b) / size
-        for k in range(int(size)):
-            x, y = a + ux * k, b + uy * k
-            wet = levels[round(x), round(y)] < 1
-            for v in range(-4, 5):
-                px, py = round(x - uy * v), round(y + ux * v)
-                if wet and abs(v) < 4:
-                    sheet.dot(px, py, "5c3f34" if abs(v) == 3 else "b47a48" if k % 4 else "7c5038")
-                    if v == 3:
-                        sheet.dot(px, py + 1, "2a6a90")
-                elif not wet and abs(v) < 3:
-                    sheet.dot(px, py, "e2c684" if (px * 5 + py * 3) % 7 else "cca866")
+        dry = [levels[round(a + ux * k), round(b + uy * k)] for k in range(int(size))]
+        for k in range(int(size) * 2):
+            x, y = a + ux * k / 2, b + uy * k / 2
+            wet = not all(dry[max(0, k // 2 - 4):k // 2 + 5])
+            for v in range(-10, 11):
+                px, py = round(x - uy * v / 2), round(y + ux * v / 2)
+                if wet:  # planks in the colours of the pack's bridge
+                    sheet.dot(px, py, "1a1a1a" if abs(v) > 8 else "9a6a34" if abs(v) > 6 else "d9a066" if k // 2 % 4 else "a8743c")
+                elif abs(v) < 6:
+                    sheet.dot(px, py, "e7d593" if abs(v) < 5 or (px + py) % 3 else "cdbd78")
     things = []
     for _ in range(900):
-        x, y = rng.randrange(6, WIDE - 6), rng.randrange(14, TALL - 4)
-        if levels[x, y] > 5 and road(x, y) > 8 and min(math.hypot(x - a, (y - b - 2) * 1.2) for a, b, _ in spots) > 17 and all(math.dist((x, y), t) > 6 for t in things):
+        x, y = rng.randrange(8, WIDE - 8), rng.randrange(16, TALL - 4)
+        if all(levels.get((x + k, y - 1)) for k in (-6, 0, 6)) and road(x, y) > 9 and min(math.hypot(x - a, (y - b - 2) * 1.2) for a, b, _ in spots) > 21 and all(math.dist((x, y), t) > 9 for t in things):
             things.append((x, y))
     for x, y in sorted(things, key=lambda t: t[1]):
         pick = rng.random()
-        if pick < .55:
-            sheet.oval(x + 1, y, 4, 1, "4a9040")
-            sheet.rect(x, y - 3, 2, 4, "6a4438")
-            sheet.poly([(x - 5, y - 2), (x + 1, y - 13), (x + 7, y - 2)], "1f5a48")
-            sheet.poly([(x - 4, y - 3), (x + 1, y - 12), (x + 6, y - 3)], "2f8a58")
-            sheet.poly([(x - 3, y - 4), (x + 1, y - 12), (x, y - 4)], "58b868")
-        elif pick < .8:
-            sheet.oval(x, y - 3, 4, 3, "2a6a4a")
-            sheet.oval(x, y - 4, 3, 2, "4aa858")
-            sheet.dot(x - 1, y - 5, "a0e080")
-        elif pick < .9:
-            sheet.oval(x, y - 1, 3, 2, "7a7488")
-            sheet.oval(x, y - 2, 2, 1, "b4b0c0")
-        else:
-            for k in range(3):
-                sheet.dot(x + k * 2 - 2, y - k % 2, ("ffffff", "ffd84a", "ff8ab0")[(x + k) % 3])
+        place(sheet, cut("shade/Trees", rng.choice((1, 2, 3)), 0) if pick < .8 else cut("shade/Rocks", rng.randrange(3), 1), x - 8, y - 15)
+    for picture, w, h, count in ((cut("shade/WarShip", 0, 0, 32, 32), 32, 32, 1), (cut("shade/MarineAnimals", 0, 1), 16, 16, 2), (cut("shade/MarineAnimals", 3, 1), 16, 16, 2)):
+        for _ in range(300):
+            x, y = rng.randrange(WIDE - w), rng.randrange(TALL - h)
+            if count and all((i, j) in sea for i in range(x - 4, x + w + 4, 4) for j in range(y - 4, y + h + 4, 4)):
+                place(sheet, picture, x, y)
+                sea -= {(i, j) for i in range(x - 40, x + w + 40) for j in range(y - 40, y + h + 40)}
+                count -= 1
     kinds = ["camp", "fort", "tower", "gold"]
     return {"name": spec["name"], "wait": spec["wait"], "delay": spec["delay"], "at": [left, top],
             "posts": [[x, y, kinds.index(kind), SIDES[owner], men] for x, y, kind, owner, men in posts], "roads": [list(r) for r in roads]}
 
 
-TINTS = [("a8a4b0", "dcd8e0", "78748a"), ("f0782c", "ffb05a", "b04a28"), ("5a6ae0", "94a8ff", "3a3f9c")]
+TEAMS = ("Wood", "Red", "Cyan")
+TINTS = ("d9a066", "ac3232", "3fb8b8")
 
 
 def hut(sheet, kind, side):
-    """One building of 36 x 36 pixels. It stands on row 30."""
-    main, light, dark = TINTS[side]
-    ox = 18
-    sheet.oval(ox, 29, 13, 4, "3f7a3c")
-    if kind == 0:  # tent
-        sheet.poly([(5, 30), (18, 9), (32, 30)], NIGHT)
-        sheet.poly([(7, 29), (18, 11), (30, 29)], main)
-        sheet.poly([(7, 29), (18, 11), (15, 29)], light)
-        sheet.poly([(15, 29), (18, 18), (22, 29)], NIGHT)
-        sheet.rect(17, 3, 2, 8, NIGHT)
-        sheet.poly([(19, 3), (27, 5), (19, 9)], light)
+    """One building of 36 x 36 pixels. It stands on row 34."""
+    team = "shade/" + TEAMS[side]
+    if kind == 0:  # camp
+        for x, y, k in ((2, 6, 1), (18, 6, 2), (10, 18, 3)):
+            place(sheet, cut(team + "Huts", k, 0), x, y)
     elif kind == 1:  # fort
-        sheet.rect(3, 13, 30, 18, NIGHT)
-        sheet.rect(4, 14, 28, 16, "d8c8b0")
-        for y in range(16, 30, 4):
-            for x in range(4 + y % 8 // 2, 32, 8):
-                sheet.rect(x, y, 6, 1, "b8a48c")
-        for x in (3, 25):
-            sheet.rect(x, 7, 8, 24, NIGHT)
-            sheet.rect(x + 1, 8, 6, 22, "ecdcc4")
-            sheet.poly([(x - 1, 8), (x + 4, 0), (x + 9, 8)], NIGHT)
-            sheet.poly([(x, 7), (x + 4, 1), (x + 8, 7)], main)
-            sheet.rect(x + 3, 13, 2, 4, NIGHT)
-        sheet.rect(11, 11, 14, 4, main)
-        sheet.rect(11, 11, 14, 1, light)
-        sheet.rect(14, 20, 8, 11, NIGHT)
-        sheet.rect(15, 21, 6, 10, dark)
-    elif kind == 2:  # tower
-        sheet.poly([(10, 31), (12, 10), (24, 10), (27, 31)], NIGHT)
-        sheet.poly([(11, 30), (13, 10), (23, 10), (26, 30)], "a87850")
-        for y in range(13, 30, 5):
-            sheet.rect(12, y, 13, 1, "7c5238")
-        sheet.rect(8, 6, 21, 7, NIGHT)
-        sheet.rect(9, 7, 19, 5, main)
-        sheet.rect(9, 7, 19, 1, light)
-        for x in (8, 15, 22):
-            sheet.rect(x, 3, 6, 5, NIGHT)
-            sheet.rect(x + 1, 4, 4, 4, light)
-        sheet.rect(16, 23, 5, 8, NIGHT)
-    else:  # gold post, a tall banner on steps
-        sheet.rect(6, 25, 25, 6, NIGHT)
-        sheet.rect(7, 26, 23, 4, "e8d8c0")
-        sheet.rect(10, 21, 17, 5, NIGHT)
-        sheet.rect(11, 22, 15, 4, "fff0d8")
-        sheet.rect(16, 1, 4, 21, NIGHT)
-        sheet.rect(17, 2, 2, 20, GOLD)
-        sheet.poly([(20, 2), (34, 2), (30, 8), (34, 14), (20, 14)], NIGHT)
-        sheet.poly([(20, 3), (32, 3), (28, 8), (32, 13), (20, 13)], main)
-        sheet.rect(20, 3, 11, 2, light)
-        sheet.oval(18, 1, 2, 2, NIGHT)
-        sheet.oval(18, 1, 1, 1, "ffe890")
-        for x in (8, 26):
-            sheet.rect(x, 18, 3, 7, NIGHT)
-            sheet.rect(x + 1, 19, 1, 5, GOLD)
+        place(sheet, cut(team + "Keep", 0, 0, 32, 32), 2, 2)
+    elif kind == 2:  # tower of two floors on a wall
+        place(sheet, cut(team + "Tower", 0, 0), 2, 18)
+        place(sheet, cut(team + "Tower", 0, 0), 18, 18)
+        place(sheet, cut(team + "Tower", 0, 1), 10, 11)
+        place(sheet, cut(team + "Tower", 0, 1), 10, 1)
+    else:  # gold mine
+        place(sheet, cut(team + "Resources", 0, 4), 1, 5)
+        place(sheet, cut(team + "Resources", 1, 4), 19, 5)
+        place(sheet, cut(team + "Resources", 0, 4), 10, 13)
+        place(sheet, cut("shade/Chests", 1, 0), 2, 20)
+        place(sheet, cut("shade/Chests", 1, 0), 18, 20)
 
 
 def main():
@@ -199,20 +170,10 @@ def main():
         for side in range(3):
             sheet.area(ox + (kind * 3 + side) * 36, oy, 36, 36)
             hut(sheet, kind, side)
-    for side in (1, 2):  # soldiers of 10 x 11 pixels, two steps
-        main_, light, dark = TINTS[side]
+    for side in (1, 2):  # soldiers of 16 x 16 pixels, two steps
         for step in range(2):
-            sheet.area(ox + ((side - 1) * 2 + step) * 10, oy + 40, 10, 11)
-            sheet.rect(2, 2, 6, 7, NIGHT)
-            sheet.rect(3, 6, 4, 3, dark)
-            sheet.rect(3, 3, 4, 3, light)
-            sheet.dot(3, 1 + (side == 2), NIGHT)
-            sheet.dot(6, 1 + (side == 2), NIGHT)
-            sheet.dot(4, 4, NIGHT)
-            sheet.dot(6, 4, NIGHT)
-            sheet.rect(2 + step * 3, 9, 2, 2, NIGHT)
-            sheet.rect(6 - step, 9, 2, 1, NIGHT)
-            sheet.rect(8, 1, 1, 8, "fff2dc")
+            sheet.area(ox + ((side - 1) * 2 + step) * 16, oy + 110, 16, 16)
+            place(sheet, cut("shade/Swordsman" + TEAMS[side], 1 + step * 2, 0))
     font = ("111101101101111", "010110010010111", "111001111100111", "111001111001111", "101101111001001",
             "111100111001111", "111100111101111", "111001001010010", "111101111101111", "111101111001111")
     for side in range(3):
@@ -221,7 +182,7 @@ def main():
             sheet.rect(0, 0, 6, 9, NIGHT)
             for k, bit in enumerate(bits):
                 if bit == "1":
-                    sheet.dot(1 + k % 3, 2 + k // 3, ("e8e4f0", "ffd08a", "c4d0ff")[side])
+                    sheet.dot(1 + k % 3, 2 + k // 3, ("ffffff", "ffb0a8", "a8f4f0")[side])
     for i, tint in enumerate((CREAM, GOLD)):  # cursor and selection, 40 x 40
         for step in range(2):
             sheet.area(ox + (i * 2 + step) * 40, oy + 66, 40, 40)
@@ -243,10 +204,9 @@ def main():
     sheet.rect(1, 0, 4, 4, NIGHT)
     sheet.rect(2, 1, 2, 2, GOLD)
     sheet.area(ox + 480, oy, 64, 66)  # open sea
-    for y in range(66):
-        for x in range(64):
-            sheet.dot(x, y, "3a98c4" if y % 11 == 3 and (x + y // 11 * 22) % 32 < 6 else "3088b8")
-    for i, tint in enumerate(("f0782c", "5a6ae0")):  # the bar while a side holds both golds
+    sheet.rect(0, 0, 64, 66, SEA)
+    waves(sheet, 64, 66)
+    for i, tint in enumerate(TINTS[1:]):  # the bar while a side holds both golds
         sheet.area(ox + 280 + i * 100, oy + 54, 100, 8)
         sheet.rect(0, 0, 100, 8, NIGHT)
         sheet.rect(1, 1, 98, 6, tint)

@@ -1,5 +1,5 @@
 // Exercise actual browser requests, cancellation and digest verification on a cooked gallery.
-import {hostBuild, openSample, launchChrome, patience} from "./browser-host.mjs";
+import {hostBuild, openSample, launchChrome, patience, readPayload} from "./browser-host.mjs";
 import {readFile,stat} from "node:fs/promises";
 import {join} from "node:path";
 import assert from "node:assert/strict";
@@ -12,10 +12,25 @@ const art="game/cargo-cove/assets/textures/push.png";
 const index=JSON.parse(await readFile(join(directory,"project.json")));
 const expected=new Set(index.stream.bootstrap.map(path=>index.files[path]));
 const all=new Set(Object.values(index.files));
+const packs=new Map();
+for (const [hash,slice] of Object.entries(index.packs ?? {})) {
+    if (!packs.has(slice.file)) packs.set(slice.file,[]);
+    packs.get(slice.file).push([hash,slice]);
+}
+function requested(request) {
+    const file=new URL(request.url()).pathname.slice(1);
+    if(all.has(file)) return [file];
+    const range=/^bytes=(\d+)-(\d+)$/.exec(request.headers().range);
+    return range ? (packs.get(file) ?? []).filter(([hash,slice])=>
+        all.has(hash) && slice.offset>=Number(range[1]) &&
+        slice.offset+slice.length-1<=Number(range[2])).map(([hash])=>hash) : [];
+}
 const bytes=async hashes=>(await Promise.all([...hashes].map(async hash=>
-    (await stat(join(directory,hash))).size))).reduce((a,b)=>a+b,0);
+    index.packs?.[hash]?.length ?? (await stat(join(directory,hash))).size))).reduce((a,b)=>a+b,0);
 const total=await bytes(all);
-const {server,base}=await hostBuild(directory);
+const cargoAtlas=await readPayload(directory,index,index.files[art]);
+const cargoRgbaBytes=cargoAtlas.readUInt32BE(16)*cargoAtlas.readUInt32BE(20)*4;
+const {server,base}=await hostBuild(directory,"/",{ranges:true});
 let browser;
 try {
     browser=await launchChrome();
@@ -46,23 +61,26 @@ try {
         });
         const requests=[], errors=[];
         page.on("pageerror",e=>errors.push(String(e)));
-        page.on("request",request=>{
-            const hash=new URL(request.url()).pathname.slice(1);
-            if(all.has(hash))requests.push(hash);
-        });
+        page.on("request",request=>requests.push(...requested(request)));
         // Simulate a delayed track and then a damaged response for the same URL.
         let attempts=0,resume,begin;
         const gate=new Promise(resolve=>{resume=resolve;});
         const begun=new Promise(resolve=>{begin=resolve;});
         const course=index.files[models+track];
-        await page.route(base+"/"+course,async route=>{
+        const slice=index.packs?.[course];
+        await page.route(base+"/"+(slice?.file ?? course),async route=>{
+            if (!requested(route.request()).includes(course)) return route.continue();
             const attempt=++attempts;
             if(attempt===1) {
                 begin();
                 await gate;
                 await route.fulfill({body:Buffer.from("obsolete response")}).catch(()=>{});
             } else if(attempt===2) {
-                await route.fulfill({body:Buffer.from("bad track")});
+                const response=await route.fetch();
+                const body=await response.body();
+                const start=Number(/^bytes=(\d+)/.exec(route.request().headers().range)?.[1] ?? 0);
+                body[(slice?.offset ?? 0)-start]^=1;
+                await route.fulfill({response,body});
             } else await route.continue();
         });
         try {
@@ -92,7 +110,7 @@ try {
             await openSample(page,"retro_2");
             await page.getByText("Cargo Cove",{exact:true}).waitFor();
             await page.locator('canvas[data-music="music-push"]').waitFor();
-            assert.deepEqual(await page.evaluate(()=>decoding.results.filter(([path])=>!path.includes("/cover-"))),[[art,index.files[art],"Uint8Array",480*232*4]]);
+            assert.deepEqual(await page.evaluate(()=>decoding.results.filter(([path])=>!path.includes("/cover-"))),[[art,index.files[art],"Uint8Array",cargoRgbaBytes]]);
             await page.keyboard.press("Escape");
             await menu.waitFor();
             await page.locator('canvas[data-music="music-menu"]').waitFor();
@@ -121,7 +139,9 @@ try {
             await page.keyboard.press("Escape");
             await menu.waitFor();
             await play(8);
-            await panel.getByText(/content hash mismatch for \S*ridge-0.rgm/).waitFor();
+            // A compressed payload fails before there is content to hash.
+            await panel.getByText(slice?.encoding ? /Damaged asset pack payload/ :
+                /content hash mismatch for \S*ridge-0.rgm/).waitFor();
             assert(await menu.isVisible());
             await panel.getByRole("button",{name:"Retry"}).click();
             await page.getByText("Mesa Karts",{exact:true}).waitFor();
@@ -146,7 +166,7 @@ try {
             assert.equal(done.active,0);
             const meshes=done.results.filter(([path])=>path===models+track);
             assert.equal(meshes.length,2,"corrupt and cancelled downloads never reach the decoder");
-            const source=await readFile(join(directory,course));
+            const source=await readPayload(directory,index,course);
             const stride=source.subarray(0,4).toString()==="RGM1"?24:32;
             for (const result of meshes) assert.deepEqual(result,
                 [models+track,course,"Float32Array",(source.length-4)/stride*32]);

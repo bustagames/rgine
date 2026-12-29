@@ -1,5 +1,6 @@
 mod android_device;
 mod android_export;
+mod asset_packs;
 mod build;
 mod compatibility;
 mod cook;

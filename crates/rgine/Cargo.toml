@@ -9,7 +9,7 @@ license.workspace = true
 game-modules = ["rgine-render/game-modules"]
 
 [dependencies]
-rgine-runtime = { workspace = true, features = ["physics-2d", "physics-3d"] }
+rgine-runtime = { workspace = true, features = ["asset-packs", "physics-2d", "physics-3d"] }
 rgine-render = { workspace = true, features = ["embedded-shaders", "gpu-counters"] }
 anyhow.workspace = true
 serde.workspace = true
@@ -24,6 +24,7 @@ toml = "0.9"
 toml_edit = "0.25"
 tiny_http = "0.12"
 flate2 = "1"
+lzma-rust2 = { version = "0.27", default-features = false, features = ["std", "encoder", "optimization"] }
 png = "0.18"
 addr2line = { version = "0.27", default-features = false, features = ["loader", "wasm", "rustc-demangle", "fallible-iterator", "smallvec"] }
 object = { version = "0.40", default-features = false, features = ["read", "std", "wasm"] }

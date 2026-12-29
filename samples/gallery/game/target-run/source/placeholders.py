@@ -290,12 +290,6 @@ def build():
     for x in (-.85, .85):
         wagon.add(board(circle(x, .42, .42), DARK).moved(z=-.08), board(circle(x, .42, .3), "e6b65c").moved(z=-.11), board(circle(x, .42, .09), DARK).moved(z=-.14))
     save(wagon, "obstacle-wagon")
-    cloud = Mesh()
-    for x, y, r in ((-.75, -.12, .42), (.78, -.14, .4), (0, .05, .55), (-.35, .15, .4), (.42, .12, .42)):
-        cloud.add(board(circle(x, y, r), "f3f7ff", "8fb3d9").moved(z=rng.uniform(-.05, .05)))
-    for x in (-.6, .6):
-        cloud.box(x, .4, .05, .04, 7, .04, "d8c08a")
-    save(cloud, "obstacle-cloud")
     for name, make in (("blob", blob), ("imp", imp), ("brute", brute), ("moth", moth)):
         for i in range(8):
             save(make(i / 8), f"monster-{name}-{i}")

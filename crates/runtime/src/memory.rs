@@ -9,7 +9,7 @@ const MIB: u64 = 1024 * 1024;
 
 /// Bytes per vertex and per instance in the renderer's buffers.
 pub const GPU_VERTEX_BYTES: u64 = 36;
-pub const GPU_POSE_BYTES: u64 = 20;
+pub const GPU_POSE_BYTES: u64 = 32;
 pub const GPU_PARTICLE_RECORD_BYTES: u64 = 96;
 /// The local lights that a scene's custom materials share.
 pub const GPU_MATERIAL_LIGHT_BYTES: u64 = 784;
@@ -163,9 +163,9 @@ fn scene_gpu_bytes_for(scene: &Scene, assets: &Residency, frame: Option<&crate::
     for (index, entity) in scene.entities.iter().enumerate() {
         let parts = &entity.components;
         if parts.custom_material.is_some() {
-            // Parameters and pose share a dynamically aligned uniform record.
+            // Parameters, pose and rotation share a dynamically aligned uniform record.
             bytes +=
-                (size_of::<[[f32; 4]; MAX_MATERIAL_PARAMS + 1]>() as u64).next_multiple_of(256);
+                (size_of::<[[f32; 4]; MAX_MATERIAL_PARAMS + 2]>() as u64).next_multiple_of(256);
         }
         if !entity.movable {
             geometry += match &parts.asset {

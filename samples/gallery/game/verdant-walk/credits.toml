@@ -1,0 +1,60 @@
+# ASSETS.md says where each file is used.
+[[credit]]
+kind = "Textures"
+author = "Rob Tuytel"
+source = "Poly Haven"
+url = "https://polyhaven.com"
+license = "CC0-1.0"
+works = ["bark_brown_02", "forrest_ground_01", "old_planks_02"]
+
+[[credit]]
+kind = "Textures"
+author = "Amal Kumar"
+source = "Poly Haven"
+url = "https://polyhaven.com"
+license = "CC0-1.0"
+works = ["ganges_river_pebbles", "rocky_trail", "marble_cliff_05"]
+
+[[credit]]
+kind = "Sky"
+author = "Greg Zaal"
+source = "Poly Haven"
+url = "https://polyhaven.com"
+license = "CC0-1.0"
+works = ["kloofendal_48d_partly_cloudy_puresky"]
+
+[[credit]]
+kind = "Sky"
+author = "Jarod Guest"
+source = "Poly Haven"
+url = "https://polyhaven.com"
+license = "CC0-1.0"
+works = ["kloofendal_48d_partly_cloudy_puresky"]
+
+[[credit]]
+kind = "Leaves"
+author = "Lennart Demes"
+source = "ambientCG"
+url = "https://ambientcg.com"
+license = "CC0-1.0"
+works = ["LeafSet001", "LeafSet024", "Foliage001", "Foliage002", "Foliage003", "Foliage006"]
+
+[[credit]]
+kind = "Music"
+author = "Kevin MacLeod"
+source = "incompetech.com"
+url = "https://incompetech.com"
+license = "CC-BY-4.0"
+works = ["Clear Waters"]
+changes = "Cut to a loop, with the level adjusted"
+
+[[credit]]
+kind = "Sounds"
+author = "Roars Games"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "NHFEA: Sound", url = "https://opengameart.org/content/nhfea-sound" },
+]
+changes = "Cut to length, filtered and levelled"

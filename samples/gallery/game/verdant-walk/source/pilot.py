@@ -192,10 +192,8 @@ def scene_source():
                                "lod_radius": 1.25,
                                "lod": [{"screen_height": .12, "asset": "pilot-marker-coarse"}]},
             })
-    entities = scene.pop("entities")
-    header = json.dumps(scene, indent=2)[:-2]
-    body = ",\n".join("    " + json.dumps(entity, separators=(", ", ": ")) for entity in entities)
-    (folder / "meadow-pilot.json").write_text(header + ',\n  "entities": [\n' + body + "\n  ]\n}\n")
+    from scene import write_scene
+    write_scene(folder / "meadow-pilot.json", scene)
 
 
 if __name__ == "__main__":

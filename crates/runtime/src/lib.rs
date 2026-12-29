@@ -1,5 +1,6 @@
 //! Shared simulation and project data for Rgine hosts.
 mod animation;
+mod asset_packs;
 mod assets;
 #[cfg(not(target_arch = "wasm32"))]
 mod audio;
@@ -9,6 +10,8 @@ mod camera_fit;
 mod controls;
 mod crowd;
 mod display;
+#[cfg(all(feature = "asset-packs", not(target_arch = "wasm32")))]
+mod download_packs;
 mod failure;
 mod foot_ik;
 pub mod formats;
@@ -28,6 +31,10 @@ mod modules;
 mod motion;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
+#[cfg(all(feature = "asset-packs", not(target_arch = "wasm32")))]
+mod pack_codec;
+#[cfg(all(feature = "asset-packs", not(target_arch = "wasm32")))]
+mod pack_files;
 mod particles;
 mod pcm;
 #[cfg(feature = "physics-2d")]
@@ -56,8 +63,10 @@ mod spatial_audio;
 mod sprite;
 mod tier;
 mod tilemap;
+mod walk_grid;
 
 pub use animation::{Clip, ClipPlay, Influence, Joint, Skeleton, Skin, Track, VertexWeights};
+pub use asset_packs::AssetBundles;
 pub use assets::*;
 #[cfg(not(target_arch = "wasm32"))]
 pub use audio::*;
@@ -135,6 +144,9 @@ pub use spatial_audio::{SpatialSound, SpatialVoice};
 pub use sprite::{Sprite, StyledSprite};
 pub use tier::{Tier, TierRange};
 pub use tilemap::{TileChunk, TileEdit, TileLayer, TilePhase, Tilemap, TilemapState};
+pub use walk_grid::WalkGrid;
+#[cfg(all(feature = "asset-packs", not(target_arch = "wasm32")))]
+pub use {download_packs::*, pack_codec::*, pack_files::*};
 
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};

@@ -233,7 +233,7 @@
    "position": [0, -99, 0],
    "components": {
     "asset": "grove-slime-0",
-    "frames": ["grove-slime-1"]
+    "frames": ["grove-slime-1", "grove-slime-2", "grove-slime-3"]
    }
   },
   {
@@ -242,7 +242,7 @@
    "position": [0, -99, 0],
    "components": {
     "asset": "grove-slime-0",
-    "frames": ["grove-slime-1"]
+    "frames": ["grove-slime-1", "grove-slime-2", "grove-slime-3"]
    }
   },
   {
@@ -251,7 +251,7 @@
    "position": [0, -99, 0],
    "components": {
     "asset": "grove-slime-0",
-    "frames": ["grove-slime-1"]
+    "frames": ["grove-slime-1", "grove-slime-2", "grove-slime-3"]
    }
   },
   {
@@ -260,7 +260,7 @@
    "position": [0, -99, 0],
    "components": {
     "asset": "grove-slime-0",
-    "frames": ["grove-slime-1"]
+    "frames": ["grove-slime-1", "grove-slime-2", "grove-slime-3"]
    }
   },
   {
@@ -269,7 +269,7 @@
    "position": [0, -99, 0],
    "components": {
     "asset": "grove-slime-0",
-    "frames": ["grove-slime-1"]
+    "frames": ["grove-slime-1", "grove-slime-2", "grove-slime-3"]
    }
   },
   {
@@ -278,7 +278,7 @@
    "position": [0, -99, 0],
    "components": {
     "asset": "grove-slime-0",
-    "frames": ["grove-slime-1"]
+    "frames": ["grove-slime-1", "grove-slime-2", "grove-slime-3"]
    }
   },
   {
@@ -287,7 +287,7 @@
    "position": [0, -99, 0],
    "components": {
     "asset": "grove-slime-0",
-    "frames": ["grove-slime-1"]
+    "frames": ["grove-slime-1", "grove-slime-2", "grove-slime-3"]
    }
   },
   {
@@ -296,7 +296,7 @@
    "position": [0, -99, 0],
    "components": {
     "asset": "grove-slime-0",
-    "frames": ["grove-slime-1"]
+    "frames": ["grove-slime-1", "grove-slime-2", "grove-slime-3"]
    }
   },
   {
@@ -305,7 +305,7 @@
    "position": [0, -99, 0],
    "components": {
     "asset": "grove-slime-0",
-    "frames": ["grove-slime-1"]
+    "frames": ["grove-slime-1", "grove-slime-2", "grove-slime-3"]
    }
   },
   {
@@ -314,7 +314,7 @@
    "position": [0, -99, 0],
    "components": {
     "asset": "grove-slime-0",
-    "frames": ["grove-slime-1"]
+    "frames": ["grove-slime-1", "grove-slime-2", "grove-slime-3"]
    }
   },
   {
@@ -323,7 +323,7 @@
    "position": [0, -99, 0],
    "components": {
     "asset": "grove-red-0",
-    "frames": ["grove-red-1"]
+    "frames": ["grove-red-1", "grove-red-2", "grove-red-3"]
    }
   },
   {
@@ -332,7 +332,7 @@
    "position": [0, -99, 0],
    "components": {
     "asset": "grove-red-0",
-    "frames": ["grove-red-1"]
+    "frames": ["grove-red-1", "grove-red-2", "grove-red-3"]
    }
   },
   {
@@ -341,7 +341,7 @@
    "position": [0, -99, 0],
    "components": {
     "asset": "grove-red-0",
-    "frames": ["grove-red-1"]
+    "frames": ["grove-red-1", "grove-red-2", "grove-red-3"]
    }
   },
   {
@@ -350,7 +350,7 @@
    "position": [0, -99, 0],
    "components": {
     "asset": "grove-red-0",
-    "frames": ["grove-red-1"]
+    "frames": ["grove-red-1", "grove-red-2", "grove-red-3"]
    }
   },
   {
@@ -377,7 +377,7 @@
    "position": [0, -99, 0],
    "components": {
     "asset": "grove-guard-0",
-    "frames": ["grove-guard-1"]
+    "frames": ["grove-guard-1", "grove-guard-2", "grove-guard-3"]
    }
   },
   {
@@ -386,7 +386,7 @@
    "position": [0, -99, 0],
    "components": {
     "asset": "grove-guard-0",
-    "frames": ["grove-guard-1"]
+    "frames": ["grove-guard-1", "grove-guard-2", "grove-guard-3"]
    }
   },
   {
@@ -436,7 +436,7 @@
    "movable": true,
    "position": [0, -99, 0],
    "components": {
-    "asset": "step-gem"
+    "asset": "jewel"
    }
   },
   {
@@ -444,7 +444,7 @@
    "movable": true,
    "position": [0, -99, 0],
    "components": {
-    "asset": "step-gem"
+    "asset": "jewel"
    }
   },
   {
@@ -452,7 +452,7 @@
    "movable": true,
    "position": [0, -99, 0],
    "components": {
-    "asset": "step-gem"
+    "asset": "jewel"
    }
   },
   {
@@ -460,7 +460,7 @@
    "movable": true,
    "position": [0, -99, 0],
    "components": {
-    "asset": "step-gem"
+    "asset": "jewel"
    }
   },
   {
@@ -468,7 +468,7 @@
    "movable": true,
    "position": [0, -99, 0],
    "components": {
-    "asset": "step-gem"
+    "asset": "jewel"
    }
   },
   {
@@ -476,7 +476,7 @@
    "movable": true,
    "position": [0, -99, 0],
    "components": {
-    "asset": "temple-heart"
+    "asset": "heart"
    }
   },
   {
@@ -484,7 +484,7 @@
    "movable": true,
    "position": [0, -99, 0],
    "components": {
-    "asset": "temple-heart"
+    "asset": "heart"
    }
   },
   {
@@ -682,7 +682,7 @@
    "movable": true,
    "position": [0, -99, 0],
    "components": {
-    "asset": "temple-heart"
+    "asset": "heart"
    }
   },
   {
@@ -690,7 +690,7 @@
    "movable": true,
    "position": [0, -99, 0],
    "components": {
-    "asset": "temple-heart"
+    "asset": "heart"
    }
   },
   {

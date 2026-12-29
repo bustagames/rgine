@@ -1,13 +1,13 @@
 # Gallery sound catalog
 
-The 80 effects below come from the [sound credits](SOUND-CREDITS.md), except the nine
-of Monster Match and seven of the eight of Verdant Reach. Those come from
-[two](game/monster-match/source/audio.py) [scripts](game/verdant-walk/source/audio.py). Each link
-opens the mono 32 kHz PCM16 WAV used by the player. These are edited game
-assets. We isolated individual takes, trimmed and faded the edges, balanced
-levels and combined layers such as the cork and its impact. The level and
-mesh generators do not rewrite audio. See the [18 music loops](audio.md)
-for scores, gain settings and a description of the action in each game.
+Of the 86 effects below, 60 are cuts of free recordings, listed under
+[Recordings](#recordings). Our own scripts make the other 26:
+[Monster Match](game/monster-match/source/audio.py), [Parallel
+Parking](game/parallel-parking/source/audio.py) and the birds, bees and shore of [Verdant
+Reach](game/verdant-walk/source/audio.py). Each link opens the mono 32 kHz PCM16 WAV
+used by the player. The level and mesh generators do not rewrite audio. See the
+[20 music loops](audio.md) for scores, gain settings and a description of the action
+in each game.
 
 ## Find a sound
 
@@ -18,15 +18,15 @@ scenes load each file. A base name includes its numbered levels and
 
 | WAV asset | Script ID | ms | What to hear | Scenes |
 | --- | --- | ---: | --- | --- |
-| [orchard-pick-a](game/pocket-orchard/assets/audio/orchard-pick-a.wav) | `orchard-pick` | 1210 | Stem snap and leaf rustle with a soft basket tap | orchard |
-| [orchard-pick-b](game/pocket-orchard/assets/audio/orchard-pick-b.wav) | `orchard-pick` | 1084 | Stem snap and leaf rustle with a soft basket tap | orchard |
-| [orchard-pick-c](game/pocket-orchard/assets/audio/orchard-pick-c.wav) | `orchard-pick` | 1250 | Stem snap and leaf rustle with a soft basket tap | orchard |
-| [plant-seed](game/pocket-orchard/assets/audio/plant-seed.wav) | `plant-seed` | 1050 | Short soil scrape and pat | orchard |
-| [sale](game/pocket-orchard/assets/audio/sale.wav) | `sale` | 740 | Loose coins dropping into the till | orchard |
-| [water-sound](game/shared/assets/audio/water.wav) | `water-plot` | 1180 | Water patter on soil, sustained pour | orchard |
-| [water-short](game/pocket-orchard/assets/audio/water-short.wav) | `water-plot` | 920 | Second, lighter pour | orchard |
-| [caw](game/shared/assets/audio/caw.wav) | `caw` | 668 | Crow warning and takeoff | orchard |
-| [falls-loop](game/verdant-walk/assets/audio/falls-loop.wav) | `falls-loop` | 4000 | Waterfall over stones, repeated at the falls | meadow |
+| [orchard-pick-a](game/pocket-orchard/assets/audio/orchard-pick-a.wav) | `orchard-pick` | 956 | Dry leaves rustling | orchard |
+| [orchard-pick-b](game/pocket-orchard/assets/audio/orchard-pick-b.wav) | `orchard-pick` | 848 | Dry leaves rustling | orchard |
+| [orchard-pick-c](game/pocket-orchard/assets/audio/orchard-pick-c.wav) | `orchard-pick` | 912 | Dry leaves rustling | orchard |
+| [plant-seed](game/pocket-orchard/assets/audio/plant-seed.wav) | `plant-seed` | 818 | Two presses into soil | orchard |
+| [sale](game/pocket-orchard/assets/audio/sale.wav) | `sale` | 705 | Coins in a hand | orchard |
+| [water-sound](game/shared/assets/audio/water.wav) | `water-plot` | 1200 | Running water, a sustained pour | orchard |
+| [water-short](game/pocket-orchard/assets/audio/water-short.wav) | `water-plot` | 848 | Second, lighter pour | orchard |
+| [caw](game/shared/assets/audio/caw.wav) | `caw` | 546 | One call of a crow | orchard |
+| [falls-loop](game/verdant-walk/assets/audio/falls-loop.wav) | `falls-loop` | 4000 | Waterfall, repeated at the falls | meadow |
 | [bees-loop](game/verdant-walk/assets/audio/bees-loop.wav) | `bees-loop` | 2000 | Hive hum, repeated at the hive | meadow |
 | [shore-lap](game/verdant-walk/assets/audio/shore-lap.wav) | `shore-lap` | 2400 | Small waves on pebbles at the nearest shore | meadow |
 | [bird-wings](game/verdant-walk/assets/audio/bird-wings.wav) | `bird-wings` | 1000 | Wing beats of a bird that takes off | meadow |
@@ -34,61 +34,57 @@ scenes load each file. A base name includes its numbered levels and
 | [bird-warbler](game/verdant-walk/assets/audio/bird-warbler.wav) | `bird-warbler` | 1070 | Warbler song | meadow |
 | [bird-tit](game/verdant-walk/assets/audio/bird-tit.wav) | `bird-tit` | 1135 | Two-note tit song | meadow |
 | [bird-thrush](game/verdant-walk/assets/audio/bird-thrush.wav) | `bird-thrush` | 1005 | Thrush phrase | meadow |
-| [menu-back](game/menu/assets/audio/menu-back.wav) | `menu-back` | 637 | Muted wooden return tap | menu |
-| [menu-tick](game/menu/assets/audio/menu-tick.wav) | `menu-tick` | 129 | Single muted selection click | menu |
-| [turn](game/shared/assets/audio/turn.wav) | `turn` | 446 | Brass ratchet detent | settings, hall, court, orchard, command |
-| [relay](game/crosswalk-city/assets/audio/relay.wav) | `relay` | 462 | Signal relay click | city |
-| [whistle](game/shared/assets/audio/whistle.wav) | `whistle` | 1230 | Short referee whistle for shift start | city |
-| [horn](game/shared/assets/audio/horn.wav) | `horn` | 453 | Single traffic horn | city |
-| [siren](game/shared/assets/audio/siren.wav) | `siren` | 1443 | Passing ambulance | city |
-| [chime](game/sunwake/assets/audio/chime.wav) | `chime` | 1757 | Three ascending glass notes for the artifact | hall, court |
-| [awaken](game/sunwake/assets/audio/awaken.wav) | `awaken` | 1321 | Plucked strings and bright ringing victory flourish | sunrise, range, orchard, city, aim, grove, isles, depths |
-| [coin-sound](game/shared/assets/audio/coin.wav) | `coin-sound` | 338 | Small brass pickup ping | city, jump, quest, leap, kart, grove, isles, depths |
-| [light-sound](game/shared/assets/audio/light.wav) | `light-sound` | 1310 | Bright glass reward | all arcade |
-| [pop](game/shared/assets/audio/pop.wav) | `pop` | 433 | Short double wooden tick | all arcade |
-| [clear](game/shared/assets/audio/clear.wav) | `clear` | 1065 | Quick plucked level finish | all arcade |
-| [oops](game/shared/assets/audio/oops.wav) | `oops` | 660 | Two low hollow knocks for an error or collision | orchard, city, jump, aim, command, drive, quest, leap, kart, grove, isles, depths |
-| [hop](game/shared/assets/audio/hop.wav) | `hop` | 597 | Soft paw push-off | jump, leap, isles |
-| [boing](game/shared/assets/audio/boing.wav) | `boing` | 650 | Metal board twang | jump, leap, isles |
-| [grass-a](game/shared/assets/audio/grass-a.wav) | `grass-step` | 561 | Footfall in grass and loose earth | meadow, isles |
-| [grass-b](game/shared/assets/audio/grass-b.wav) | `grass-step` | 650 | Footfall in grass and loose earth | meadow, isles |
-| [grass-c](game/shared/assets/audio/grass-c.wav) | `grass-step` | 469 | Footfall in grass and loose earth | meadow, isles |
-| [wick-one](game/lantern-isles/assets/audio/wick-one.wav) | `wick-one` | 973 | Wick catching with a rising lantern bell | isles |
-| [wick-two](game/lantern-isles/assets/audio/wick-two.wav) | `wick-two` | 796 | Wick catching with a rising lantern bell | isles |
-| [wick-three](game/lantern-isles/assets/audio/wick-three.wav) | `wick-three` | 677 | Wick catching with a rising lantern bell | isles |
-| [wood](game/shared/assets/audio/wood.wav) | `wood` | 304 | Hard wooden tap | quest, leap, isles |
-| [splat](game/shared/assets/audio/splat.wav) | `splat` | 334 | Wet slap on a soft target | jump, aim, command, quest, grove, depths |
-| [door](game/shared/assets/audio/door.wav) | `door` | 1164 | Heavy sliding steel gate | aim, quest, grove, depths |
-| [boom](game/shared/assets/audio/boom.wav) | `boom` | 1407 | Low rumbling impact and debris | aim, quest, grove, depths |
-| [shot](game/shared/assets/audio/shot.wav) | `shot` | 306 | Quick projectile snap | aim, command, quest, grove |
-| [blast](game/shared/assets/audio/blast.wav) | `blast` | 661 | Scatter blast with heavy low impact | depths |
-| [zap](game/shared/assets/audio/zap.wav) | `zap` | 588 | Compressed air launch | aim, depths |
-| [key-ring](game/shared/assets/audio/key-ring.wav) | `key-ring` | 1261 | Metal keys rattling on a ring | quest, grove, depths |
-| [bolt-a](game/ember-depths/assets/audio/bolt-a.wav) | `bolt-fire` | 334 | Single bolt mechanism with a low impact | depths |
-| [bolt-b](game/ember-depths/assets/audio/bolt-b.wav) | `bolt-fire` | 339 | Single bolt mechanism with a low impact | depths |
-| [bolt-hit](game/ember-depths/assets/audio/bolt-hit.wav) | `bolt-hit` | 334 | Bolt crack followed by a target strike | depths |
-| [lift](game/ember-depths/assets/audio/lift.wav) | `lift` | 1594 | Motor brake and metal latch | depths |
-| [range-miss-a](game/target-run/assets/audio/range-miss-a.wav) | `range-miss` | 185 | Cork launcher only | range |
-| [range-hit-a](game/target-run/assets/audio/range-hit-a.wav) | `range-hit` | 268 | Cork and padded target impact | range |
-| [range-board-a](game/target-run/assets/audio/range-board-a.wav) | `range-board` | 299 | Cork and hollow plank knock | range |
-| [range-miss-b](game/target-run/assets/audio/range-miss-b.wav) | `range-miss` | 174 | Cork launcher only | range |
-| [range-hit-b](game/target-run/assets/audio/range-hit-b.wav) | `range-hit` | 249 | Cork and padded target impact | range |
-| [range-board-b](game/target-run/assets/audio/range-board-b.wav) | `range-board` | 305 | Cork and hollow plank knock | range |
-| [range-bell](game/target-run/assets/audio/range-bell.wav) | `range-bell` | 781 | Cork pop with a brass bullseye bell | range |
-| [range-owl](game/target-run/assets/audio/range-owl.wav) | `range-owl` | 1354 | Cork pop followed by startled wings | range |
-| [splash](game/shared/assets/audio/splash.wav) | `splash` | 916 | Splash and scattered drops | push, drive |
-| [crate-slide](game/shared/assets/audio/crate-slide.wav) | `crate-slide` | 578 | Dragging wood with a solid stop | push |
-| [shatter](game/shared/assets/audio/shatter.wav) | `shatter` | 633 | Brittle glass breaking | aim |
-| [crumble](game/shared/assets/audio/crumble.wav) | `crumble` | 1007 | Stone fragments falling | leap |
-| [march](game/shared/assets/audio/march.wav) | `march` | 583 | Two quick boots marching | command |
-| [swing](game/shared/assets/audio/swing.wav) | `swing` | 406 | Single blade swing | quest, grove |
-| [spin](game/shared/assets/audio/spin.wav) | `spin` | 690 | Longer spinning sweep | grove |
-| [count-in](game/shared/assets/audio/count-in.wav) | `count-in` | 145 | Mechanical starter click | drive, kart |
-| [race-start](game/shared/assets/audio/race-start.wav) | `race-start` | 1134 | Flag and engine kick | drive, kart |
-| [rev](game/shared/assets/audio/rev.wav) | `rev` | 1783 | Motor acceleration burst | drive, kart |
-| [skid](game/shared/assets/audio/skid.wav) | `skid` | 1478 | Tire squeal | drive, kart |
-| [suspension](game/shared/assets/audio/suspension.wav) | `suspension` | 1869 | Heavy landing with gravel scatter | kart |
-| [lap](game/shared/assets/audio/lap.wav) | `lap` | 711 | Bell marks a lap | drive, kart |
+| [menu-back](game/menu/assets/audio/menu-back.wav) | `menu-back` | 443 | Wooden tap | menu |
+| [menu-tick](game/menu/assets/audio/menu-tick.wav) | `menu-tick` | 117 | Single dry click | menu |
+| [turn](game/shared/assets/audio/turn.wav) | `turn` | 436 | Lock turning over | settings, hall, court, orchard, command |
+| [chime](game/sunwake/assets/audio/chime.wav) | `chime` | 1036 | Rising steel drum notes for the artifact | hall, court |
+| [awaken](game/sunwake/assets/audio/awaken.wav) | `awaken` | 1387 | Longer steel drum flourish | sunrise, range, orchard, city, aim, grove, isles, depths |
+| [coin-sound](game/shared/assets/audio/coin.wav) | `coin-sound` | 274 | Small metal pickup ping | city, jump, quest, leap, kart, grove, isles, depths |
+| [light-sound](game/shared/assets/audio/light.wav) | `light-sound` | 1320 | Clear, ringing glass note | all arcade |
+| [pop](game/shared/assets/audio/pop.wav) | `pop` | 386 | Light wooden tick | all arcade |
+| [clear](game/shared/assets/audio/clear.wav) | `clear` | 945 | Quick steel drum finish | all arcade |
+| [oops](game/shared/assets/audio/oops.wav) | `oops` | 627 | Two low wooden knocks | orchard, city, jump, aim, command, drive, quest, leap, kart, grove, isles, depths |
+| [hop](game/shared/assets/audio/hop.wav) | `hop` | 588 | Soft cloth push-off | jump, leap, isles |
+| [boing](game/shared/assets/audio/boing.wav) | `boing` | 513 | Metal spring | jump, leap, isles |
+| [grass-a](game/shared/assets/audio/grass-a.wav) | `grass-step` | 434 | Footfall in loose earth | meadow, isles |
+| [grass-b](game/shared/assets/audio/grass-b.wav) | `grass-step` | 398 | Footfall in loose earth | meadow, isles |
+| [grass-c](game/shared/assets/audio/grass-c.wav) | `grass-step` | 313 | Footfall in loose earth | meadow, isles |
+| [wick-one](game/lantern-isles/assets/audio/wick-one.wav) | `wick-one` | 908 | Flame catching with a lantern bell | isles |
+| [wick-two](game/lantern-isles/assets/audio/wick-two.wav) | `wick-two` | 908 | Flame catching with a higher bell | isles |
+| [wick-three](game/lantern-isles/assets/audio/wick-three.wav) | `wick-three` | 908 | Flame catching with the highest bell | isles |
+| [wood](game/shared/assets/audio/wood.wav) | `wood` | 362 | Hard wooden tap | quest, leap, isles |
+| [splat](game/shared/assets/audio/splat.wav) | `splat` | 344 | Wet slap | jump, aim, command, quest, grove, depths |
+| [door](game/shared/assets/audio/door.wav) | `door` | 888 | Heavy sliding metal door | aim, quest, grove, depths |
+| [boom](game/shared/assets/audio/boom.wav) | `boom` | 1238 | Explosion with a rumbling tail | aim, quest, grove, depths |
+| [shot](game/shared/assets/audio/shot.wav) | `shot` | 370 | Quick, dry shot | aim, command, quest, grove |
+| [blast](game/shared/assets/audio/blast.wav) | `blast` | 758 | Cannon shot | depths |
+| [zap](game/shared/assets/audio/zap.wav) | `zap` | 500 | Heavy energy launch | aim, depths |
+| [key-ring](game/shared/assets/audio/key-ring.wav) | `key-ring` | 808 | Keys rattling | quest, grove, depths |
+| [bolt-a](game/ember-depths/assets/audio/bolt-a.wav) | `bolt-fire` | 344 | Short laser bolt | depths |
+| [bolt-b](game/ember-depths/assets/audio/bolt-b.wav) | `bolt-fire` | 297 | Second, lower bolt | depths |
+| [bolt-hit](game/ember-depths/assets/audio/bolt-hit.wav) | `bolt-hit` | 306 | Hit on metal | depths |
+| [lift](game/ember-depths/assets/audio/lift.wav) | `lift` | 2052 | Powered door closing | depths |
+| [range-miss-a](game/target-run/assets/audio/range-miss-a.wav) | `range-miss` | 160 | Cork only | range |
+| [range-hit-a](game/target-run/assets/audio/range-hit-a.wav) | `range-hit` | 267 | Cork and a padded thud | range |
+| [range-board-a](game/target-run/assets/audio/range-board-a.wav) | `range-board` | 422 | Cork and a knock on wood | range |
+| [range-miss-b](game/target-run/assets/audio/range-miss-b.wav) | `range-miss` | 165 | Second cork | range |
+| [range-hit-b](game/target-run/assets/audio/range-hit-b.wav) | `range-hit` | 319 | Cork and a padded thud | range |
+| [range-board-b](game/target-run/assets/audio/range-board-b.wav) | `range-board` | 433 | Cork and a knock on wood | range |
+| [range-bell](game/target-run/assets/audio/range-bell.wav) | `range-bell` | 465 | Cork and a small bell | range |
+| [range-owl](game/target-run/assets/audio/range-owl.wav) | `range-owl` | 960 | Cork, then startled wings | range |
+| [splash](game/shared/assets/audio/splash.wav) | `splash` | 583 | Splash and drops | push, drive |
+| [crate-slide](game/shared/assets/audio/crate-slide.wav) | `crate-slide` | 511 | Wood sliding to a stop | push |
+| [shatter](game/shared/assets/audio/shatter.wav) | `shatter` | 468 | Breaking glass | aim |
+| [crumble](game/shared/assets/audio/crumble.wav) | `crumble` | 681 | Stones falling | leap |
+| [march](game/shared/assets/audio/march.wav) | `march` | 616 | Two quick steps on stone | command |
+| [swing](game/shared/assets/audio/swing.wav) | `swing` | 412 | Single swish | quest, grove |
+| [spin](game/shared/assets/audio/spin.wav) | `spin` | 669 | Longer swish | grove |
+| [count-in](game/shared/assets/audio/count-in.wav) | `count-in` | 120 | Single switch click | drive, kart |
+| [race-start](game/shared/assets/audio/race-start.wav) | `race-start` | 1240 | An engine starts | drive, kart |
+| [rev](game/shared/assets/audio/rev.wav) | `rev` | 1796 | Motor rising in pitch | drive, kart |
+| [skid](game/shared/assets/audio/skid.wav) | `skid` | 920 | Two short tyre squeals | drive, kart |
+| [suspension](game/shared/assets/audio/suspension.wav) | `suspension` | 828 | Heavy landing, then falling stones | kart |
+| [lap](game/shared/assets/audio/lap.wav) | `lap` | 1170 | Small bell marks a lap | drive, kart |
 | [monster-match-1](game/monster-match/assets/audio/monster-match-1.wav) | `monster-match-1` | 340 | Bubble pop with a mallet note for a match | monsters |
 | [monster-match-2](game/monster-match/assets/audio/monster-match-2.wav) | `monster-match-2` | 340 | The same pop higher, for the first cascade | monsters |
 | [monster-match-3](game/monster-match/assets/audio/monster-match-3.wav) | `monster-match-3` | 340 | Second cascade | monsters |
@@ -98,13 +94,59 @@ scenes load each file. A base name includes its numbered levels and
 | [monster-nope](game/monster-match/assets/audio/monster-nope.wav) | `monster-nope` | 300 | Low wobble when a swap makes no match | monsters |
 | [monster-win](game/monster-match/assets/audio/monster-win.wav) | `monster-win` | 1700 | Climbing mallets and a bright chord | monsters |
 | [monster-lose](game/monster-match/assets/audio/monster-lose.wav) | `monster-lose` | 1400 | Four falling whistle notes | monsters |
+| [parking-crash](game/parallel-parking/assets/audio/parking-crash.wav) | `parking-crash` | 1300 | Metal crunch and falling glass on the first touch | parking |
+| [parking-engine-0](game/parallel-parking/assets/audio/parking-engine-0.wav) | `parking-engine-0` | 800 | Engine in full reverse. Two cues always overlap into a steady hum | parking |
+| [parking-engine-1](game/parallel-parking/assets/audio/parking-engine-1.wav) | `parking-engine-1` | 800 | The same engine, one step higher | parking |
+| [parking-engine-2](game/parallel-parking/assets/audio/parking-engine-2.wav) | `parking-engine-2` | 800 | The same engine, one step higher | parking |
+| [parking-engine-3](game/parallel-parking/assets/audio/parking-engine-3.wav) | `parking-engine-3` | 800 | The same engine, one step higher | parking |
+| [parking-engine-4](game/parallel-parking/assets/audio/parking-engine-4.wav) | `parking-engine-4` | 800 | The same engine when idle | parking |
+| [parking-engine-5](game/parallel-parking/assets/audio/parking-engine-5.wav) | `parking-engine-5` | 800 | The same engine, one step higher | parking |
+| [parking-engine-6](game/parallel-parking/assets/audio/parking-engine-6.wav) | `parking-engine-6` | 800 | The same engine, one step higher | parking |
+| [parking-engine-7](game/parallel-parking/assets/audio/parking-engine-7.wav) | `parking-engine-7` | 800 | The same engine, one step higher | parking |
+| [parking-engine-8](game/parallel-parking/assets/audio/parking-engine-8.wav) | `parking-engine-8` | 800 | The same engine at full throttle | parking |
+
+## Recordings
+
+Every pack is released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+The pages were read on 2026-12-30. [sounds.py](game/shared/source/sounds.py) holds the
+piece of each recording, its fades and its level, and builds the files again from the
+downloads. It removes everything below the lowest tone of a sound, starts and ends every
+piece in silence and keeps the loudness of the sound that it replaced.
+
+| Pack | Author | Sounds |
+| --- | --- | --- |
+| [RPG Sound Pack](https://opengameart.org/content/rpg-sound-pack) | artisticdude | `coin` |
+| [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) | Kenney | `hop`, `sale`, `range-hit-a`, `range-hit-b` |
+| [51 UI sound effects (buttons, switches and clicks)](https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks) | Kenney | `menu-tick`, `count-in` |
+| [85 Short music jingles](https://opengameart.org/content/85-short-music-jingles) | Kenney | `clear`, `awaken`, `chime` |
+| [Sci-Fi Sounds](https://opengameart.org/content/sci-fi-sounds) | Kenney | `boom`, `zap`, `bolt-a`, `bolt-b` |
+| [Car engine Start Up 02](https://opengameart.org/content/car-engine-start-up-02) | looneybits | `race-start` |
+| [Air whoosh](https://opengameart.org/content/air-whoosh) | pyranostudios | `swing`, `spin` |
+| [20 Rustles of dry leaves](https://opengameart.org/content/20-rustles-dry-leaves) | qubodup | `orchard-pick-a`, `orchard-pick-b`, `orchard-pick-c` |
+| [Fantozzi's Footsteps (Grass/Sand & Stone)](https://opengameart.org/content/fantozzis-footsteps-grasssand-stone) | qubodup | `grass-a`, `grass-b`, `grass-c`, `march` |
+| [NHFEA: Sound](https://opengameart.org/content/nhfea-sound) | Roars Games | `falls-loop` |
+| [100 CC0 metal and wood SFX](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) | rubberduck | `oops`, `wood`, `suspension`, `range-board-a`, `range-board-b` |
+| [100 CC0 SFX](https://opengameart.org/content/100-cc0-sfx) | rubberduck | `lap`, `boing`, `range-bell` |
+| [25 CC0 bang / firework SFX](https://opengameart.org/content/25-cc0-bang-firework-sfx) | rubberduck | `blast`, `shot` |
+| [30 CC0 SFX loops](https://opengameart.org/content/30-cc0-sfx-loops) | rubberduck | `water`, `water-short` |
+| [40 CC0 water / splash / slime SFX](https://opengameart.org/content/40-cc0-water-splash-slime-sfx) | rubberduck | `splat`, `splash` |
+| [75 CC0 breaking / falling / hit sfx](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) | rubberduck | `shatter`, `crumble`, `suspension`, `bolt-hit` |
+| [80 CC0 RPG SFX](https://opengameart.org/content/80-cc0-rpg-sfx) | rubberduck | `wick-one`, `wick-two`, `wick-three` |
+| [SuperTuxKart sound effects](https://opengameart.org/content/supertuxkart-sound-effects) | Scribe | `skid` |
+| [old elevator door](https://opengameart.org/content/old-elevator-door) | sinny | `door` |
+| [Various Sound Effects](https://opengameart.org/content/various-sound-effects-0) | Spring Spring | `lift`, `range-owl` |
+| [4 Metal Dings/Rings](https://opengameart.org/content/4-metal-dingsrings) | StarNinjas | `light`, `wick-one`, `wick-two`, `wick-three` |
+| [Fantasy Accessory SFX Library](https://opengameart.org/content/fantasy-accessory-sfx-library) | Vehicle | `menu-back`, `turn`, `pop`, `key-ring`, `range-miss-a`, `range-miss-b`, `range-hit-a`, `range-hit-b`, `range-board-a`, `range-board-b`, `range-bell`, `range-owl` |
+| [Fantasy Sound Effects (Tinysized SFX)](https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx) | Vehicle | `crate-slide`, `plant-seed` |
+| [Crow caw](https://opengameart.org/content/crow-caw) | zeroisnotnull | `caw` |
+| [Some sounds](https://opengameart.org/content/some-sounds-0) | Ziph | `rev` |
 
 ## Replace or reuse an effect
 
 1. Check the scene column for other users of the clip. To replace it for
    every consumer, swap the WAV in place or update its path in the existing
    `[assets]` table. Keep the asset ID. For example, `coin-sound` points to
-   `coin.wav`. Changing it affects both pickups and ambulance rewards.
+   `coin.wav`. Changing it affects every game that uses the pickup.
 2. To use it elsewhere, add the clip IDs to the destination scene's
    `required` list and use the script ID in its `sound` field. Edit the
    level generator too when it owns the scene. When sharing files across

@@ -1,7 +1,7 @@
 {
   "seed": 7,
   "steps": [
-    {"input":{"saved":{"version":1,"games":{"arcade":{"version":2,"completed":["push"]}}}},"expect":{"/scene":"menu","/state/completionCount":1}},
+    {"input":{"saved":{"version":1,"games":{"arcade":{"version":1,"completed":["push","push"]}}}},"expect":{"/scene":"menu","/state/completionCount":1,"/checkpoint/games/arcade/version":2,"/checkpoint/games/arcade/completed":["push"]}},
     {"input":{"parameters":{"game":"no-such-game"}},"expect":{"/scene":"menu","/state/show0":true}},
     {"input":{"parameters":{"game":"Cargo-Cove"}},"expect":{"/scene":"push","/state/saves/arcade/completed/0":"push"}},
     {"input":{"actions":["Escape"]},"expect":{"/scene":"menu","/state/completionCount":1}},
@@ -11,6 +11,8 @@
     {"input":{"parameters":{"game":"target-run"}},"expect":{"/scene":"range"}},
     {"input":{"actions":["Escape"]},"expect":{"/scene":"menu"}},
     {"input":{"parameters":{"game":"lantern-isles"}},"expect":{"/scene":"isles"}},
+    {"input":{"actions":["Escape"]},"expect":{"/scene":"menu"}},
+    {"input":{"parameters":{"game":"tabletop-circuit"}},"expect":{"/scene":"racers"}},
     {"input":{"actions":["Escape"]},"expect":{"/scene":"menu"}},
     {"input":{"parameters":{"game":"crosswalk-city"}},"expect":{"/scene":"city"}},
     {"input":{"actions":["Escape"]},"expect":{"/scene":"menu"}},
@@ -39,6 +41,8 @@
     {"input":{"parameters":{"game":"grove-quest"}},"expect":{"/scene":"grove"}},
     {"input":{"actions":["Escape"]},"expect":{"/scene":"menu"}},
     {"input":{"parameters":{"game":"monster-match"}},"expect":{"/scene":"monsters"}},
+    {"input":{"actions":["Escape"]},"expect":{"/scene":"menu"}},
+    {"input":{"parameters":{"game":"parallel-parking"}},"expect":{"/scene":"parking"}},
     {"input":{"actions":["Escape"]},"expect":{"/scene":"menu"}}
   ]
 }

@@ -8,20 +8,24 @@ import {hostBuild, launchChrome, patience} from "./browser-host.mjs";
 const directory = process.argv[2];
 assert(directory, "usage: node tools/test-loading.mjs GALLERY_DIRECTORY");
 const project = JSON.parse(await readFile(join(directory, "project.json")));
-const {base:origin, server:files} = await hostBuild(directory);
+const {base:origin, server:files} = await hostBuild(directory, "/", {ranges:true});
+const assets = new Set([...Object.values(project.files), ...Object.values(project.packs ?? {}).map(pack => pack.file)]);
 const pause = time => new Promise(resolve => setTimeout(resolve, time));
 let held, broken = false;
 // Send everything in small pieces, and hold the player back when a test asks.
 const server = createServer(async (request, response) => {
     if (request.url === "/player.js") await held;
-    const hash = request.url.slice(1);
-    const source = await fetch(origin + request.url);
+    if (broken && assets.has(request.url.slice(1))) return response.writeHead(500).end();
+    const range = request.headers.range;
+    const source = await fetch(origin + request.url,{headers:range ? {Range:range} : {}});
     const bytes = Buffer.from(await source.arrayBuffer());
     const wasm = request.url.endsWith(".wasm");
-    if (broken && Object.values(project.files).includes(hash)) return response.writeHead(500).end();
-    response.writeHead(source.status, {"content-type":source.headers.get("content-type")});
+    const headers = {"content-type":source.headers.get("content-type")};
+    if (source.status === 206) headers["content-range"] = source.headers.get("content-range");
+    response.writeHead(source.status, headers);
     const piece = wasm ? Math.ceil(bytes.length / 25) : 64 * 1024;
     for (let at = 0; at < bytes.length; at += piece) {
+        if (response.destroyed) return;
         response.write(bytes.subarray(at, at + piece));
         await pause(wasm ? 40 : 15);
     }

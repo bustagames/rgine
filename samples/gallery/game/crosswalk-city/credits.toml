@@ -1,0 +1,17 @@
+[[credit]]
+kind = "Models"
+author = "Kenney"
+source = "Kenney"
+url = "https://kenney.nl"
+license = "CC0-1.0"
+works = ["Car Kit", "City Kit (Commercial)", "City Kit (Roads)", "City Kit (Suburban)", "Mini Characters"]
+changes = "Simplified, resized, reposed and recoloured"
+
+[[credit]]
+kind = "Music"
+author = "Kevin MacLeod"
+source = "incompetech.com"
+url = "https://incompetech.com"
+license = "CC-BY-4.0"
+works = ["Street Party"]
+changes = "Cut to a loop, with the level adjusted"

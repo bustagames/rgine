@@ -10,6 +10,3 @@ tools/build-web text eol=lf
 tools/cargo text eol=lf
 tools/check text eol=lf
 tools/serve-web text eol=lf
-
-# Published web build. Keep its bytes, which match the content addresses.
-/play/** binary linguist-generated

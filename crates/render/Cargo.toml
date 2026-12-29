@@ -9,8 +9,8 @@ license.workspace = true
 physics-2d = ["rgine-runtime/physics-2d"]
 physics-3d = ["rgine-runtime/physics-3d"]
 game-modules = ["rgine-runtime/game-modules"]
-desktop-player = ["rgine-host/sqlite", "dep:winit", "dep:gilrs", "dep:objc2", "dep:objc2-foundation", "dep:objc2-game-controller", "dep:objc2-ui-kit", "rgine-host/audio-device"]
-android-player = ["rgine-host/sqlite", "dep:winit", "dep:jni", "dep:ndk-sys", "rgine-host/audio-device"]
+desktop-player = ["rgine-host/sqlite", "rgine-runtime/asset-packs", "dep:winit", "dep:sys-locale", "dep:gilrs", "dep:objc2", "dep:objc2-foundation", "dep:objc2-game-controller", "dep:objc2-ui-kit", "rgine-host/audio-device"]
+android-player = ["rgine-host/sqlite", "rgine-runtime/asset-packs", "dep:winit", "dep:sys-locale", "dep:jni", "dep:ndk-sys", "rgine-host/audio-device"]
 # Tools draw authored projects. Players read their shaders and fonts from the package.
 embedded-shaders = ["dep:naga", "rgine-host/embedded-fonts"]
 # Count the graphics memory that buffers and textures occupy.
@@ -37,6 +37,8 @@ naga = { version = "26", features = ["wgsl-in", "glsl-out"], optional = true }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 pollster = "0.4"
 png = "0.18"
+# The languages in the system's settings.
+sys-locale = { version = "0.3.2", optional = true }
 
 [target.'cfg(any(target_os = "macos", target_os = "ios", target_os = "windows"))'.dependencies]
 winit = { version = "0.30", default-features = false, features = ["rwh_06"], optional = true }

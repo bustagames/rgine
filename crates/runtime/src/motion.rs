@@ -7,7 +7,7 @@ use crate::{
     CAMERA_FAR, Crowd, CrowdFigure, Entity, Input, Lens, Scene, SceneView, ShownCamera, Snapshot,
     Viewport,
 };
-use glam::Vec3;
+use glam::{Quat, Vec3};
 
 /// A longer way in one tick is a jump to another place. Do not sweep over it.
 const JUMP: f32 = 2.;
@@ -46,6 +46,7 @@ impl Motion {
             || last.cameras != now.cameras
             || last.fitted_cameras != now.fitted_cameras
             || last.poses != now.poses
+            || last.rotations != now.rotations
             || last.crowd_figures != now.crowd_figures
             || crowds;
         self.last = Some(last);
@@ -123,6 +124,24 @@ impl Motion {
             from.lerp(to, self.moment).to_array(),
             facing + turn * self.moment,
         )
+    }
+
+    /// The rotation blends whenever the position does.
+    pub fn rotation(&self, now: &Snapshot, entity: &Entity) -> Quat {
+        let turned = now.actor_rotation(entity);
+        let Some(last) = self.last() else {
+            return turned;
+        };
+        let before = last.actor_rotation(entity);
+        let [from, to] = [last, now].map(|frame| Vec3::from(frame.actor_pose(entity).0));
+        if before == turned
+            || from.distance_squared(to) > JUMP * JUMP
+            || !last.entity_active(&entity.id)
+        {
+            return turned;
+        }
+        // This takes the short way, because both signs are the same rotation.
+        before.lerp(turned, self.moment)
     }
 
     pub fn crowd(&self, now: &Snapshot, id: &str, crowd: &Crowd) -> (u32, f64) {
@@ -273,6 +292,20 @@ mod tests {
                         yaw,
                     },
                 })?;
+                if input.tick > 1 {
+                    // A quarter turn around X, with the sign that is farther away.
+                    let half = std::f64::consts::FRAC_1_SQRT_2;
+                    output.request(CommandV1::Rotations(
+                        [("actor".to_owned(), [-half, 0., 0., -half])].into(),
+                    ))?;
+                }
+                return Ok(output);
+            }
+            if mode == "stretch" {
+                let mut output = TickOutputV1::state(json!({"mode":mode,"at":at}));
+                output.request(CommandV1::Rotations(
+                    [("actor".to_owned(), [1., 0., 0., 1.])].into(),
+                ))?;
                 return Ok(output);
             }
             let at = at + if input.action("jump") { 50. } else { 0.5 };
@@ -391,6 +424,17 @@ capabilities = ["presentation"]
         game.show_between(0.5);
         let turned = shown(&game).2;
         assert!(turned.min(360. - turned) < 1e-3, "{turned}");
+        let scene = &game.project.scenes["room"];
+        let (_, angle) = game.shown_rotation(&scene.entities[0]).to_axis_angle();
+        assert!((angle.to_degrees() - 45.).abs() < 1e-3, "{angle}");
+        Ok(())
+    }
+
+    #[test]
+    fn a_rotation_has_a_length_of_one() -> Result<()> {
+        let mut game = game("stretch")?;
+        let error = format!("{:#}", game.step(&Input::default()).unwrap_err());
+        assert!(error.contains("invalid rotation for actor"), "{error}");
         Ok(())
     }
 

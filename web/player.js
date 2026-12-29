@@ -6,7 +6,7 @@ import {soundMemory} from "./sounds.js";
 import {scaleHud, setUiScale} from "./ui-scale.js";
 import {followOrientation} from "./turn-hint.js";
 import {counter, hidePageLoading, pageLoading, phases} from "./loading.js";
-import {bundleFormat, openMedia, plaintextAddress, prepare, preload, readBody, transfer} from "./stream.js";
+import {bundleFormat, fetchContent, plaintextAddress, prepare, preload, readBody, transfer} from "./stream.js";
 
 const canvas = document.querySelector("canvas");
 const hud = document.querySelector("main");
@@ -73,6 +73,8 @@ function parseHud(bytes, actions, localization) {
     return template.content;
 }
 
+const LOCALE_VERSION = 3;
+
 function localizeHud(root, localization, selectedTag) {
     const elements = root.querySelectorAll("[data-l10n]");
     if (!localization) {
@@ -94,6 +96,24 @@ function localizeHud(root, localization, selectedTag) {
         if (message === undefined) throw Error(`Missing localization key ${key} in ${tag} and fallback catalog`);
         element.textContent = message;
     }
+}
+
+// The game's language for a player who prefers these, best first. Another region or
+// script of a language is better than the next language. Localization::preferred has
+// the same rules for native players.
+function preferredLocale(localization, languages = navigator.languages) {
+    const read = tag => {
+        try { return new Intl.Locale(tag).maximize(); } catch { return undefined; }
+    };
+    const own = Object.keys(localization.locales).map(tag => ({tag, locale:read(tag)}));
+    for (const wanted of languages.map(read)) {
+        if (!wanted) continue;
+        const score = ({locale}) => 2 * (locale.script === wanted.script) + (locale.region === wanted.region);
+        const [best] = own.filter(({locale}) => locale?.language === wanted.language)
+            .sort((a, b) => score(b) - score(a));
+        if (best) return best.tag;
+    }
+    return localization.default;
 }
 
 // Values that the page's address gives to the parameters in game.toml. The hash
@@ -215,7 +235,7 @@ async function start() {
     }
     const requestedLocale = new URL(location.href).searchParams.get("locale");
     const queryLocale = project.localization?.locales[requestedLocale] ? requestedLocale : undefined;
-    let selectedLocale = queryLocale ?? project.localization?.default;
+    let selectedLocale = queryLocale ?? (project.localization && preferredLocale(project.localization));
     const parameters = addressParameters(project.parameters);
     const launched = Object.keys(parameters).length > 0;
     // A new hash does not load the page again, so do it for the game.
@@ -262,10 +282,7 @@ async function start() {
         if (!path || !/^[0-9a-f]{64}$/.test(hash)) return;
         const controller = new AbortController();
         spriteTransfer = controller;
-        fetch("./" + hash, {signal:controller.signal}).then(response=>{
-            if (!response.ok) throw Error("Sprite texture fetch failed");
-            return response.arrayBuffer();
-        }).then(bytes=>openMedia(project,hash,new Uint8Array(bytes))).then(bytes=>{
+        fetchContent(project,hash,controller.signal).then(bytes=>{
             if (!controller.signal.aborted)
                 game.supply_sprite_texture(path,plaintextAddress(project,hash),bytes);
         }).catch(error=>{
@@ -339,11 +356,14 @@ async function start() {
     if (saves) {
         if (project.localization) {
             try {
-                const preference = await saves.migrate("locale", 2, (version,payload) => {
-                    if (version === 0) return {tag:project.localization.default};
-                    if (version === 1) {
-                        return {tag:typeof payload === "string" && project.localization.locales[payload]
-                            ? payload : project.localization.default};
+                // Only a language that the player selected has a tag. Versions 1 and 2 also
+                // saved the default without a choice, so that one does not count.
+                const preference = await saves.migrate("locale", LOCALE_VERSION, (version,payload) => {
+                    if (version === 0) return {tag:null};
+                    const tag = version === 1 ? payload : payload?.tag;
+                    if (version <= 2) {
+                        return {tag:typeof tag === "string" && project.localization.locales[tag]
+                            && tag !== project.localization.default ? tag : null};
                     }
                     throw new Error("Unsupported locale save version " + version);
                 });
@@ -700,7 +720,7 @@ async function start() {
         for (const button of canvasControls.querySelectorAll("[data-rgine-locale]")) {
             button.setAttribute("aria-pressed", String(button.dataset.rgineLocale === selectedLocale));
         }
-        if (saves) saves.replace("locale", 2, {tag:selectedLocale}).catch(saveError);
+        if (saves) saves.replace("locale", LOCALE_VERSION, {tag:selectedLocale}).catch(saveError);
     }
     const canvasControls = document.querySelector("#canvas-controls");
     canvasControls.addEventListener("click", event => {

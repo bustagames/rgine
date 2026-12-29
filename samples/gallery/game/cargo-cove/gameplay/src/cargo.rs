@@ -156,8 +156,8 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
     }
     let (vw, vh) = (input.viewport[0] as i64, input.viewport[1] as i64);
     let (ox, oy) = (
-        (vw - number(&level["wide"]) * 24) / 2,
-        (vh - number(&level["tall"]) * 24) / 2 + if vh > 330 { -20 } else { 8 },
+        (vw - number(&level["wide"]) * 16) / 2,
+        (vh - number(&level["tall"]) * 16) / 2 + if vh > 220 { -12 } else { 8 },
     );
     let mut sprites = Vec::new();
     let clock = number(&state["clock"]);
@@ -167,52 +167,57 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
     };
     sprite(
         144 + boat * 48,
-        144,
+        96,
         48,
         48,
         (clock / 5 + 40) % (vw + 160) - 60,
-        oy - 62 + (clock / 40) % 2,
+        oy - 56 + (clock / 40) % 2,
     );
     sprite(
         144 + (boat + 1) % 3 * 48,
-        144,
+        96,
         48,
         48,
         vw + 60 - (clock / 7 + 200) % (vw + 180),
-        oy + number(&level["tall"]) * 24 + 14 + (clock / 36) % 2,
+        oy + number(&level["tall"]) * 16 + 14 + (clock / 36) % 2,
     );
     sprite(
         288,
-        144,
+        96,
         48,
         48,
-        ox + number(&level["wide"]) * 24 + 12,
+        ox + number(&level["wide"]) * 16 + 12,
         oy + 4,
     );
     let slide = if number(&state["wait"]) > 1 {
-        (number(&state["wait"]) - 1) * 24 / 8
+        (number(&state["wait"]) - 1) * 16 / 8
     } else {
         0
     };
     let way = cell(&state["way"]);
     let pads = cells(&level["pads"]);
-    for (index, box_cell) in cells(&state["boxes"]).iter().enumerate() {
+    let mut boxes = cells(&state["boxes"])
+        .into_iter()
+        .enumerate()
+        .collect::<Vec<_>>();
+    boxes.sort_by_key(|(_, box_cell)| box_cell[1]);
+    for (index, box_cell) in boxes {
         let back = if index as i64 == number(&state["pushed"]) {
             slide
         } else {
             0
         };
         sprite(
-            if pads.contains(box_cell) && back == 0 {
-                24
+            if pads.contains(&box_cell) && back == 0 {
+                16
             } else {
                 0
             },
-            144,
-            24,
-            24,
-            ox + box_cell[0] * 24 - way[0] * back,
-            oy + box_cell[1] * 24 - way[1] * back - 2,
+            96,
+            16,
+            21,
+            ox + box_cell[0] * 16 - way[0] * back,
+            oy + box_cell[1] * 16 - way[1] * back - 6,
         );
     }
     let step = if slide > 0 || state["won"] == true {
@@ -222,18 +227,19 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
     };
     sprite(
         48 + (step + if state["left"] == true { 2 } else { 0 }) * 16,
-        144,
+        96,
         16,
         16,
-        ox + number(&state["x"]) * 24 + 4 - way[0] * slide,
-        oy + number(&state["y"]) * 24 + 3
+        ox + number(&state["x"]) * 16 - way[0] * slide,
+        oy + number(&state["y"]) * 16
+            - 3
             - way[1] * slide
             - if state["won"] == true { step * 3 } else { 0 },
     );
     for index in 0..3 {
         sprite(
             112 + (clock / 14 + index) % 2 * 16,
-            144,
+            96,
             16,
             16,
             (clock / 2 + index * 170) % (vw + 60) - 30,
@@ -246,8 +252,8 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
     output.request(CommandV1::Sprites(sprites))?;
     output.request(CommandV1::Tiles(tiles))?;
     output.request(CommandV1::TilemapOffset([
-        (ox - at_x * 24) as i32,
-        (oy - at_y * 24) as i32,
+        (ox - at_x * 16) as i32,
+        (oy - at_y * 16) as i32,
     ]))?;
     if let Some(sound) = sound {
         output.request(CommandV1::Sound(sound.into()))?;

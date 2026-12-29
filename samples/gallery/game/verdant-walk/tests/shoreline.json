@@ -1,0 +1,20 @@
+{
+  "seed": 73,
+  "steps": [
+    {"input":{"actions":["5"]},"expect":{"/scene":"meadow"}},
+    {"ticks":2,"input":{},"expect":{"/audio/voices/0/asset":"falls-loop","/audio/voices/1/asset":"bees-loop"}},
+    {"ticks":45,"input":{"movement":[0,1]},"expect":{"/blocked":false,"/audio/voices/2/asset":"bird-alarm","/audio/voices/3/asset":"bird-wings"}},
+    {"ticks":190,"input":{"movement":[0,1]},"expect":{"/blocked":false}},
+    {"ticks":50,"input":{"movement":[1,0]},"expect":{"/blocked":true}},
+    {"ticks":15,"input":{"movement":[-1,0]},"expect":{"/blocked":false}},
+    {"ticks":90,"input":{"movement":[0,1]},"expect":{"/blocked":false}},
+    {"ticks":110,"input":{"movement":[0,1],"look":[90,0]},"expect":{"/blocked":false,"/state/visited":true}},
+    {"ticks":15,"input":{"movement":[-1,0]},"expect":{"/blocked":true}},
+    {"ticks":30,"input":{"movement":[-1,0]},"expect":{"/blocked":true}},
+    {"ticks":27,"input":{"movement":[1,0]},"expect":{"/blocked":true}},
+    {"ticks":18,"input":{"movement":[1,0]},"expect":{"/blocked":true}},
+    {"ticks":12,"input":{"movement":[-1,0]},"expect":{"/blocked":false}},
+    {"ticks":150,"input":{"movement":[0,1]},"expect":{"/blocked":false}},
+    {"ticks":30,"input":{"movement":[-1,0]},"expect":{"/blocked":false}}
+  ]
+}

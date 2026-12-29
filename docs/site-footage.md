@@ -21,9 +21,7 @@ its replay and the shot windows together; a passing state check is not a substit
 for watching the full loop for camera clipping, obscured subjects or awkward cuts.
 The short Lantern Isles cut joins two points in the same replay.
 
-The current montage uses a local export of the updated samples. By default the
-tool records the versioned gallery in `play/`; to include changed sample content
-before updating that published build, export it into the game's
+The tool records a local export of the samples. Export the gallery into its
 ignored `.rgine/` directory, then point the tool there:
 
 ```sh
@@ -36,5 +34,4 @@ RGINE_SITE_VIDEO_BUILD=samples/gallery/.rgine/site-video-build node tools/captur
 Run `node tools/capture-home-video.mjs GAME` to inspect a single five-second
 shot in the ignored `.rgine/` directory. The full run writes `site/gallery.mp4`.
 Check the home page at desktop and mobile widths, then verify that reduced motion
-and a failed video request show the image. Updating `play/` remains a separate
-gallery publication step.
+and a failed video request show the image.

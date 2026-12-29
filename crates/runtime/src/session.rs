@@ -238,6 +238,8 @@ pub struct Snapshot {
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub poses: std::collections::BTreeMap<String, [f64; 4]>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub rotations: BTreeMap<String, [f64; 4]>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub material_params: BTreeMap<String, crate::MaterialOverrides>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub frames: BTreeMap<String, u32>,
@@ -453,6 +455,7 @@ impl Session {
             sprites: Vec::new(),
             sprite_camera: None,
             poses: Default::default(),
+            rotations: BTreeMap::new(),
             material_params: BTreeMap::new(),
             frames: BTreeMap::new(),
             lod_levels: BTreeMap::new(),
@@ -672,6 +675,15 @@ impl Session {
         {
             frame.locale = default_locale(&candidate.manifest);
         }
+        let old_scene = &self.project.scenes[&frame.scene];
+        if let Some(grid) = &scene.walk_grid {
+            frame.position[1] = grid
+                .player_y(frame.position[0], frame.position[2])
+                .context("current position outside walk_grid, restart required")?;
+            frame.vertical_speed = 0.;
+        } else if old_scene.walk_grid.is_some() {
+            frame.position[1] = scene.spawn[1];
+        }
         frame.viewport = self.surface.layout(scene).0.viewport;
         frame
             .inactive_entities
@@ -684,7 +696,6 @@ impl Session {
         );
         let mut controls = self.controls.clone();
         controls.resize(&candidate.manifest);
-        let old_scene = &self.project.scenes[&frame.scene];
         let mut animation = self.simulation.animation.reloaded(old_scene, scene);
         let mut update = dispatch(
             &candidate,
@@ -734,6 +745,7 @@ impl Session {
         frame.fits = std::mem::take(&mut update.camera_fits);
         frame.fit_cameras(scene, self.surface);
         frame.poses = std::mem::take(&mut update.poses);
+        frame.rotations = std::mem::take(&mut update.rotations);
         frame.material_params = std::mem::take(&mut update.material_params);
         frame.select_lod(scene);
         let assets = loop {
@@ -858,6 +870,11 @@ impl Session {
         self.motion.actor(&self.frame, entity)
     }
 
+    /// How an actor is turned before its yaw, at the shown moment.
+    pub fn shown_rotation(&self, entity: &crate::Entity) -> glam::Quat {
+        self.motion.rotation(&self.frame, entity)
+    }
+
     /// Figures of a crowd, and the tick of their walk at the shown moment.
     pub fn shown_crowd(&self, id: &str, crowd: &crate::Crowd) -> (u32, f64) {
         self.motion.crowd(&self.frame, id, crowd)
@@ -952,9 +969,12 @@ impl Session {
             "animations":self.simulation.animation.actors_snapshot(&self.project.scenes[&frame.scene]),
             "tiles":self.tilemap().map(|tiles| tiles.cells()),
         });
+        let mut shared = shared;
+        if !frame.rotations.is_empty() {
+            shared["rotations"] = json!(frame.rotations);
+        }
         #[cfg(any(feature = "physics-2d", feature = "physics-3d"))]
         if let Some(world) = &self.simulation.world {
-            let mut shared = shared;
             shared["physics"] = world.snapshot(true);
             return shared;
         }
@@ -1366,6 +1386,7 @@ impl Session {
             next.sprites = update.sprites;
             next.sprite_camera = update.sprite_camera;
             next.poses = update.poses;
+            next.rotations = update.rotations;
             next.material_params = update.material_params;
             next.frames = update.frames;
             next.crowds = update.crowds;
@@ -1623,6 +1644,7 @@ fn activate(
     frame.sprites = change.sprites;
     frame.sprite_camera = change.sprite_camera;
     frame.poses = change.poses;
+    frame.rotations = change.rotations;
     frame.material_params = change.material_params;
     frame.frames = change.frames;
     frame.crowds = change.crowds;
@@ -1797,6 +1819,14 @@ fn dispatch(
             scene.id
         );
     }
+    for (id, turn) in &changes.rotations {
+        ensure!(
+            scene.entities.iter().any(|e| e.movable && &e.id == id)
+                && (turn.iter().map(|n| n * n).sum::<f64>() - 1.).abs() < 1e-3,
+            "{}: invalid rotation for {id}",
+            scene.id
+        );
+    }
     for (id, index) in &changes.frames {
         let entity = scene.entities.iter().find(|e| &e.id == id);
         ensure!(
@@ -1963,7 +1993,11 @@ fn advance(
     let mut pos = Vec3::from_array(frame.position);
     frame.blocked = false;
     let distance = scene.move_speed / TICK_RATE as f32;
-    let steps = (distance / 0.20).ceil().max(1.) as u32;
+    let stride = scene
+        .walk_grid
+        .as_ref()
+        .map_or(0.20, |grid| grid.spacing.min(0.20));
+    let steps = (distance / stride).ceil().max(1.) as u32;
     for _ in 0..steps {
         for axis in [0, 2] {
             if velocity[axis].abs() < 0.000001 {
@@ -1971,13 +2005,24 @@ fn advance(
             }
             let mut candidate = pos;
             candidate[axis] += velocity[axis] * distance / steps as f32;
+            if let Some(grid) = &scene.walk_grid {
+                let Some(y) = grid.player_y(candidate.x, candidate.z) else {
+                    frame.blocked = true;
+                    continue;
+                };
+                candidate.y = y;
+            }
+            // The capsule stands on the sampled surface regardless of camera height.
+            let center = scene.walk_grid.as_ref().map_or(candidate, |grid| {
+                candidate + Vec3::Y * (0.85 - grid.height_offset)
+            });
             if scene.entities.iter().any(|entity| {
                 if entity.components.solid != Some(true) || !frame.entity_active(&entity.id) {
                     return false;
                 }
                 let half = Vec3::from_array(entity.components.bounds.unwrap()) * 0.5;
                 // Test the distance between a vertical capsule segment and a static box.
-                let delta = (candidate - Vec3::from_array(frame.scene_position(entity))).abs();
+                let delta = (center - Vec3::from_array(frame.scene_position(entity))).abs();
                 let gap = (delta - half - Vec3::Y * 0.6).max(Vec3::ZERO);
                 gap.length_squared() < 0.25 * 0.25
             }) {
@@ -2107,6 +2152,14 @@ impl Snapshot {
         #[cfg(feature = "scene-inspector")]
         let position = self.inspector_position(entity, position);
         (position, yaw)
+    }
+
+    pub fn actor_rotation(&self, entity: &crate::Entity) -> glam::Quat {
+        self.rotations
+            .get(&entity.id)
+            .map_or(glam::Quat::IDENTITY, |turn| {
+                glam::Quat::from_array(turn.map(|value| value as f32)).normalize()
+            })
     }
 
     /// How many figures of a crowd show, and at which tick of their walk.

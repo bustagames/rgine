@@ -1,0 +1,52 @@
+[[credit]]
+kind = "Music"
+author = "Kevin MacLeod"
+source = "incompetech.com"
+url = "https://incompetech.com"
+license = "CC-BY-4.0"
+works = ["Fretless"]
+changes = "Cut to a loop, with the level adjusted"
+
+[[credit]]
+kind = "Sounds"
+author = "rubberduck"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "30 CC0 SFX loops", url = "https://opengameart.org/content/30-cc0-sfx-loops" },
+]
+changes = "Cut to length, filtered and levelled"
+
+[[credit]]
+kind = "Sounds"
+author = "qubodup"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "20 Rustles of dry leaves", url = "https://opengameart.org/content/20-rustles-dry-leaves" },
+]
+changes = "Cut to length, filtered and levelled"
+
+[[credit]]
+kind = "Sounds"
+author = "Vehicle"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "Fantasy Sound Effects (Tinysized SFX)", url = "https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx" },
+]
+changes = "Cut to length, filtered and levelled"
+
+[[credit]]
+kind = "Sounds"
+author = "Kenney"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "50 RPG sound effects", url = "https://opengameart.org/content/50-rpg-sound-effects" },
+]
+changes = "Cut to length, filtered and levelled"

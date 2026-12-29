@@ -1,0 +1,1693 @@
+# Where every published picture, sound, font and model comes from, and what we know
+# about the names of the samples. `python3 tools/check-origins.py` checks it.
+# "Asset origins" in docs/architecture.md explains the fields.
+
+[[asset]]
+origin = "original"
+author = "Rgine contributors"
+note = "Drawn in Inkscape by the owner, after a suggestion by Gemini"
+files = [
+  "assets/logo.svg",
+  "assets/logo-cyan.svg",
+  "assets/logo.png",
+  "assets/logo-cyan.png",
+  "assets/logo-big.png",
+]
+
+[[asset]]
+origin = "generated"
+source = ["tools/mascot.py"]
+files = [
+  "assets/mascot/cat-walk.png",
+  "assets/mascot/cat.png",
+]
+
+[[asset]]
+origin = "generated"
+source = ["tools/mascot.py"]
+files = ["assets/mascot/*.rgm"]
+
+[[asset]]
+origin = "third-party"
+author = "The Noto Project Authors"
+url = "https://github.com/notofonts/notofonts.github.io"
+license = "OFL-1.1"
+checked = 2026-12-29
+note = "Same bytes as the published font"
+files = ["assets/fonts/NotoSans-Regular.ttf"]
+
+[[asset]]
+origin = "third-party"
+author = "The Noto Project Authors"
+url = "https://github.com/notofonts/arabic"
+license = "OFL-1.1"
+checked = 2026-12-29
+note = "Same bytes as the published font"
+files = ["assets/fonts/NotoSansArabic-Regular.ttf"]
+
+[[asset]]
+origin = "third-party"
+author = "Adobe"
+url = "https://github.com/notofonts/noto-cjk"
+license = "OFL-1.1"
+checked = 2026-12-29
+note = "Same bytes as the published font"
+files = ["assets/fonts/NotoSansJP-Regular.otf"]
+
+[[asset]]
+origin = "third-party"
+author = "Adobe"
+url = "https://github.com/notofonts/noto-cjk"
+license = "OFL-1.1"
+checked = 2026-12-29
+note = "The Simplified Chinese font of Noto Sans CJK 2.004. assets/fonts/README.md has its hash"
+files = ["assets/fonts/NotoSansSC-Regular.otf"]
+
+[[asset]]
+origin = "third-party"
+author = "The Noto Project Authors"
+url = "https://github.com/notofonts/symbols"
+license = "OFL-1.1"
+checked = 2026-12-29
+note = "Merged subset"
+files = ["assets/fonts/NotoSansSymbols-Subset.ttf"]
+
+[[asset]]
+origin = "generated"
+source = ["fixtures/instance-grid/source/generate_mesh.py"]
+files = ["fixtures/instance-grid/assets/models/*.rgm"]
+
+[[asset]]
+origin = "generated"
+source = ["fixtures/signal-vault/source/generate.py"]
+files = ["fixtures/signal-vault/assets/models/*.rgm"]
+
+[[asset]]
+origin = "original"
+author = "Rgine contributors"
+note = "Synthetic test files made for the engine. No generator is in the repository"
+files = [
+  "fixtures/animation/flag.rgm",
+  "fixtures/contracts/click.wav",
+  "fixtures/contracts/spatial.wav",
+  "fixtures/failures/sheet.png",
+  "fixtures/failures/tone.wav",
+  "fixtures/lod/coarse.rgm",
+  "fixtures/lod/detail.rgm",
+  "fixtures/materials/sheet.rgm",
+  "fixtures/memory/banner.png",
+  "fixtures/memory/chime.wav",
+  "fixtures/memory/column.rgm",
+  "fixtures/memory/map.png",
+  "fixtures/memory/north.png",
+  "fixtures/memory/south.png",
+  "fixtures/memory/vault.png",
+  "fixtures/modules/box.rgm",
+  "fixtures/outline/panel.rgm",
+  "fixtures/players/box.rgm",
+  "fixtures/views/assets/cat.rgm",
+  "fixtures/views/assets/garden.rgm",
+  "fixtures/views/assets/quest.png",
+]
+
+[[asset]]
+origin = "generated"
+source = ["samples/gallery/game/crosswalk-city/source/level.py", "samples/gallery/game/crosswalk-city/source/models.py"]
+files = ["samples/gallery/game/crosswalk-city/assets/models/*.rgm"]
+
+[[asset]]
+origin = "generated"
+source = ["samples/gallery/game/ember-depths/source/level.py", "samples/gallery/game/ember-depths/source/placeholders.py"]
+note = "Doors and walls use the pieces in samples/gallery/game/ember-depths/source/models"
+files = [
+  "samples/gallery/game/ember-depths/assets/models/blood-*.rgm",
+  "samples/gallery/game/ember-depths/assets/models/boom-*.rgm",
+  "samples/gallery/game/ember-depths/assets/models/depths-*.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gun-flash.rgm",
+  "samples/gallery/game/ember-depths/assets/models/item-armor.rgm",
+  "samples/gallery/game/ember-depths/assets/models/item-health.rgm",
+  "samples/gallery/game/ember-depths/assets/models/shot-*.rgm",
+]
+
+[[asset]]
+origin = "generated"
+source = ["samples/gallery/game/grove-quest/source/grove.py"]
+note = "Uses the models in samples/gallery/game/shared/source/kits"
+files = [
+  "samples/gallery/game/grove-quest/assets/models/grove-0.rgm",
+  "samples/gallery/game/grove-quest/assets/models/grove-1.rgm",
+  "samples/gallery/game/grove-quest/assets/models/grove-2.rgm",
+  "samples/gallery/game/grove-quest/assets/models/grove-arc-*.rgm",
+  "samples/gallery/game/grove-quest/assets/models/grove-chest-*.rgm",
+  "samples/gallery/game/grove-quest/assets/models/grove-gate.rgm",
+  "samples/gallery/game/grove-quest/assets/models/grove-glow.rgm",
+  "samples/gallery/game/grove-quest/assets/models/grove-shrine-*.rgm",
+  "samples/gallery/game/grove-quest/assets/models/grove-star.rgm",
+]
+
+[[asset]]
+origin = "generated"
+source = ["samples/gallery/game/lantern-isles/source/placeholders.py"]
+files = ["samples/gallery/game/lantern-isles/assets/models/*.rgm"]
+
+[[asset]]
+origin = "generated"
+source = ["samples/gallery/game/pocket-orchard/source/level.py", "samples/gallery/game/pocket-orchard/source/placeholders.py"]
+files = ["samples/gallery/game/pocket-orchard/assets/models/*.rgm"]
+
+[[asset]]
+origin = "generated"
+source = ["samples/gallery/game/prism-rush/source/temple.py"]
+files = ["samples/gallery/game/prism-rush/assets/models/*.rgm"]
+
+[[asset]]
+origin = "generated"
+source = ["samples/gallery/game/mesa-karts/source/ridge.py"]
+files = ["samples/gallery/game/mesa-karts/assets/models/*.rgm"]
+
+[[asset]]
+origin = "generated"
+source = ["samples/gallery/game/grove-quest/source/grove.py", "samples/gallery/game/shared/source/cats.py", "samples/gallery/game/shared/source/mini3d.py", "samples/gallery/game/shared/source/shapes.py", "samples/gallery/game/shared/source/tracks.py"]
+files = ["samples/gallery/game/shared/assets/models/*.rgm"]
+
+[[asset]]
+origin = "generated"
+source = ["samples/gallery/game/sky-steps/source/steps.py"]
+note = "Uses the models in samples/gallery/game/shared/source/kits"
+files = [
+  "samples/gallery/game/sky-steps/assets/models/spire-*.rgm",
+  "samples/gallery/game/sky-steps/assets/models/step-blink.rgm",
+  "samples/gallery/game/sky-steps/assets/models/step-crumble.rgm",
+  "samples/gallery/game/sky-steps/assets/models/step-flag-*.rgm",
+  "samples/gallery/game/sky-steps/assets/models/step-move.rgm",
+]
+
+[[asset]]
+origin = "generated"
+source = ["samples/gallery/game/sunwake/source/court.py", "samples/gallery/game/sunwake/source/generate.py", "samples/gallery/game/sunwake/source/placeholders.py"]
+files = ["samples/gallery/game/sunwake/assets/models/*.rgm"]
+
+[[asset]]
+origin = "generated"
+source = ["samples/gallery/game/target-run/source/level.py", "samples/gallery/game/target-run/source/placeholders.py"]
+files = ["samples/gallery/game/target-run/assets/models/*.rgm"]
+
+[[asset]]
+origin = "generated"
+source = ["samples/gallery/game/verdant-walk/source/build_materials.py", "samples/gallery/game/verdant-walk/source/generate.py", "samples/gallery/game/verdant-walk/source/pilot.py", "samples/gallery/game/verdant-walk/source/scene.py"]
+files = ["samples/gallery/game/verdant-walk/assets/models/*.rgm"]
+
+[[asset]]
+origin = "generated"
+source = ["samples/gallery/game/cargo-cove/source/cargo.py", "samples/gallery/game/cargo-cove/source/cargo_rooms.py"]
+note = "Built from the packs in samples/gallery/game/shared/source/packs"
+files = ["samples/gallery/game/cargo-cove/assets/textures/push.png"]
+
+[[asset]]
+origin = "generated"
+source = ["samples/gallery/game/cloudstep/source/cloudstep.py"]
+note = "Built from the packs in samples/gallery/game/shared/source/packs"
+files = ["samples/gallery/game/cloudstep/assets/textures/jump.png"]
+
+[[asset]]
+origin = "generated"
+source = ["samples/gallery/game/foxglove/source/foxglove.py"]
+note = "Built from the packs in samples/gallery/game/shared/source/packs"
+files = ["samples/gallery/game/foxglove/assets/textures/quest.png"]
+
+[[asset]]
+origin = "generated"
+source = ["samples/gallery/game/pine-circuit/source/circuit.py"]
+note = "Built from the packs in samples/gallery/game/shared/source/packs"
+files = ["samples/gallery/game/pine-circuit/assets/textures/drive.png"]
+
+[[asset]]
+origin = "generated"
+source = ["samples/gallery/game/pocket-orchard/source/level.py", "samples/gallery/game/pocket-orchard/source/placeholders.py"]
+files = [
+  "samples/gallery/game/pocket-orchard/assets/textures/fruit-apple.png",
+  "samples/gallery/game/pocket-orchard/assets/textures/fruit-cherry.png",
+  "samples/gallery/game/pocket-orchard/assets/textures/fruit-coin.png",
+  "samples/gallery/game/pocket-orchard/assets/textures/fruit-orange.png",
+  "samples/gallery/game/pocket-orchard/assets/textures/fruit-pear.png",
+  "samples/gallery/game/pocket-orchard/assets/textures/fruit-water.png",
+]
+
+[[asset]]
+origin = "generated"
+source = ["samples/gallery/game/mesa-karts/source/ridge.py"]
+files = ["samples/gallery/game/mesa-karts/assets/textures/kart.png"]
+
+[[asset]]
+origin = "generated"
+source = ["samples/gallery/game/twin-posts/source/posts.py"]
+note = "Built from the packs in samples/gallery/game/shared/source/packs"
+files = ["samples/gallery/game/twin-posts/assets/textures/command.png"]
+
+[[asset]]
+origin = "generated"
+source = ["samples/gallery/game/monster-match/source/art.mjs"]
+files = [
+  "samples/gallery/game/monster-match/assets/textures/backdrop.png",
+  "samples/gallery/game/monster-match/assets/textures/monsters.png",
+  "samples/gallery/game/monster-match/assets/textures/pattern.png",
+  "samples/gallery/game/menu/assets/textures/cover-monster-match.png",
+]
+
+[[asset]]
+origin = "capture"
+source = ["samples/gallery/game.toml"]
+note = "Pictures of our own games"
+files = [
+  "samples/gallery/game/menu/assets/textures/cover-aim.png",
+  "samples/gallery/game/menu/assets/textures/cover-command.png",
+  "samples/gallery/game/menu/assets/textures/cover-crosswalk-city.png",
+  "samples/gallery/game/menu/assets/textures/cover-drive.png",
+  "samples/gallery/game/menu/assets/textures/cover-ember-depths.png",
+  "samples/gallery/game/menu/assets/textures/cover-grove.png",
+  "samples/gallery/game/menu/assets/textures/cover-jump.png",
+  "samples/gallery/game/menu/assets/textures/cover-kart.png",
+  "samples/gallery/game/menu/assets/textures/cover-lantern-isles.png",
+  "samples/gallery/game/menu/assets/textures/cover-leap.png",
+  "samples/gallery/game/menu/assets/textures/cover-pocket-orchard.png",
+  "samples/gallery/game/menu/assets/textures/cover-push.png",
+  "samples/gallery/game/menu/assets/textures/cover-quest.png",
+  "samples/gallery/game/menu/assets/textures/cover-sunwake.png",
+  "samples/gallery/game/menu/assets/textures/cover-parallel-parking.png",
+  "samples/gallery/game/menu/assets/textures/cover-tabletop-circuit.png",
+  "samples/gallery/game/menu/assets/textures/cover-target-run.png",
+  "samples/gallery/game/menu/assets/textures/cover-verdant-walk.png",
+  "site/covers/crosswalk-city.jpg",
+  "site/covers/ember-depths.jpg",
+  "site/covers/lantern-isles.jpg",
+  "site/covers/sunwake.jpg",
+  "site/covers/verdant-walk.jpg",
+  "site/sunwake.jpg",
+  "site/covers/mesa-karts.png",
+]
+
+[[asset]]
+origin = "capture"
+source = ["tools/capture-home-video.mjs"]
+files = ["site/gallery.mp4"]
+
+[[asset]]
+origin = "third-party"
+author = "Rob Tuytel, Poly Haven"
+url = "https://polyhaven.com/a/bark_brown_02"
+license = "CC0-1.0"
+checked = 2026-12-29
+note = "Same bytes as the 1K download"
+files = [
+  "samples/gallery/game/verdant-walk/source/texture-sources/bark_brown_02-color.jpg",
+  "samples/gallery/game/verdant-walk/source/texture-sources/bark_brown_02-normal.jpg",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Rob Tuytel, Poly Haven"
+url = "https://polyhaven.com/a/forrest_ground_01"
+license = "CC0-1.0"
+checked = 2026-12-29
+note = "Same bytes as the 1K download"
+files = [
+  "samples/gallery/game/verdant-walk/source/texture-sources/forrest_ground_01-color.jpg",
+  "samples/gallery/game/verdant-walk/source/texture-sources/forrest_ground_01-normal.jpg",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Rob Tuytel, Poly Haven"
+url = "https://polyhaven.com/a/old_planks_02"
+license = "CC0-1.0"
+checked = 2026-12-29
+note = "Same bytes as the 1K download"
+files = [
+  "samples/gallery/game/verdant-walk/source/texture-sources/old_planks_02-color.jpg",
+  "samples/gallery/game/verdant-walk/source/texture-sources/old_planks_02-normal.jpg",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Amal Kumar, Poly Haven"
+url = "https://polyhaven.com/a/ganges_river_pebbles"
+license = "CC0-1.0"
+checked = 2026-12-29
+note = "Same bytes as the 1K download"
+files = [
+  "samples/gallery/game/verdant-walk/source/texture-sources/ganges_river_pebbles-color.jpg",
+  "samples/gallery/game/verdant-walk/source/texture-sources/ganges_river_pebbles-normal.jpg",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Amal Kumar, Poly Haven"
+url = "https://polyhaven.com/a/rocky_trail"
+license = "CC0-1.0"
+checked = 2026-12-29
+note = "Same bytes as the 1K download"
+files = [
+  "samples/gallery/game/verdant-walk/source/texture-sources/rocky_trail-color.jpg",
+  "samples/gallery/game/verdant-walk/source/texture-sources/rocky_trail-normal.jpg",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Amal Kumar, Poly Haven"
+url = "https://polyhaven.com/a/marble_cliff_05"
+license = "CC0-1.0"
+checked = 2026-12-29
+note = "Same bytes as the 1K download"
+files = [
+  "samples/gallery/game/verdant-walk/source/texture-sources/marble_cliff_05-color.jpg",
+  "samples/gallery/game/verdant-walk/source/texture-sources/marble_cliff_05-normal.jpg",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Greg Zaal and Jarod Guest, Poly Haven"
+url = "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky"
+license = "CC0-1.0"
+checked = 2026-12-29
+files = ["samples/gallery/game/verdant-walk/source/texture-sources/kloofendal_48d_partly_cloudy_puresky.jpg"]
+
+[[asset]]
+origin = "third-party"
+author = "Lennart Demes, ambientCG"
+url = "https://ambientcg.com/a/LeafSet001"
+license = "CC0-1.0"
+checked = 2026-12-29
+files = ["samples/gallery/game/verdant-walk/source/texture-sources/LeafSet001.png"]
+
+[[asset]]
+origin = "third-party"
+author = "Lennart Demes, ambientCG"
+url = "https://ambientcg.com/a/LeafSet024"
+license = "CC0-1.0"
+checked = 2026-12-29
+files = ["samples/gallery/game/verdant-walk/source/texture-sources/LeafSet024.png"]
+
+[[asset]]
+origin = "third-party"
+author = "Lennart Demes, ambientCG"
+url = "https://ambientcg.com/a/Foliage001"
+license = "CC0-1.0"
+checked = 2026-12-29
+files = ["samples/gallery/game/verdant-walk/source/texture-sources/Foliage001.png"]
+
+[[asset]]
+origin = "third-party"
+author = "Lennart Demes, ambientCG"
+url = "https://ambientcg.com/a/Foliage002"
+license = "CC0-1.0"
+checked = 2026-12-29
+files = ["samples/gallery/game/verdant-walk/source/texture-sources/Foliage002.png"]
+
+[[asset]]
+origin = "third-party"
+author = "Lennart Demes, ambientCG"
+url = "https://ambientcg.com/a/Foliage003"
+license = "CC0-1.0"
+checked = 2026-12-29
+files = ["samples/gallery/game/verdant-walk/source/texture-sources/Foliage003.png"]
+
+[[asset]]
+origin = "third-party"
+author = "Lennart Demes, ambientCG"
+url = "https://ambientcg.com/a/Foliage006"
+license = "CC0-1.0"
+checked = 2026-12-29
+files = ["samples/gallery/game/verdant-walk/source/texture-sources/Foliage006.png"]
+
+[[asset]]
+origin = "generated"
+source = ["samples/gallery/game/verdant-walk/source/build_materials.py"]
+note = "Made from the CC0 files above and drawn flowers"
+files = [
+  "samples/gallery/game/verdant-walk/assets/textures/bark-color.png",
+  "samples/gallery/game/verdant-walk/assets/textures/bark-normal.png",
+  "samples/gallery/game/verdant-walk/assets/textures/bed-color.png",
+  "samples/gallery/game/verdant-walk/assets/textures/bed-normal.png",
+  "samples/gallery/game/verdant-walk/assets/textures/grass-color.png",
+  "samples/gallery/game/verdant-walk/assets/textures/grass-normal.png",
+  "samples/gallery/game/verdant-walk/assets/textures/materials.png",
+  "samples/gallery/game/verdant-walk/assets/textures/path-color.png",
+  "samples/gallery/game/verdant-walk/assets/textures/path-normal.png",
+  "samples/gallery/game/verdant-walk/assets/textures/planks-color.png",
+  "samples/gallery/game/verdant-walk/assets/textures/planks-normal.png",
+  "samples/gallery/game/verdant-walk/assets/textures/rock-color.png",
+  "samples/gallery/game/verdant-walk/assets/textures/rock-normal.png",
+  "samples/gallery/game/verdant-walk/assets/textures/sky.png",
+]
+
+[[asset]]
+origin = "generated"
+source = ["samples/gallery/game/verdant-walk/source/pilot.py"]
+files = [
+  "samples/gallery/game/verdant-walk/assets/textures/pilot-color.png",
+  "samples/gallery/game/verdant-walk/assets/textures/pilot-emissive.png",
+  "samples/gallery/game/verdant-walk/assets/textures/pilot-lightmap.png",
+  "samples/gallery/game/verdant-walk/assets/textures/pilot-mote.png",
+  "samples/gallery/game/verdant-walk/assets/textures/pilot-normal.png",
+  "samples/gallery/game/verdant-walk/assets/textures/pilot-orm.png",
+  "samples/gallery/game/verdant-walk/assets/textures/pilot-panorama.png",
+]
+
+[[asset]]
+origin = "generated"
+source = ["samples/gallery/game/verdant-walk/source/audio.py"]
+files = [
+  "samples/gallery/game/verdant-walk/assets/audio/bees-loop.wav",
+  "samples/gallery/game/verdant-walk/assets/audio/bird-alarm.wav",
+  "samples/gallery/game/verdant-walk/assets/audio/bird-thrush.wav",
+  "samples/gallery/game/verdant-walk/assets/audio/bird-tit.wav",
+  "samples/gallery/game/verdant-walk/assets/audio/bird-warbler.wav",
+  "samples/gallery/game/verdant-walk/assets/audio/bird-wings.wav",
+  "samples/gallery/game/verdant-walk/assets/audio/shore-lap.wav",
+]
+
+[[asset]]
+origin = "generated"
+source = ["samples/gallery/game/monster-match/source/audio.py"]
+files = [
+  "samples/gallery/game/monster-match/assets/audio/monster-lose.wav",
+  "samples/gallery/game/monster-match/assets/audio/monster-match-1.wav",
+  "samples/gallery/game/monster-match/assets/audio/monster-match-2.wav",
+  "samples/gallery/game/monster-match/assets/audio/monster-match-3.wav",
+  "samples/gallery/game/monster-match/assets/audio/monster-match-4.wav",
+  "samples/gallery/game/monster-match/assets/audio/monster-match-5.wav",
+  "samples/gallery/game/monster-match/assets/audio/monster-nope.wav",
+  "samples/gallery/game/monster-match/assets/audio/monster-swap.wav",
+  "samples/gallery/game/monster-match/assets/audio/monster-win.wav",
+  "samples/gallery/game/monster-match/assets/audio/music-monsters.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "rubberduck"
+url = "https://opengameart.org/content/100-cc0-metal-and-wood-sfx"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/shared/assets/audio/oops.wav",
+  "samples/gallery/game/shared/assets/audio/wood.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "rubberduck"
+url = "https://opengameart.org/content/100-cc0-metal-and-wood-sfx"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py. Also uses https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx"
+files = [
+  "samples/gallery/game/shared/assets/audio/suspension.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "rubberduck"
+url = "https://opengameart.org/content/100-cc0-sfx"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/shared/assets/audio/boing.wav",
+  "samples/gallery/game/shared/assets/audio/lap.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "qubodup"
+url = "https://opengameart.org/content/20-rustles-dry-leaves"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/pocket-orchard/assets/audio/orchard-pick-a.wav",
+  "samples/gallery/game/pocket-orchard/assets/audio/orchard-pick-b.wav",
+  "samples/gallery/game/pocket-orchard/assets/audio/orchard-pick-c.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "rubberduck"
+url = "https://opengameart.org/content/25-cc0-bang-firework-sfx"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/shared/assets/audio/blast.wav",
+  "samples/gallery/game/shared/assets/audio/shot.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "rubberduck"
+url = "https://opengameart.org/content/30-cc0-sfx-loops"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/pocket-orchard/assets/audio/water-short.wav",
+  "samples/gallery/game/shared/assets/audio/water.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "StarNinjas"
+url = "https://opengameart.org/content/4-metal-dingsrings"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/shared/assets/audio/light.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "rubberduck"
+url = "https://opengameart.org/content/40-cc0-water-splash-slime-sfx"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/shared/assets/audio/splash.wav",
+  "samples/gallery/game/shared/assets/audio/splat.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Kenney"
+url = "https://opengameart.org/content/50-rpg-sound-effects"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/pocket-orchard/assets/audio/sale.wav",
+  "samples/gallery/game/shared/assets/audio/hop.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Kenney"
+url = "https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/menu/assets/audio/menu-tick.wav",
+  "samples/gallery/game/shared/assets/audio/count-in.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "rubberduck"
+url = "https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/ember-depths/assets/audio/bolt-hit.wav",
+  "samples/gallery/game/shared/assets/audio/crumble.wav",
+  "samples/gallery/game/shared/assets/audio/shatter.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "rubberduck and StarNinjas"
+url = "https://opengameart.org/content/80-cc0-rpg-sfx"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py. Also uses https://opengameart.org/content/4-metal-dingsrings"
+files = [
+  "samples/gallery/game/lantern-isles/assets/audio/wick-one.wav",
+  "samples/gallery/game/lantern-isles/assets/audio/wick-three.wav",
+  "samples/gallery/game/lantern-isles/assets/audio/wick-two.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Kenney"
+url = "https://opengameart.org/content/85-short-music-jingles"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/shared/assets/audio/clear.wav",
+  "samples/gallery/game/sunwake/assets/audio/awaken.wav",
+  "samples/gallery/game/sunwake/assets/audio/chime.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "pyranostudios"
+url = "https://opengameart.org/content/air-whoosh"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/shared/assets/audio/spin.wav",
+  "samples/gallery/game/shared/assets/audio/swing.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "looneybits"
+url = "https://opengameart.org/content/car-engine-start-up-02"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/shared/assets/audio/race-start.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "zeroisnotnull"
+url = "https://opengameart.org/content/crow-caw"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/shared/assets/audio/caw.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Vehicle"
+url = "https://opengameart.org/content/fantasy-accessory-sfx-library"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/menu/assets/audio/menu-back.wav",
+  "samples/gallery/game/shared/assets/audio/key-ring.wav",
+  "samples/gallery/game/shared/assets/audio/pop.wav",
+  "samples/gallery/game/shared/assets/audio/turn.wav",
+  "samples/gallery/game/target-run/assets/audio/range-miss-a.wav",
+  "samples/gallery/game/target-run/assets/audio/range-miss-b.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Vehicle and rubberduck"
+url = "https://opengameart.org/content/fantasy-accessory-sfx-library"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py. Also uses https://opengameart.org/content/100-cc0-metal-and-wood-sfx"
+files = [
+  "samples/gallery/game/target-run/assets/audio/range-board-a.wav",
+  "samples/gallery/game/target-run/assets/audio/range-board-b.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Vehicle and rubberduck"
+url = "https://opengameart.org/content/fantasy-accessory-sfx-library"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py. Also uses https://opengameart.org/content/100-cc0-sfx"
+files = [
+  "samples/gallery/game/target-run/assets/audio/range-bell.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Vehicle and Kenney"
+url = "https://opengameart.org/content/fantasy-accessory-sfx-library"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py. Also uses https://opengameart.org/content/50-rpg-sound-effects"
+files = [
+  "samples/gallery/game/target-run/assets/audio/range-hit-a.wav",
+  "samples/gallery/game/target-run/assets/audio/range-hit-b.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Vehicle and Spring Spring"
+url = "https://opengameart.org/content/fantasy-accessory-sfx-library"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py. Also uses https://opengameart.org/content/various-sound-effects-0"
+files = [
+  "samples/gallery/game/target-run/assets/audio/range-owl.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Vehicle"
+url = "https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/pocket-orchard/assets/audio/plant-seed.wav",
+  "samples/gallery/game/shared/assets/audio/crate-slide.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "qubodup"
+url = "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/shared/assets/audio/grass-a.wav",
+  "samples/gallery/game/shared/assets/audio/grass-b.wav",
+  "samples/gallery/game/shared/assets/audio/grass-c.wav",
+  "samples/gallery/game/shared/assets/audio/march.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Roars Games"
+url = "https://opengameart.org/content/nhfea-sound"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/verdant-walk/assets/audio/falls-loop.wav",
+  "samples/gallery/game/verdant-walk/source/falls.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "sinny"
+url = "https://opengameart.org/content/old-elevator-door"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/shared/assets/audio/door.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "artisticdude"
+url = "https://opengameart.org/content/rpg-sound-pack"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/shared/assets/audio/coin.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Kenney"
+url = "https://opengameart.org/content/sci-fi-sounds"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/ember-depths/assets/audio/bolt-a.wav",
+  "samples/gallery/game/ember-depths/assets/audio/bolt-b.wav",
+  "samples/gallery/game/shared/assets/audio/boom.wav",
+  "samples/gallery/game/shared/assets/audio/zap.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Ziph"
+url = "https://opengameart.org/content/some-sounds-0"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/shared/assets/audio/rev.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Scribe"
+url = "https://opengameart.org/content/supertuxkart-sound-effects"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/shared/assets/audio/skid.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Spring Spring"
+url = "https://opengameart.org/content/various-sound-effects-0"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/ember-depths/assets/audio/lift.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Kevin MacLeod"
+url = "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600054"
+license = "CC-BY-4.0"
+checked = 2026-12-30
+note = "Lobby Time. Cut to a loop, with the level adjusted"
+files = ["samples/gallery/game/menu/assets/audio/music-menu.wav"]
+
+[[asset]]
+origin = "third-party"
+author = "Kevin MacLeod"
+url = "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100799"
+license = "CC-BY-4.0"
+checked = 2026-12-30
+note = "Enchanted Journey. Cut to a loop, with the level adjusted"
+files = ["samples/gallery/game/sunwake/assets/audio/music-sunwake.wav"]
+
+[[asset]]
+origin = "third-party"
+author = "Kevin MacLeod"
+url = "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500068"
+license = "CC-BY-4.0"
+checked = 2026-12-30
+note = "The Show Must Be Go. Cut to a loop, with the level adjusted"
+files = ["samples/gallery/game/target-run/assets/audio/music-range.wav"]
+
+[[asset]]
+origin = "third-party"
+author = "Kevin MacLeod"
+url = "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600023"
+license = "CC-BY-4.0"
+checked = 2026-12-30
+note = "Carpe Diem. Cut to a loop, with the level adjusted"
+files = ["samples/gallery/game/lantern-isles/assets/audio/music-isles.wav"]
+
+[[asset]]
+origin = "third-party"
+author = "Kevin MacLeod"
+url = "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500074"
+license = "CC-BY-4.0"
+checked = 2026-12-30
+note = "Fretless. Cut to a loop, with the level adjusted"
+files = ["samples/gallery/game/pocket-orchard/assets/audio/music-orchard.wav"]
+
+[[asset]]
+origin = "third-party"
+author = "Kevin MacLeod"
+url = "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500009"
+license = "CC-BY-4.0"
+checked = 2026-12-30
+note = "Urban Gauntlet. Cut to a loop, with the level adjusted"
+files = ["samples/gallery/game/ember-depths/assets/audio/music-depths.wav"]
+
+[[asset]]
+origin = "third-party"
+author = "Kevin MacLeod"
+url = "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN2100002"
+license = "CC-BY-4.0"
+checked = 2026-12-30
+note = "Ethernight Club. Cut to a loop, with the level adjusted"
+files = ["samples/gallery/game/prism-rush/assets/audio/music-aim.wav"]
+
+[[asset]]
+origin = "third-party"
+author = "Kevin MacLeod"
+url = "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1300015"
+license = "CC-BY-4.0"
+checked = 2026-12-30
+note = "Happy Bee - Surf. Cut to a loop, with the level adjusted"
+files = ["samples/gallery/game/mesa-karts/assets/audio/music-kart.wav"]
+
+[[asset]]
+origin = "third-party"
+author = "Kevin MacLeod"
+url = "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100290"
+license = "CC-BY-4.0"
+checked = 2026-12-30
+note = "Clear Waters. Cut to a loop, with the level adjusted"
+files = ["samples/gallery/game/verdant-walk/assets/audio/music-meadow.wav"]
+
+# Web searches, not a search by a trademark lawyer.
+[[asset]]
+origin = "third-party"
+author = "Kevin MacLeod"
+url = "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1700087"
+license = "CC-BY-4.0"
+checked = 2026-12-29
+note = "Street Party. Cut to a loop, with the level adjusted"
+files = ["samples/gallery/game/crosswalk-city/assets/audio/music-city.wav"]
+
+[[asset]]
+origin = "third-party"
+author = "Kevin MacLeod"
+url = "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN2300007"
+license = "CC-BY-4.0"
+checked = 2026-12-29
+note = "Cloud Dancer. Cut to a loop, with the level adjusted"
+files = ["samples/gallery/game/cloudstep/assets/audio/music-jump.wav"]
+
+[[asset]]
+origin = "third-party"
+author = "Kevin MacLeod"
+url = "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1800000"
+license = "CC-BY-4.0"
+checked = 2026-12-29
+note = "Captain Scurvy. Cut to a loop, with the level adjusted"
+files = ["samples/gallery/game/cargo-cove/assets/audio/music-push.wav"]
+
+[[asset]]
+origin = "third-party"
+author = "Kevin MacLeod"
+url = "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1900052"
+license = "CC-BY-4.0"
+checked = 2026-12-29
+note = "Strength of the Titans. Cut to a loop, with the level adjusted"
+files = ["samples/gallery/game/twin-posts/assets/audio/music-command.wav"]
+
+[[asset]]
+origin = "third-party"
+author = "Kevin MacLeod"
+url = "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1800004"
+license = "CC-BY-4.0"
+checked = 2026-12-29
+note = "Getting it Done. Cut to a loop, with the level adjusted"
+files = ["samples/gallery/game/pine-circuit/assets/audio/music-drive.wav"]
+
+[[asset]]
+origin = "third-party"
+author = "Kevin MacLeod"
+url = "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN2100029"
+license = "CC-BY-4.0"
+checked = 2026-12-29
+note = "Adventures in Adventureland. Cut to a loop, with the level adjusted"
+files = ["samples/gallery/game/foxglove/assets/audio/music-quest.wav"]
+
+[[asset]]
+origin = "third-party"
+author = "Kenney"
+url = "https://opengameart.org/content/tiny-town"
+license = "CC0-1.0"
+checked = 2026-12-29
+files = [
+  "samples/gallery/game/shared/source/packs/kenney/tiny-town.png",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Kenney"
+url = "https://opengameart.org/content/tiny-dungeon"
+license = "CC0-1.0"
+checked = 2026-12-29
+files = [
+  "samples/gallery/game/shared/source/packs/kenney/tiny-dungeon.png",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Kenney"
+url = "https://opengameart.org/content/roguelikerpg-pack-1700-tiles"
+license = "CC0-1.0"
+checked = 2026-12-29
+files = [
+  "samples/gallery/game/shared/source/packs/kenney/roguelike.png",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Kenney"
+url = "https://opengameart.org/content/platformer-art-pixel-redux"
+license = "CC0-1.0"
+checked = 2026-12-29
+note = "Four pieces cut from the sheet, with a clear background"
+files = [
+  "samples/gallery/game/shared/source/packs/kenney/platformer/coin.png",
+  "samples/gallery/game/shared/source/packs/kenney/platformer/flag_green_1.png",
+  "samples/gallery/game/shared/source/packs/kenney/platformer/flag_green_2.png",
+  "samples/gallery/game/shared/source/packs/kenney/platformer/heart.png",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Kenney"
+url = "https://opengameart.org/content/foliage-pack-100x"
+license = "CC0-1.0"
+checked = 2026-12-29
+files = [
+  "samples/gallery/game/shared/source/packs/kenney/foliagePack_004.png",
+  "samples/gallery/game/shared/source/packs/kenney/foliagePack_005.png",
+  "samples/gallery/game/shared/source/packs/kenney/foliagePack_008.png",
+  "samples/gallery/game/shared/source/packs/kenney/foliagePack_009.png",
+  "samples/gallery/game/shared/source/packs/kenney/foliagePack_012.png",
+  "samples/gallery/game/shared/source/packs/kenney/foliagePack_015.png",
+  "samples/gallery/game/shared/source/packs/kenney/foliagePack_016.png",
+  "samples/gallery/game/shared/source/packs/kenney/foliagePack_017.png",
+  "samples/gallery/game/shared/source/packs/kenney/foliagePack_028.png",
+  "samples/gallery/game/shared/source/packs/kenney/foliagePack_029.png",
+  "samples/gallery/game/shared/source/packs/kenney/foliagePack_030.png",
+  "samples/gallery/game/shared/source/packs/kenney/foliagePack_032.png",
+  "samples/gallery/game/shared/source/packs/kenney/foliagePack_054.png",
+  "samples/gallery/game/shared/source/packs/kenney/foliagePack_055.png",
+  "samples/gallery/game/shared/source/packs/kenney/foliagePack_059.png",
+  "samples/gallery/game/shared/source/packs/kenney/foliagePack_061.png",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Kenney"
+url = "https://opengameart.org/content/racing-pack"
+license = "CC0-1.0"
+checked = 2026-12-29
+files = [
+  "samples/gallery/game/shared/source/packs/kenney/arrow_yellow.png",
+  "samples/gallery/game/shared/source/packs/kenney/car_blue_1.png",
+  "samples/gallery/game/shared/source/packs/kenney/car_green_1.png",
+  "samples/gallery/game/shared/source/packs/kenney/car_red_1.png",
+  "samples/gallery/game/shared/source/packs/kenney/car_yellow_1.png",
+  "samples/gallery/game/shared/source/packs/kenney/land_grass04.png",
+  "samples/gallery/game/shared/source/packs/kenney/land_grass11.png",
+  "samples/gallery/game/shared/source/packs/kenney/oil.png",
+  "samples/gallery/game/shared/source/packs/kenney/road_asphalt01.png",
+  "samples/gallery/game/shared/source/packs/kenney/tent_blue.png",
+  "samples/gallery/game/shared/source/packs/kenney/tent_red.png",
+  "samples/gallery/game/shared/source/packs/kenney/tires_red.png",
+  "samples/gallery/game/shared/source/packs/kenney/tires_white.png",
+  "samples/gallery/game/shared/source/packs/kenney/tribune_full.png",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Shade"
+url = "https://opengameart.org/content/miniworld-sprites"
+license = "CC0-1.0"
+checked = 2026-12-29
+files = [
+  "samples/gallery/game/shared/source/packs/shade/Chests.png",
+  "samples/gallery/game/shared/source/packs/shade/Cliff-Water.png",
+  "samples/gallery/game/shared/source/packs/shade/CoconutTrees.png",
+  "samples/gallery/game/shared/source/packs/shade/CyanHuts.png",
+  "samples/gallery/game/shared/source/packs/shade/CyanKeep.png",
+  "samples/gallery/game/shared/source/packs/shade/CyanResources.png",
+  "samples/gallery/game/shared/source/packs/shade/CyanTower.png",
+  "samples/gallery/game/shared/source/packs/shade/MarineAnimals.png",
+  "samples/gallery/game/shared/source/packs/shade/PirateShip.png",
+  "samples/gallery/game/shared/source/packs/shade/RedHuts.png",
+  "samples/gallery/game/shared/source/packs/shade/RedKeep.png",
+  "samples/gallery/game/shared/source/packs/shade/RedResources.png",
+  "samples/gallery/game/shared/source/packs/shade/RedTower.png",
+  "samples/gallery/game/shared/source/packs/shade/Rocks.png",
+  "samples/gallery/game/shared/source/packs/shade/Shore.png",
+  "samples/gallery/game/shared/source/packs/shade/SwordsmanCyan.png",
+  "samples/gallery/game/shared/source/packs/shade/SwordsmanRed.png",
+  "samples/gallery/game/shared/source/packs/shade/TexturedGrass.png",
+  "samples/gallery/game/shared/source/packs/shade/Trees.png",
+  "samples/gallery/game/shared/source/packs/shade/WarShip.png",
+  "samples/gallery/game/shared/source/packs/shade/WoodHuts.png",
+  "samples/gallery/game/shared/source/packs/shade/WoodKeep.png",
+  "samples/gallery/game/shared/source/packs/shade/WoodResources.png",
+  "samples/gallery/game/shared/source/packs/shade/WoodTower.png",
+]
+
+[[asset]]
+origin = "third-party"
+author = "ansimuz"
+url = "https://opengameart.org/content/sunny-land-2d-pixel-art-pack"
+license = "CC0-1.0"
+checked = 2026-12-29
+files = [
+  "samples/gallery/game/shared/source/packs/ansimuz/sunny-land-back.png",
+  "samples/gallery/game/shared/source/packs/ansimuz/sunny-land-eagle-attack.png",
+  "samples/gallery/game/shared/source/packs/ansimuz/sunny-land-enemy-deadth.png",
+  "samples/gallery/game/shared/source/packs/ansimuz/sunny-land-frog-idle.png",
+  "samples/gallery/game/shared/source/packs/ansimuz/sunny-land-gem.png",
+  "samples/gallery/game/shared/source/packs/ansimuz/sunny-land-middle.png",
+  "samples/gallery/game/shared/source/packs/ansimuz/sunny-land-oposum.png",
+  "samples/gallery/game/shared/source/packs/ansimuz/sunny-land-props.png",
+  "samples/gallery/game/shared/source/packs/ansimuz/sunny-land-tileset.png",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Buch"
+url = "https://opengameart.org/content/spooky-castle-tileset"
+license = "CC0-1.0"
+checked = 2026-12-29
+files = [
+  "samples/gallery/game/shared/source/packs/buch/spooky-castle.png",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Buch"
+url = "https://opengameart.org/content/db32-cave-tileset"
+license = "CC0-1.0"
+checked = 2026-12-29
+files = [
+  "samples/gallery/game/shared/source/packs/buch/cave.png",
+]
+
+[[asset]]
+origin = "third-party"
+author = "ARoachIFoundOnMyPillow"
+url = "https://opengameart.org/content/16x16-rpg-items-db32"
+license = "CC0-1.0"
+checked = 2026-12-29
+files = [
+  "samples/gallery/game/shared/source/packs/aroachifoundonmypillow/key1.png",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Quaternius"
+url = "https://opengameart.org/content/animated-mech-pack"
+license = "CC0-1.0"
+checked = 2026-12-29
+note = "Converted by import_models.py"
+files = [
+  "samples/gallery/game/ember-depths/assets/models/brute-attack-0.rgm",
+  "samples/gallery/game/ember-depths/assets/models/brute-attack-1.rgm",
+  "samples/gallery/game/ember-depths/assets/models/brute-die-0.rgm",
+  "samples/gallery/game/ember-depths/assets/models/brute-die-1.rgm",
+  "samples/gallery/game/ember-depths/assets/models/brute-die-2.rgm",
+  "samples/gallery/game/ember-depths/assets/models/brute-die-3.rgm",
+  "samples/gallery/game/ember-depths/assets/models/brute-hurt-0.rgm",
+  "samples/gallery/game/ember-depths/assets/models/brute-walk-0.rgm",
+  "samples/gallery/game/ember-depths/assets/models/brute-walk-1.rgm",
+  "samples/gallery/game/ember-depths/assets/models/brute-walk-2.rgm",
+  "samples/gallery/game/ember-depths/assets/models/brute-walk-3.rgm",
+  "samples/gallery/game/ember-depths/assets/models/brute-walk-4.rgm",
+  "samples/gallery/game/ember-depths/assets/models/brute-walk-5.rgm",
+  "samples/gallery/game/ember-depths/assets/models/brute-walk-6.rgm",
+  "samples/gallery/game/ember-depths/assets/models/brute-walk-7.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gunner-attack-0.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gunner-attack-1.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gunner-die-0.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gunner-die-1.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gunner-die-2.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gunner-die-3.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gunner-hurt-0.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gunner-walk-0.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gunner-walk-1.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gunner-walk-2.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gunner-walk-3.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gunner-walk-4.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gunner-walk-5.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gunner-walk-6.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gunner-walk-7.rgm",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Quaternius"
+url = "https://opengameart.org/content/sci-fi-essentials-kit"
+license = "CC0-1.0"
+checked = 2026-12-29
+note = "Converted by import_models.py"
+files = [
+  "samples/gallery/game/ember-depths/assets/models/hound-attack-0.rgm",
+  "samples/gallery/game/ember-depths/assets/models/hound-attack-1.rgm",
+  "samples/gallery/game/ember-depths/assets/models/hound-die-0.rgm",
+  "samples/gallery/game/ember-depths/assets/models/hound-die-1.rgm",
+  "samples/gallery/game/ember-depths/assets/models/hound-die-2.rgm",
+  "samples/gallery/game/ember-depths/assets/models/hound-die-3.rgm",
+  "samples/gallery/game/ember-depths/assets/models/hound-hurt-0.rgm",
+  "samples/gallery/game/ember-depths/assets/models/hound-walk-0.rgm",
+  "samples/gallery/game/ember-depths/assets/models/hound-walk-1.rgm",
+  "samples/gallery/game/ember-depths/assets/models/hound-walk-2.rgm",
+  "samples/gallery/game/ember-depths/assets/models/hound-walk-3.rgm",
+  "samples/gallery/game/ember-depths/assets/models/hound-walk-4.rgm",
+  "samples/gallery/game/ember-depths/assets/models/hound-walk-5.rgm",
+  "samples/gallery/game/ember-depths/assets/models/hound-walk-6.rgm",
+  "samples/gallery/game/ember-depths/assets/models/hound-walk-7.rgm",
+  "samples/gallery/game/ember-depths/assets/models/item-bolts.rgm",
+  "samples/gallery/game/ember-depths/assets/models/item-cells.rgm",
+  "samples/gallery/game/ember-depths/assets/models/item-key-blue.rgm",
+  "samples/gallery/game/ember-depths/assets/models/item-key-gold.rgm",
+  "samples/gallery/game/ember-depths/assets/models/item-key-red.rgm",
+  "samples/gallery/game/ember-depths/assets/models/item-shells.rgm",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Kenney"
+url = "https://opengameart.org/content/blaster-kit"
+license = "CC0-1.0"
+checked = 2026-12-29
+note = "Converted by import_models.py"
+files = [
+  "samples/gallery/game/ember-depths/assets/models/gun-bolt.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gun-plasma.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gun-scatter.rgm",
+  "samples/gallery/game/ember-depths/assets/models/item-plasma.rgm",
+  "samples/gallery/game/ember-depths/assets/models/item-scatter.rgm",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Quaternius"
+url = "https://opengameart.org/content/lowpoly-modular-sci-fi-environments"
+license = "CC0-1.0"
+checked = 2026-12-29
+note = "Reduced by slim_pieces.py"
+files = [
+  "samples/gallery/game/ember-depths/source/models/Door_Double.obj",
+  "samples/gallery/game/ember-depths/source/models/Wall_1.obj",
+  "samples/gallery/game/ember-depths/source/models/Wall_2.obj",
+  "samples/gallery/game/ember-depths/source/models/Wall_4.obj",
+  "samples/gallery/game/ember-depths/source/models/Wall_5.obj",
+  "samples/gallery/game/ember-depths/source/models/Wall_Empty.obj",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Kenney"
+url = "https://opengameart.org/content/car-kit"
+license = "CC0-1.0"
+checked = 2026-12-29
+note = "Unchanged files. source/kenney/README.md has the hash of the archive"
+files = [
+  "samples/gallery/game/crosswalk-city/source/kenney/car-kit/Textures/colormap.png",
+  "samples/gallery/game/crosswalk-city/source/kenney/car-kit/hatchback-sports.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/car-kit/police.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/car-kit/sedan-sports.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/car-kit/sedan.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/car-kit/suv-luxury.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/car-kit/taxi.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/car-kit/truck.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/car-kit/van.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/car-kit/wheel-truck.glb",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Kenney"
+url = "https://opengameart.org/content/city-kit-commercial"
+license = "CC0-1.0"
+checked = 2026-12-29
+note = "Unchanged files. source/kenney/README.md has the hash of the archive"
+files = [
+  "samples/gallery/game/crosswalk-city/source/kenney/city-kit-commercial/Textures/colormap.png",
+  "samples/gallery/game/crosswalk-city/source/kenney/city-kit-commercial/Textures/variation-a.png",
+  "samples/gallery/game/crosswalk-city/source/kenney/city-kit-commercial/Textures/variation-b.png",
+  "samples/gallery/game/crosswalk-city/source/kenney/city-kit-commercial/building-a.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/city-kit-commercial/building-b.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/city-kit-commercial/building-c.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/city-kit-commercial/building-d.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/city-kit-commercial/building-e.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/city-kit-commercial/building-f.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/city-kit-commercial/building-g.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/city-kit-commercial/building-h.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/city-kit-commercial/building-i.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/city-kit-commercial/building-j.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/city-kit-commercial/building-k.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/city-kit-commercial/building-l.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/city-kit-commercial/building-m.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/city-kit-commercial/building-skyscraper-a.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/city-kit-commercial/building-skyscraper-b.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/city-kit-commercial/building-skyscraper-c.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/city-kit-commercial/building-skyscraper-e.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/city-kit-commercial/detail-awning-wide.glb",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Kenney"
+url = "https://opengameart.org/content/city-kit-roads"
+license = "CC0-1.0"
+checked = 2026-12-29
+note = "Unchanged files. source/kenney/README.md has the hash of the archive"
+files = [
+  "samples/gallery/game/crosswalk-city/source/kenney/city-kit-roads/Textures/colormap.png",
+  "samples/gallery/game/crosswalk-city/source/kenney/city-kit-roads/light-curved.glb",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Kenney"
+url = "https://opengameart.org/content/city-kit-suburban"
+license = "CC0-1.0"
+checked = 2026-12-29
+note = "Unchanged files. source/kenney/README.md has the hash of the archive"
+files = [
+  "samples/gallery/game/crosswalk-city/source/kenney/city-kit-suburban/Textures/colormap.png",
+  "samples/gallery/game/crosswalk-city/source/kenney/city-kit-suburban/tree-large.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/city-kit-suburban/tree-small.glb",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Kenney"
+url = "https://opengameart.org/content/mini-characters"
+license = "CC0-1.0"
+checked = 2026-12-29
+note = "Unchanged files. source/kenney/README.md has the hash of the archive"
+files = [
+  "samples/gallery/game/crosswalk-city/source/kenney/mini-characters/Textures/colormap.png",
+  "samples/gallery/game/crosswalk-city/source/kenney/mini-characters/character-female-b.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/mini-characters/character-female-c.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/mini-characters/character-female-d.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/mini-characters/character-female-e.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/mini-characters/character-female-f.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/mini-characters/character-male-a.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/mini-characters/character-male-b.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/mini-characters/character-male-c.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/mini-characters/character-male-d.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/mini-characters/character-male-e.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/mini-characters/character-male-f.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/mini-characters/character-male-g.glb",
+  "samples/gallery/game/crosswalk-city/source/kenney/mini-characters/character-worker.glb",
+]
+
+[[asset]]
+origin = "generated"
+source = ["samples/gallery/game/tabletop-circuit/source/build.py"]
+files = ["samples/gallery/game/tabletop-circuit/assets/models/*.rgm"]
+
+[[asset]]
+origin = "third-party"
+author = "Kevin MacLeod"
+url = "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1800007"
+license = "CC-BY-4.0"
+checked = 2026-12-29
+note = "Loopster, cut to a loop"
+files = ["samples/gallery/game/tabletop-circuit/assets/audio/music-loopster.wav"]
+
+[[name]]
+name = "Sunwake"
+checked = 2026-12-29
+result = "No game or trademark found"
+
+[[name]]
+name = "Target Run"
+checked = 2026-12-29
+result = "No game with this name found. The words are also used for shopping at a store chain"
+
+[[name]]
+name = "Lantern Isles"
+checked = 2026-12-29
+result = "No game or trademark found"
+
+[[name]]
+name = "Crosswalk City"
+checked = 2026-12-29
+result = "No game or trademark with the full name found. Crosswalk alone names small games, and trademarks for emissions data and medical books"
+
+[[name]]
+name = "Verdant Reach"
+checked = 2026-12-29
+result = "No game or trademark found"
+
+[[name]]
+name = "Pocket Orchard"
+checked = 2026-12-29
+result = "No game or trademark found"
+
+[[name]]
+name = "Ember Depths"
+checked = 2026-12-29
+result = "No game or trademark found"
+
+[[name]]
+name = "Cloudstep"
+checked = 2026-12-29
+result = "Trademarks for insoles and for IT consulting, none for games. A small browser game is called Cloudstep Run"
+
+[[name]]
+name = "Cargo Cove"
+checked = 2026-12-29
+result = "No game or trademark found"
+
+[[name]]
+name = "Prism Rush"
+checked = 2026-12-29
+result = "Several small games use this name. No trademark found"
+
+[[name]]
+name = "Twin Posts"
+checked = 2026-12-29
+result = "No game or trademark found"
+
+[[name]]
+name = "Pine Circuit"
+checked = 2026-12-29
+result = "No game or trademark found"
+
+[[name]]
+name = "Foxglove"
+checked = 2026-12-29
+result = "A trademark for robotics data software, not for games"
+
+[[name]]
+name = "Sky Steps"
+checked = 2026-12-29
+result = "A small app is called Sky Step"
+
+[[name]]
+name = "Mesa Karts"
+checked = 2026-12-29
+result = "No game or trademark with this exact name found. Mesa alone is a common trademark for other goods"
+
+[[name]]
+name = "Grove Quest"
+checked = 2026-12-29
+result = "No game or trademark found"
+
+[[name]]
+name = "Monster Match"
+checked = 2026-12-29
+result = "A match-3 app has this name. The words describe the genre"
+
+[[name]]
+name = "Tabletop Circuit"
+checked = 2026-12-29
+result = "No game or trademark found"
+
+[[asset]]
+origin = "generated"
+source = ["samples/gallery/game/parallel-parking/source/models.py"]
+files = [
+  "samples/gallery/game/parallel-parking/assets/models/*.rgm"
+]
+
+[[asset]]
+origin = "generated"
+source = ["samples/gallery/game/parallel-parking/source/audio.py"]
+files = [
+  "samples/gallery/game/parallel-parking/assets/audio/parking-crash.wav",
+  "samples/gallery/game/parallel-parking/assets/audio/parking-engine-0.wav",
+  "samples/gallery/game/parallel-parking/assets/audio/parking-engine-1.wav",
+  "samples/gallery/game/parallel-parking/assets/audio/parking-engine-2.wav",
+  "samples/gallery/game/parallel-parking/assets/audio/parking-engine-3.wav",
+  "samples/gallery/game/parallel-parking/assets/audio/parking-engine-4.wav",
+  "samples/gallery/game/parallel-parking/assets/audio/parking-engine-5.wav",
+  "samples/gallery/game/parallel-parking/assets/audio/parking-engine-6.wav",
+  "samples/gallery/game/parallel-parking/assets/audio/parking-engine-7.wav",
+  "samples/gallery/game/parallel-parking/assets/audio/parking-engine-8.wav"
+]
+
+[[asset]]
+origin = "third-party"
+author = "Kevin MacLeod"
+url = "https://incompetech.com"
+license = "CC-BY-4.0"
+checked = 2026-12-29
+note = "Townie Loop, cut to length and level adjusted"
+files = ["samples/gallery/game/parallel-parking/assets/audio/music-parking.wav"]
+
+[[asset]]
+origin = "third-party"
+author = "Kevin MacLeod"
+url = "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1200098"
+license = "CC-BY-4.0"
+checked = 2026-12-30
+note = "Minstrel Guild. Cut to a loop, with the level adjusted"
+files = ["samples/gallery/game/grove-quest/assets/audio/music-grove.wav"]
+
+[[asset]]
+origin = "third-party"
+author = "Quaternius"
+url = "https://opengameart.org/content/textured-cute-monster-pack"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Converted by import_bee.py"
+files = [
+  "samples/gallery/game/sky-steps/assets/models/step-bee-0.rgm",
+  "samples/gallery/game/sky-steps/assets/models/step-bee-1.rgm",
+  "samples/gallery/game/sky-steps/assets/models/step-bee-2.rgm",
+  "samples/gallery/game/sky-steps/assets/models/step-bee-3.rgm",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Kevin MacLeod"
+url = "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1400037"
+license = "CC-BY-4.0"
+checked = 2026-12-30
+note = "Carefree. Cut to a loop, with the level adjusted"
+files = ["samples/gallery/game/sky-steps/assets/audio/music-leap.wav"]
+
+[[asset]]
+origin = "third-party"
+author = "Quaternius"
+url = "https://opengameart.org/content/lowpoly-animated-monsters"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Converted by import_monsters.py"
+files = [
+  "samples/gallery/game/grove-quest/assets/models/grove-guard-0.rgm",
+  "samples/gallery/game/grove-quest/assets/models/grove-guard-1.rgm",
+  "samples/gallery/game/grove-quest/assets/models/grove-guard-2.rgm",
+  "samples/gallery/game/grove-quest/assets/models/grove-guard-3.rgm",
+  "samples/gallery/game/grove-quest/assets/models/grove-king-0.rgm",
+  "samples/gallery/game/grove-quest/assets/models/grove-king-1.rgm",
+  "samples/gallery/game/grove-quest/assets/models/grove-king-2.rgm",
+  "samples/gallery/game/grove-quest/assets/models/grove-king-3.rgm",
+  "samples/gallery/game/grove-quest/assets/models/grove-red-0.rgm",
+  "samples/gallery/game/grove-quest/assets/models/grove-red-1.rgm",
+  "samples/gallery/game/grove-quest/assets/models/grove-red-2.rgm",
+  "samples/gallery/game/grove-quest/assets/models/grove-red-3.rgm",
+  "samples/gallery/game/grove-quest/assets/models/grove-slime-0.rgm",
+  "samples/gallery/game/grove-quest/assets/models/grove-slime-1.rgm",
+  "samples/gallery/game/grove-quest/assets/models/grove-slime-2.rgm",
+  "samples/gallery/game/grove-quest/assets/models/grove-slime-3.rgm",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Quaternius"
+url = "https://opengameart.org/content/textured-cute-monster-pack"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Converted by import_monsters.py"
+files = [
+  "samples/gallery/game/grove-quest/assets/models/grove-thrower-0.rgm",
+  "samples/gallery/game/grove-quest/assets/models/grove-thrower-1.rgm",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Quaternius"
+url = "https://opengameart.org/content/lowpoly-nature-pack"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "The material files have new colours. source/kits/README.md has the hash of the archive"
+files = [
+  "samples/gallery/game/shared/source/kits/nature-pack-3/Bush1.obj",
+  "samples/gallery/game/shared/source/kits/nature-pack-3/Bush3.obj",
+]
+
+[[asset]]
+origin = "third-party"
+author = "ITsky"
+url = "https://opengameart.org/content/low-poly-tree-pack"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Two trees exported to OBJ. source/kits/README.md has the hash of the download"
+files = [
+  "samples/gallery/game/shared/source/kits/tree-pack/tree001.obj",
+  "samples/gallery/game/shared/source/kits/tree-pack/tree002.obj",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Kenney"
+url = "https://opengameart.org/content/castle-kit"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Unchanged files. source/kits/README.md has the hash of the archive"
+files = [
+  "samples/gallery/game/shared/source/kits/castle-kit/Textures/colormap.png",
+  "samples/gallery/game/shared/source/kits/castle-kit/tower-hexagon-base.glb",
+  "samples/gallery/game/shared/source/kits/castle-kit/tower-hexagon-mid.glb",
+  "samples/gallery/game/shared/source/kits/castle-kit/tower-hexagon-roof.glb",
+  "samples/gallery/game/shared/source/kits/castle-kit/tower-hexagon-top.glb",
+  "samples/gallery/game/shared/source/kits/castle-kit/tower-square-base.glb",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Kenney"
+url = "https://opengameart.org/content/nature-kit"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Unchanged files. source/kits/README.md has the hash of the archive"
+files = [
+  "samples/gallery/game/shared/source/kits/nature-kit/bridge_center_wood.glb",
+  "samples/gallery/game/shared/source/kits/nature-kit/flower_purpleA.glb",
+  "samples/gallery/game/shared/source/kits/nature-kit/flower_redC.glb",
+  "samples/gallery/game/shared/source/kits/nature-kit/grass_leafs.glb",
+  "samples/gallery/game/shared/source/kits/nature-kit/ground_grass.glb",
+  "samples/gallery/game/shared/source/kits/nature-kit/ground_pathBend.glb",
+  "samples/gallery/game/shared/source/kits/nature-kit/ground_pathCorner.glb",
+  "samples/gallery/game/shared/source/kits/nature-kit/ground_pathCornerSmall.glb",
+  "samples/gallery/game/shared/source/kits/nature-kit/ground_pathCross.glb",
+  "samples/gallery/game/shared/source/kits/nature-kit/ground_pathEndClosed.glb",
+  "samples/gallery/game/shared/source/kits/nature-kit/ground_pathOpen.glb",
+  "samples/gallery/game/shared/source/kits/nature-kit/ground_pathSide.glb",
+  "samples/gallery/game/shared/source/kits/nature-kit/ground_pathSideOpen.glb",
+  "samples/gallery/game/shared/source/kits/nature-kit/ground_pathSplit.glb",
+  "samples/gallery/game/shared/source/kits/nature-kit/ground_pathStraight.glb",
+  "samples/gallery/game/shared/source/kits/nature-kit/ground_pathTile.glb",
+  "samples/gallery/game/shared/source/kits/nature-kit/ground_riverBend.glb",
+  "samples/gallery/game/shared/source/kits/nature-kit/ground_riverCorner.glb",
+  "samples/gallery/game/shared/source/kits/nature-kit/ground_riverCornerSmall.glb",
+  "samples/gallery/game/shared/source/kits/nature-kit/ground_riverCross.glb",
+  "samples/gallery/game/shared/source/kits/nature-kit/ground_riverEndClosed.glb",
+  "samples/gallery/game/shared/source/kits/nature-kit/ground_riverOpen.glb",
+  "samples/gallery/game/shared/source/kits/nature-kit/ground_riverSide.glb",
+  "samples/gallery/game/shared/source/kits/nature-kit/ground_riverSideOpen.glb",
+  "samples/gallery/game/shared/source/kits/nature-kit/ground_riverSplit.glb",
+  "samples/gallery/game/shared/source/kits/nature-kit/ground_riverStraight.glb",
+  "samples/gallery/game/shared/source/kits/nature-kit/ground_riverTile.glb",
+  "samples/gallery/game/shared/source/kits/nature-kit/mushroom_red.glb",
+  "samples/gallery/game/shared/source/kits/nature-kit/mushroom_redGroup.glb",
+  "samples/gallery/game/shared/source/kits/nature-kit/mushroom_tan.glb",
+  "samples/gallery/game/shared/source/kits/nature-kit/statue_block.glb",
+  "samples/gallery/game/shared/source/kits/nature-kit/statue_column.glb",
+  "samples/gallery/game/shared/source/kits/nature-kit/stone_smallB.glb",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Kenney"
+url = "https://opengameart.org/content/survival-kit"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Unchanged files. source/kits/README.md has the hash of the archive"
+files = [
+  "samples/gallery/game/shared/source/kits/survival-kit/Textures/colormap.png",
+  "samples/gallery/game/shared/source/kits/survival-kit/fence-fortified.glb",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Kenney"
+url = "https://opengameart.org/content/platformer-kit-0"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Unchanged files. source/kits/README.md has the hash of the archive"
+files = [
+  "samples/gallery/game/shared/source/kits/platformer-kit/Textures/colormap.png",
+  "samples/gallery/game/shared/source/kits/platformer-kit/block-grass-overhang-low-hexagon.glb",
+  "samples/gallery/game/shared/source/kits/platformer-kit/block-grass-overhang-low-large.glb",
+  "samples/gallery/game/shared/source/kits/platformer-kit/block-moving-blue.glb",
+  "samples/gallery/game/shared/source/kits/platformer-kit/block-moving-large.glb",
+  "samples/gallery/game/shared/source/kits/platformer-kit/block-moving.glb",
+  "samples/gallery/game/shared/source/kits/platformer-kit/chest.glb",
+  "samples/gallery/game/shared/source/kits/platformer-kit/door-rotate.glb",
+  "samples/gallery/game/shared/source/kits/platformer-kit/flag.glb",
+  "samples/gallery/game/shared/source/kits/platformer-kit/flowers-tall.glb",
+  "samples/gallery/game/shared/source/kits/platformer-kit/flowers.glb",
+  "samples/gallery/game/shared/source/kits/platformer-kit/heart.glb",
+  "samples/gallery/game/shared/source/kits/platformer-kit/jewel.glb",
+  "samples/gallery/game/shared/source/kits/platformer-kit/key.glb",
+  "samples/gallery/game/shared/source/kits/platformer-kit/mushrooms.glb",
+  "samples/gallery/game/shared/source/kits/platformer-kit/plant.glb",
+  "samples/gallery/game/shared/source/kits/platformer-kit/platform-fortified.glb",
+  "samples/gallery/game/shared/source/kits/platformer-kit/rocks.glb",
+  "samples/gallery/game/shared/source/kits/platformer-kit/spring.glb",
+  "samples/gallery/game/shared/source/kits/platformer-kit/star.glb",
+  "samples/gallery/game/shared/source/kits/platformer-kit/stones.glb",
+  "samples/gallery/game/shared/source/kits/platformer-kit/tree-pine-small.glb",
+]
+
+[[name]]
+name = "Parallel Parking"
+checked = 2026-12-29
+result = "Descriptive driving term also used by other games. Trademark clearance remains open."

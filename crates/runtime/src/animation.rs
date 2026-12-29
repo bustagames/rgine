@@ -984,7 +984,8 @@ fn joint_positions(skeleton: &Skeleton, world: &[Mat4]) -> Value {
 fn actor_transform(frame: &Snapshot, entity: &crate::Entity) -> Mat4 {
     let ([x, y, z], yaw) = frame.actor_pose(entity);
     // Match the renderer's positive yaw from +X towards +Z.
-    Mat4::from_rotation_translation(Quat::from_rotation_y(-yaw.to_radians()), Vec3::new(x, y, z))
+    let turned = Quat::from_rotation_y(-yaw.to_radians()) * frame.actor_rotation(entity);
+    Mat4::from_rotation_translation(turned, Vec3::new(x, y, z))
 }
 
 #[cfg(test)]

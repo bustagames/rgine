@@ -123,6 +123,12 @@ class Mesh:
                 self.vertices[i:i + 3] = [(p, color) for p in corners]
         return self
 
+    def without(self, hidden):
+        """Drop the triangles whose three points pass `hidden(points)`."""
+        faces = [self.vertices[i:i + 3] for i in range(0, len(self.vertices), 3)]
+        self.vertices = [v for face in faces if not hidden([p for p, _ in face]) for v in face]
+        return self
+
     def add(self, *others):
         for other in others:
             self.vertices += other.vertices

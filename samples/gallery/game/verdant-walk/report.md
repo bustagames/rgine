@@ -1,5 +1,23 @@
 # Verdant Reach measurements
 
+## Walking and wildlife checks
+
+On 2026-12-29 the 0.4.24 development build ran the 396-tick `walk`
+and 785-tick `shoreline` replays with seed 73. On the latter route the
+player stopped at X 0.24 on the west shore, then reached the bridge at
+Z −8. The handrails stopped the player at Z −8.48 and −7.52. The player
+crossed to X 10.04 and stepped down about 12 cm onto the east bank.
+The falls started without interaction. Their spatial gain rose from
+0.062 at the entrance to 0.330 near midspan.
+
+The [browser probe](../../../../tools/test-verdant.mjs) ran in Chrome at
+1280 × 720 on WebGPU and WebGL2. Each backend matched all 21 native
+snapshots across both routes, including the final cooked asset counts.
+The probe checks foliage, trail shadows, moving water and the Web Audio nodes for the falls, bees and wings. Close views
+show the stones under the water and bees at the hive. The native render
+check covers three frames with no warmup. These are functional checks.
+Speaker playback, phone testing and a new performance profile remain open.
+
 ## Cost of the natural materials and wildlife
 
 On 2026-12-29 the version with photographed materials, a refracting lake, birds and bees was compared with the one before it, engine 0.4.19 at `b2ca636`. Both ran the `walk` scenario from the debug CLI and its release module runner at 1280 × 720 on the advanced tier, on Linux with Mesa's software Vulkan driver. Memory and triangle counts do not depend on the driver.

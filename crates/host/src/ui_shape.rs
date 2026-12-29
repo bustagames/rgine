@@ -312,5 +312,14 @@ mod tests {
         assert!(outline(&face) == outline(&whole.unwrap()));
         assert_eq!(needed("مرحبا")[0].0, "0-NotoSansArabic-Regular.ttf");
         assert_eq!(needed("ポ مرحبا").len(), 2);
+        // Chinese adds only the characters that the Japanese font lacks.
+        let chinese = needed("设置语言");
+        let names: Vec<_> = chinese.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["0-NotoSansJP-Regular.otf", "1-NotoSansSC-Regular.otf"]
+        );
+        let face = Typeface::new(chinese[1].1.to_vec()).unwrap();
+        assert!(face.has('设') && face.has('语') && !face.has('置'));
     }
 }

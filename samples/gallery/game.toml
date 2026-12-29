@@ -1,9 +1,9 @@
 version = 1
 name = "Rgine Gallery"
-description = "Seventeen games in one project. Choose a cover or filter the gallery by tag. Escape returns to the menu."
+description = "Nineteen games in one project. Choose a cover or filter the gallery by tag. Escape returns to the menu."
 entry = "menu"
 save_id = "rgine.gallery"
-actions = ["1", "2", "3", "4", "5", "6", "7", "retro_1", "retro_2", "retro_3", "retro_4", "retro_5", "retro_6", "retro_7", "retro_8", "retro_9", "monsters", "filter_all", "filter_2d", "filter_3d", "filter_fps", "filter_platformer", "filter_puzzle", "filter_racing", "filter_first_person", "filter_third_person", "filter_rpg", "filter_strategy", "filter_pocket", "level_prev", "level_next", "touch_jump", "settings", "Escape", "start", "restart", "interact", "jump", "p", "claim", "upgrade", "service_request", "review_request", "next", "shift_1", "shift_2", "shift_3", "sell_1", "sell_2", "sell_3", "dig", "bees", "gift", "close"]
+actions = ["1", "2", "3", "4", "5", "6", "7", "retro_1", "retro_2", "retro_3", "retro_4", "retro_5", "retro_6", "retro_7", "retro_8", "retro_9", "monsters", "parking", "filter_all", "filter_2d", "filter_3d", "filter_fps", "filter_platformer", "filter_puzzle", "filter_racing", "filter_first_person", "filter_third_person", "filter_rpg", "filter_strategy", "filter_pocket", "level_prev", "level_next", "touch_jump", "settings", "credits", "Escape", "start", "restart", "interact", "jump", "p", "claim", "upgrade", "service_request", "review_request", "next", "shift_1", "shift_2", "shift_3", "sell_1", "sell_2", "sell_3", "dig", "bees", "gift", "close", "racers", "laps_less", "laps_more", "skill", "camera", "seat_1", "seat_2", "seat_3", "seat_4", "gas_1", "gas_2", "gas_3", "gas_4", "c", "b", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "q", "t", "u", "v", "x", "y", "z", "steer_left", "steer_right", "gas", "reverse"]
 parameters = ["game"]
 
 # Every game opens in landscape. The menu and Monster Match choose their own in their scenes.
@@ -20,6 +20,31 @@ background = "#141830"
 review_prompts = "fake"
 rewarded_ads = "fake"
 
+[asset_bundles]
+shared = "shared"
+
+# Startup documents, menu art and common media use the shared pack.
+[asset_bundles.groups]
+cargo-cove = ["game/cargo-cove/assets/", "game/cargo-cove/ui/"]
+cloudstep = ["game/cloudstep/assets/", "game/cloudstep/ui/"]
+crosswalk-city = ["game/crosswalk-city/assets/", "game/crosswalk-city/ui/"]
+ember-depths = ["game/ember-depths/assets/", "game/ember-depths/ui/"]
+foxglove = ["game/foxglove/assets/", "game/foxglove/ui/"]
+grove-quest = ["game/grove-quest/assets/", "game/grove-quest/ui/"]
+lantern-isles = ["game/lantern-isles/assets/", "game/lantern-isles/ui/"]
+mesa-karts = ["game/mesa-karts/assets/", "game/mesa-karts/ui/"]
+monster-match = ["game/monster-match/assets/", "game/monster-match/ui/"]
+parallel-parking = ["game/parallel-parking/assets/", "game/parallel-parking/ui/"]
+pine-circuit = ["game/pine-circuit/assets/", "game/pine-circuit/ui/"]
+pocket-orchard = ["game/pocket-orchard/assets/", "game/pocket-orchard/ui/"]
+prism-rush = ["game/prism-rush/assets/", "game/prism-rush/ui/"]
+sky-steps = ["game/sky-steps/assets/", "game/sky-steps/ui/"]
+sunwake = ["game/sunwake/assets/", "game/sunwake/ui/"]
+tabletop-circuit = ["game/tabletop-circuit/assets/", "game/tabletop-circuit/ui/"]
+target-run = ["game/target-run/assets/", "game/target-run/ui/"]
+twin-posts = ["game/twin-posts/assets/", "game/twin-posts/ui/"]
+verdant-reach = ["game/verdant-walk/assets/", "game/verdant-walk/ui/"]
+
 # Texts of the menu and the settings.
 [localization]
 default = "en"
@@ -31,6 +56,8 @@ direction = "ltr"
 [localization.locales.en.messages]
 sample_title = "Rgine Gallery"
 settings = "Settings"
+credits = "Credits"
+credits_intro = "These games use work by other people. Thank you!"
 language = "Language"
 back = "Back"
 games = "Games"
@@ -60,6 +87,8 @@ direction = "rtl"
 [localization.locales.ar.messages]
 sample_title = "معرض Rgine"
 settings = "الإعدادات"
+credits = "شكر وتقدير"
+credits_intro = "تستخدم هذه الألعاب أعمالاً لأشخاص آخرين. شكراً لهم!"
 language = "اللغة"
 back = "رجوع"
 games = "الألعاب"
@@ -75,6 +104,8 @@ direction = "ltr"
 [localization.locales.ja.messages]
 sample_title = "Rgine ギャラリー"
 settings = "設定"
+credits = "クレジット"
+credits_intro = "これらのゲームでは、ほかの方々の作品を使用しています。ありがとうございます！"
 language = "言語"
 back = "戻る"
 games = "ゲーム"
@@ -84,9 +115,227 @@ tag_first_person = "一人称視点"
 tag_third_person = "三人称視点"
 stages_cleared = "クリアしたステージ"
 
+[localization.locales.pt-BR]
+direction = "ltr"
+
+[localization.locales.pt-BR.messages]
+sample_title = "Galeria Rgine"
+settings = "Configurações"
+credits = "Créditos"
+credits_intro = "Estes jogos usam trabalhos de outras pessoas. Obrigado!"
+language = "Idioma"
+back = "Voltar"
+games = "Jogos"
+retro = "Retrô"
+tag_all = "Todos"
+tag_first_person = "Primeira pessoa"
+tag_third_person = "Terceira pessoa"
+stages_cleared = "Fases concluídas"
+genre_platformer = "Plataforma"
+genre_puzzle = "Quebra-cabeça"
+genre_fps = "FPS"
+genre_rts = "RTS"
+genre_racing = "Corrida"
+genre_action_rpg = "RPG de ação"
+genre_platformer_3d = "Plataforma 3D"
+genre_racing_3d = "Corrida 3D"
+genre_action_rpg_3d = "RPG de ação 3D"
+genre_shooting = "Tiro"
+genre_strategy = "Estratégia"
+genre_simulation = "Simulação"
+genre_exploration = "Exploração"
+genre_farming = "Fazenda"
+
+[localization.locales.es]
+direction = "ltr"
+
+[localization.locales.es.messages]
+sample_title = "Galería Rgine"
+settings = "Ajustes"
+credits = "Créditos"
+credits_intro = "Estos juegos usan trabajos de otras personas. ¡Gracias!"
+language = "Idioma"
+back = "Volver"
+games = "Juegos"
+retro = "Retro"
+tag_all = "Todos"
+tag_first_person = "Primera persona"
+tag_third_person = "Tercera persona"
+stages_cleared = "Niveles completados"
+genre_platformer = "Plataformas"
+genre_puzzle = "Puzle"
+genre_fps = "FPS"
+genre_rts = "RTS"
+genre_racing = "Carreras"
+genre_action_rpg = "RPG de acción"
+genre_platformer_3d = "Plataformas 3D"
+genre_racing_3d = "Carreras 3D"
+genre_action_rpg_3d = "RPG de acción 3D"
+genre_shooting = "Disparos"
+genre_strategy = "Estrategia"
+genre_simulation = "Simulación"
+genre_exploration = "Exploración"
+genre_farming = "Granja"
+
+[localization.locales.de]
+direction = "ltr"
+
+[localization.locales.de.messages]
+sample_title = "Rgine-Galerie"
+settings = "Einstellungen"
+credits = "Mitwirkende"
+credits_intro = "Diese Spiele verwenden Werke anderer Menschen. Vielen Dank!"
+language = "Sprache"
+back = "Zurück"
+games = "Spiele"
+retro = "Retro"
+tag_all = "Alle"
+tag_first_person = "Egoperspektive"
+tag_third_person = "Verfolgerperspektive"
+stages_cleared = "Abgeschlossene Level"
+genre_platformer = "Plattformer"
+genre_puzzle = "Rätsel"
+genre_fps = "FPS"
+genre_rts = "RTS"
+genre_racing = "Rennspiel"
+genre_action_rpg = "Action-RPG"
+genre_platformer_3d = "3D-Plattformer"
+genre_racing_3d = "3D-Rennspiel"
+genre_action_rpg_3d = "3D-Action-RPG"
+genre_shooting = "Schießen"
+genre_strategy = "Strategie"
+genre_simulation = "Simulation"
+genre_exploration = "Erkundung"
+genre_farming = "Landwirtschaft"
+
+[localization.locales.fr]
+direction = "ltr"
+
+[localization.locales.fr.messages]
+sample_title = "Galerie Rgine"
+settings = "Paramètres"
+credits = "Crédits"
+credits_intro = "Ces jeux utilisent des œuvres d’autres personnes. Merci !"
+language = "Langue"
+back = "Retour"
+games = "Jeux"
+retro = "Rétro"
+tag_all = "Tous"
+tag_first_person = "Première personne"
+tag_third_person = "Troisième personne"
+stages_cleared = "Niveaux terminés"
+genre_platformer = "Plateforme"
+genre_puzzle = "Réflexion"
+genre_fps = "FPS"
+genre_rts = "RTS"
+genre_racing = "Course"
+genre_action_rpg = "RPG d’action"
+genre_platformer_3d = "Plateforme 3D"
+genre_racing_3d = "Course 3D"
+genre_action_rpg_3d = "RPG d’action 3D"
+genre_shooting = "Tir"
+genre_strategy = "Stratégie"
+genre_simulation = "Simulation"
+genre_exploration = "Exploration"
+genre_farming = "Agriculture"
+
+[localization.locales.it]
+direction = "ltr"
+
+[localization.locales.it.messages]
+sample_title = "Galleria Rgine"
+settings = "Impostazioni"
+credits = "Riconoscimenti"
+credits_intro = "Questi giochi usano opere di altre persone. Grazie!"
+language = "Lingua"
+back = "Indietro"
+games = "Giochi"
+retro = "Retrò"
+tag_all = "Tutti"
+tag_first_person = "Prima persona"
+tag_third_person = "Terza persona"
+stages_cleared = "Livelli completati"
+genre_platformer = "Piattaforme"
+genre_puzzle = "Rompicapo"
+genre_fps = "FPS"
+genre_rts = "RTS"
+genre_racing = "Corse"
+genre_action_rpg = "GdR d’azione"
+genre_platformer_3d = "Piattaforme 3D"
+genre_racing_3d = "Corse 3D"
+genre_action_rpg_3d = "GdR d’azione 3D"
+genre_shooting = "Tiro"
+genre_strategy = "Strategia"
+genre_simulation = "Simulazione"
+genre_exploration = "Esplorazione"
+genre_farming = "Agricoltura"
+
+[localization.locales.ru]
+direction = "ltr"
+
+[localization.locales.ru.messages]
+sample_title = "Галерея Rgine"
+settings = "Настройки"
+credits = "Авторы"
+credits_intro = "В этих играх использованы работы других людей. Спасибо!"
+language = "Язык"
+back = "Назад"
+games = "Игры"
+retro = "Ретро"
+tag_all = "Все"
+tag_first_person = "От первого лица"
+tag_third_person = "От третьего лица"
+stages_cleared = "Пройдено уровней"
+genre_platformer = "Платформер"
+genre_puzzle = "Головоломка"
+genre_fps = "FPS"
+genre_rts = "RTS"
+genre_racing = "Гонки"
+genre_action_rpg = "Ролевой экшен"
+genre_platformer_3d = "3D-платформер"
+genre_racing_3d = "3D-гонки"
+genre_action_rpg_3d = "Ролевой 3D-экшен"
+genre_shooting = "Стрельба"
+genre_strategy = "Стратегия"
+genre_simulation = "Симулятор"
+genre_exploration = "Исследование"
+genre_farming = "Ферма"
+
+[localization.locales.zh-Hans]
+direction = "ltr"
+
+[localization.locales.zh-Hans.messages]
+sample_title = "Rgine 游戏库"
+settings = "设置"
+credits = "致谢"
+credits_intro = "这些游戏使用了其他人的作品。谢谢！"
+language = "语言"
+back = "返回"
+games = "游戏"
+retro = "复古"
+tag_all = "全部"
+tag_first_person = "第一人称"
+tag_third_person = "第三人称"
+stages_cleared = "已通关卡"
+genre_platformer = "平台跳跃"
+genre_puzzle = "解谜"
+genre_fps = "FPS"
+genre_rts = "RTS"
+genre_racing = "竞速"
+genre_action_rpg = "动作 RPG"
+genre_platformer_3d = "3D 平台跳跃"
+genre_racing_3d = "3D 竞速"
+genre_action_rpg_3d = "3D 动作 RPG"
+genre_shooting = "射击"
+genre_strategy = "策略"
+genre_simulation = "模拟"
+genre_exploration = "探索"
+genre_farming = "农场"
+
 [scenes]
 menu = "game/menu/scenes/menu.json"
 settings = "game/menu/scenes/settings.json"
+credits = "game/menu/scenes/credits.json"
 sunwake-title = "game/sunwake/scenes/title.json"
 hall = "game/sunwake/scenes/hall.json"
 court = "game/sunwake/scenes/court.json"
@@ -114,6 +363,12 @@ grove-3 = "game/grove-quest/scenes/grove-3.json"
 isles = "game/lantern-isles/scenes/isles.json"
 depths = "game/ember-depths/scenes/depths.json"
 monsters = "game/monster-match/scenes/monsters.json"
+racers = "game/tabletop-circuit/scenes/racers.json"
+racers-1 = "game/tabletop-circuit/scenes/racers-1.json"
+racers-2 = "game/tabletop-circuit/scenes/racers-2.json"
+racers-3 = "game/tabletop-circuit/scenes/racers-3.json"
+racers-4 = "game/tabletop-circuit/scenes/racers-4.json"
+parking = "game/parallel-parking/scenes/parking.json"
 
 [prefabs]
 prism = "game/sunwake/prefabs/prism.json"
@@ -141,6 +396,7 @@ provider = "game/pocket-orchard/tests/provider.json"
 clock_rollback = "game/pocket-orchard/tests/clock-rollback.json"
 save_migration = "game/pocket-orchard/tests/save-migration.json"
 walk = "game/verdant-walk/tests/walk.json"
+shoreline = "game/verdant-walk/tests/shoreline.json"
 jump = "game/cloudstep/tests/jump.json"
 push = "game/cargo-cove/tests/push.json"
 aim = "game/prism-rush/tests/aim.json"
@@ -152,11 +408,17 @@ kart = "game/mesa-karts/tests/kart.json"
 grove = "game/grove-quest/tests/grove.json"
 monsters = "game/monster-match/tests/monsters.json"
 monsters_loop = "game/monster-match/tests/loop.json"
+racers = "game/tabletop-circuit/tests/racers.json"
+racers_join = "game/tabletop-circuit/tests/join.json"
+racers_loop = "game/tabletop-circuit/tests/loop.json"
+parking = "game/parallel-parking/tests/parking.json"
+parking_touch = "game/parallel-parking/tests/touch.json"
 arcade_migration = "game/shared/tests/migration.json"
 
 [assets]
 ui-menu = { path = "game/menu/ui/menu.html" }
 ui-settings = { path = "game/menu/ui/settings.html" }
+ui-credits = { path = "game/menu/ui/credits.html" }
 cover-sunwake = { path = "game/menu/assets/textures/cover-sunwake.png" }
 cover-target-run = { path = "game/menu/assets/textures/cover-target-run.png" }
 cover-lantern-isles = { path = "game/menu/assets/textures/cover-lantern-isles.png" }
@@ -174,6 +436,239 @@ cover-leap = { path = "game/menu/assets/textures/cover-leap.png" }
 cover-kart = { path = "game/menu/assets/textures/cover-kart.png" }
 cover-grove = { path = "game/menu/assets/textures/cover-grove.png" }
 cover-monster-match = { path = "game/menu/assets/textures/cover-monster-match.png" }
+cover-tabletop-circuit = { path = "game/menu/assets/textures/cover-tabletop-circuit.png" }
+# tabletop-circuit
+ui-racers = { path = "game/tabletop-circuit/ui/setup.html" }
+ui-racers-1 = { path = "game/tabletop-circuit/ui/race.html" }
+ui-racers-2 = { path = "game/tabletop-circuit/ui/race.html" }
+ui-racers-3 = { path = "game/tabletop-circuit/ui/race.html" }
+ui-racers-4 = { path = "game/tabletop-circuit/ui/race.html" }
+music-loopster = { path = "game/tabletop-circuit/assets/audio/music-loopster.wav" }
+racer-blue-0 = { path = "game/tabletop-circuit/assets/models/racer-blue-0.rgm" }
+racer-blue-1 = { path = "game/tabletop-circuit/assets/models/racer-blue-1.rgm" }
+racer-blue-2 = { path = "game/tabletop-circuit/assets/models/racer-blue-2.rgm" }
+racer-blue-3 = { path = "game/tabletop-circuit/assets/models/racer-blue-3.rgm" }
+racer-blue-4 = { path = "game/tabletop-circuit/assets/models/racer-blue-4.rgm" }
+racer-blue-5 = { path = "game/tabletop-circuit/assets/models/racer-blue-5.rgm" }
+racer-blue-6 = { path = "game/tabletop-circuit/assets/models/racer-blue-6.rgm" }
+racer-blue-7 = { path = "game/tabletop-circuit/assets/models/racer-blue-7.rgm" }
+racer-blue-8 = { path = "game/tabletop-circuit/assets/models/racer-blue-8.rgm" }
+racer-blue-9 = { path = "game/tabletop-circuit/assets/models/racer-blue-9.rgm" }
+racer-blue-10 = { path = "game/tabletop-circuit/assets/models/racer-blue-10.rgm" }
+racer-blue-11 = { path = "game/tabletop-circuit/assets/models/racer-blue-11.rgm" }
+racer-blue-12 = { path = "game/tabletop-circuit/assets/models/racer-blue-12.rgm" }
+racer-blue-13 = { path = "game/tabletop-circuit/assets/models/racer-blue-13.rgm" }
+racer-blue-14 = { path = "game/tabletop-circuit/assets/models/racer-blue-14.rgm" }
+racer-blue-15 = { path = "game/tabletop-circuit/assets/models/racer-blue-15.rgm" }
+racer-blue-16 = { path = "game/tabletop-circuit/assets/models/racer-blue-16.rgm" }
+racer-blue-17 = { path = "game/tabletop-circuit/assets/models/racer-blue-17.rgm" }
+racer-blue-18 = { path = "game/tabletop-circuit/assets/models/racer-blue-18.rgm" }
+racer-blue-19 = { path = "game/tabletop-circuit/assets/models/racer-blue-19.rgm" }
+racer-blue-20 = { path = "game/tabletop-circuit/assets/models/racer-blue-20.rgm" }
+racer-blue-21 = { path = "game/tabletop-circuit/assets/models/racer-blue-21.rgm" }
+racer-blue-22 = { path = "game/tabletop-circuit/assets/models/racer-blue-22.rgm" }
+racer-blue-23 = { path = "game/tabletop-circuit/assets/models/racer-blue-23.rgm" }
+racer-blue-24 = { path = "game/tabletop-circuit/assets/models/racer-blue-24.rgm" }
+racer-blue-25 = { path = "game/tabletop-circuit/assets/models/racer-blue-25.rgm" }
+racer-blue-26 = { path = "game/tabletop-circuit/assets/models/racer-blue-26.rgm" }
+racer-blue-27 = { path = "game/tabletop-circuit/assets/models/racer-blue-27.rgm" }
+racer-blue-28 = { path = "game/tabletop-circuit/assets/models/racer-blue-28.rgm" }
+racer-blue-29 = { path = "game/tabletop-circuit/assets/models/racer-blue-29.rgm" }
+racer-blue-30 = { path = "game/tabletop-circuit/assets/models/racer-blue-30.rgm" }
+racer-blue-31 = { path = "game/tabletop-circuit/assets/models/racer-blue-31.rgm" }
+racer-blue-32 = { path = "game/tabletop-circuit/assets/models/racer-blue-32.rgm" }
+racer-blue-33 = { path = "game/tabletop-circuit/assets/models/racer-blue-33.rgm" }
+racer-blue-34 = { path = "game/tabletop-circuit/assets/models/racer-blue-34.rgm" }
+racer-blue-35 = { path = "game/tabletop-circuit/assets/models/racer-blue-35.rgm" }
+racer-blue-36 = { path = "game/tabletop-circuit/assets/models/racer-blue-36.rgm" }
+racer-blue-37 = { path = "game/tabletop-circuit/assets/models/racer-blue-37.rgm" }
+racer-blue-38 = { path = "game/tabletop-circuit/assets/models/racer-blue-38.rgm" }
+racer-blue-39 = { path = "game/tabletop-circuit/assets/models/racer-blue-39.rgm" }
+racer-blue-40 = { path = "game/tabletop-circuit/assets/models/racer-blue-40.rgm" }
+racer-blue-41 = { path = "game/tabletop-circuit/assets/models/racer-blue-41.rgm" }
+racer-blue-42 = { path = "game/tabletop-circuit/assets/models/racer-blue-42.rgm" }
+racer-blue-43 = { path = "game/tabletop-circuit/assets/models/racer-blue-43.rgm" }
+racer-blue-44 = { path = "game/tabletop-circuit/assets/models/racer-blue-44.rgm" }
+racer-blue-45 = { path = "game/tabletop-circuit/assets/models/racer-blue-45.rgm" }
+racer-blue-46 = { path = "game/tabletop-circuit/assets/models/racer-blue-46.rgm" }
+racer-blue-47 = { path = "game/tabletop-circuit/assets/models/racer-blue-47.rgm" }
+racer-blue-48 = { path = "game/tabletop-circuit/assets/models/racer-blue-48.rgm" }
+racer-blue-49 = { path = "game/tabletop-circuit/assets/models/racer-blue-49.rgm" }
+racer-blue-50 = { path = "game/tabletop-circuit/assets/models/racer-blue-50.rgm" }
+racer-blue-51 = { path = "game/tabletop-circuit/assets/models/racer-blue-51.rgm" }
+racer-blue-52 = { path = "game/tabletop-circuit/assets/models/racer-blue-52.rgm" }
+racer-blue-53 = { path = "game/tabletop-circuit/assets/models/racer-blue-53.rgm" }
+racer-green-0 = { path = "game/tabletop-circuit/assets/models/racer-green-0.rgm" }
+racer-green-1 = { path = "game/tabletop-circuit/assets/models/racer-green-1.rgm" }
+racer-green-2 = { path = "game/tabletop-circuit/assets/models/racer-green-2.rgm" }
+racer-green-3 = { path = "game/tabletop-circuit/assets/models/racer-green-3.rgm" }
+racer-green-4 = { path = "game/tabletop-circuit/assets/models/racer-green-4.rgm" }
+racer-green-5 = { path = "game/tabletop-circuit/assets/models/racer-green-5.rgm" }
+racer-green-6 = { path = "game/tabletop-circuit/assets/models/racer-green-6.rgm" }
+racer-green-7 = { path = "game/tabletop-circuit/assets/models/racer-green-7.rgm" }
+racer-green-8 = { path = "game/tabletop-circuit/assets/models/racer-green-8.rgm" }
+racer-green-9 = { path = "game/tabletop-circuit/assets/models/racer-green-9.rgm" }
+racer-green-10 = { path = "game/tabletop-circuit/assets/models/racer-green-10.rgm" }
+racer-green-11 = { path = "game/tabletop-circuit/assets/models/racer-green-11.rgm" }
+racer-green-12 = { path = "game/tabletop-circuit/assets/models/racer-green-12.rgm" }
+racer-green-13 = { path = "game/tabletop-circuit/assets/models/racer-green-13.rgm" }
+racer-green-14 = { path = "game/tabletop-circuit/assets/models/racer-green-14.rgm" }
+racer-green-15 = { path = "game/tabletop-circuit/assets/models/racer-green-15.rgm" }
+racer-green-16 = { path = "game/tabletop-circuit/assets/models/racer-green-16.rgm" }
+racer-green-17 = { path = "game/tabletop-circuit/assets/models/racer-green-17.rgm" }
+racer-green-18 = { path = "game/tabletop-circuit/assets/models/racer-green-18.rgm" }
+racer-green-19 = { path = "game/tabletop-circuit/assets/models/racer-green-19.rgm" }
+racer-green-20 = { path = "game/tabletop-circuit/assets/models/racer-green-20.rgm" }
+racer-green-21 = { path = "game/tabletop-circuit/assets/models/racer-green-21.rgm" }
+racer-green-22 = { path = "game/tabletop-circuit/assets/models/racer-green-22.rgm" }
+racer-green-23 = { path = "game/tabletop-circuit/assets/models/racer-green-23.rgm" }
+racer-green-24 = { path = "game/tabletop-circuit/assets/models/racer-green-24.rgm" }
+racer-green-25 = { path = "game/tabletop-circuit/assets/models/racer-green-25.rgm" }
+racer-green-26 = { path = "game/tabletop-circuit/assets/models/racer-green-26.rgm" }
+racer-green-27 = { path = "game/tabletop-circuit/assets/models/racer-green-27.rgm" }
+racer-green-28 = { path = "game/tabletop-circuit/assets/models/racer-green-28.rgm" }
+racer-green-29 = { path = "game/tabletop-circuit/assets/models/racer-green-29.rgm" }
+racer-green-30 = { path = "game/tabletop-circuit/assets/models/racer-green-30.rgm" }
+racer-green-31 = { path = "game/tabletop-circuit/assets/models/racer-green-31.rgm" }
+racer-green-32 = { path = "game/tabletop-circuit/assets/models/racer-green-32.rgm" }
+racer-green-33 = { path = "game/tabletop-circuit/assets/models/racer-green-33.rgm" }
+racer-green-34 = { path = "game/tabletop-circuit/assets/models/racer-green-34.rgm" }
+racer-green-35 = { path = "game/tabletop-circuit/assets/models/racer-green-35.rgm" }
+racer-green-36 = { path = "game/tabletop-circuit/assets/models/racer-green-36.rgm" }
+racer-green-37 = { path = "game/tabletop-circuit/assets/models/racer-green-37.rgm" }
+racer-green-38 = { path = "game/tabletop-circuit/assets/models/racer-green-38.rgm" }
+racer-green-39 = { path = "game/tabletop-circuit/assets/models/racer-green-39.rgm" }
+racer-green-40 = { path = "game/tabletop-circuit/assets/models/racer-green-40.rgm" }
+racer-green-41 = { path = "game/tabletop-circuit/assets/models/racer-green-41.rgm" }
+racer-green-42 = { path = "game/tabletop-circuit/assets/models/racer-green-42.rgm" }
+racer-green-43 = { path = "game/tabletop-circuit/assets/models/racer-green-43.rgm" }
+racer-green-44 = { path = "game/tabletop-circuit/assets/models/racer-green-44.rgm" }
+racer-green-45 = { path = "game/tabletop-circuit/assets/models/racer-green-45.rgm" }
+racer-green-46 = { path = "game/tabletop-circuit/assets/models/racer-green-46.rgm" }
+racer-green-47 = { path = "game/tabletop-circuit/assets/models/racer-green-47.rgm" }
+racer-green-48 = { path = "game/tabletop-circuit/assets/models/racer-green-48.rgm" }
+racer-green-49 = { path = "game/tabletop-circuit/assets/models/racer-green-49.rgm" }
+racer-green-50 = { path = "game/tabletop-circuit/assets/models/racer-green-50.rgm" }
+racer-green-51 = { path = "game/tabletop-circuit/assets/models/racer-green-51.rgm" }
+racer-green-52 = { path = "game/tabletop-circuit/assets/models/racer-green-52.rgm" }
+racer-green-53 = { path = "game/tabletop-circuit/assets/models/racer-green-53.rgm" }
+racer-red-0 = { path = "game/tabletop-circuit/assets/models/racer-red-0.rgm" }
+racer-red-1 = { path = "game/tabletop-circuit/assets/models/racer-red-1.rgm" }
+racer-red-2 = { path = "game/tabletop-circuit/assets/models/racer-red-2.rgm" }
+racer-red-3 = { path = "game/tabletop-circuit/assets/models/racer-red-3.rgm" }
+racer-red-4 = { path = "game/tabletop-circuit/assets/models/racer-red-4.rgm" }
+racer-red-5 = { path = "game/tabletop-circuit/assets/models/racer-red-5.rgm" }
+racer-red-6 = { path = "game/tabletop-circuit/assets/models/racer-red-6.rgm" }
+racer-red-7 = { path = "game/tabletop-circuit/assets/models/racer-red-7.rgm" }
+racer-red-8 = { path = "game/tabletop-circuit/assets/models/racer-red-8.rgm" }
+racer-red-9 = { path = "game/tabletop-circuit/assets/models/racer-red-9.rgm" }
+racer-red-10 = { path = "game/tabletop-circuit/assets/models/racer-red-10.rgm" }
+racer-red-11 = { path = "game/tabletop-circuit/assets/models/racer-red-11.rgm" }
+racer-red-12 = { path = "game/tabletop-circuit/assets/models/racer-red-12.rgm" }
+racer-red-13 = { path = "game/tabletop-circuit/assets/models/racer-red-13.rgm" }
+racer-red-14 = { path = "game/tabletop-circuit/assets/models/racer-red-14.rgm" }
+racer-red-15 = { path = "game/tabletop-circuit/assets/models/racer-red-15.rgm" }
+racer-red-16 = { path = "game/tabletop-circuit/assets/models/racer-red-16.rgm" }
+racer-red-17 = { path = "game/tabletop-circuit/assets/models/racer-red-17.rgm" }
+racer-red-18 = { path = "game/tabletop-circuit/assets/models/racer-red-18.rgm" }
+racer-red-19 = { path = "game/tabletop-circuit/assets/models/racer-red-19.rgm" }
+racer-red-20 = { path = "game/tabletop-circuit/assets/models/racer-red-20.rgm" }
+racer-red-21 = { path = "game/tabletop-circuit/assets/models/racer-red-21.rgm" }
+racer-red-22 = { path = "game/tabletop-circuit/assets/models/racer-red-22.rgm" }
+racer-red-23 = { path = "game/tabletop-circuit/assets/models/racer-red-23.rgm" }
+racer-red-24 = { path = "game/tabletop-circuit/assets/models/racer-red-24.rgm" }
+racer-red-25 = { path = "game/tabletop-circuit/assets/models/racer-red-25.rgm" }
+racer-red-26 = { path = "game/tabletop-circuit/assets/models/racer-red-26.rgm" }
+racer-red-27 = { path = "game/tabletop-circuit/assets/models/racer-red-27.rgm" }
+racer-red-28 = { path = "game/tabletop-circuit/assets/models/racer-red-28.rgm" }
+racer-red-29 = { path = "game/tabletop-circuit/assets/models/racer-red-29.rgm" }
+racer-red-30 = { path = "game/tabletop-circuit/assets/models/racer-red-30.rgm" }
+racer-red-31 = { path = "game/tabletop-circuit/assets/models/racer-red-31.rgm" }
+racer-red-32 = { path = "game/tabletop-circuit/assets/models/racer-red-32.rgm" }
+racer-red-33 = { path = "game/tabletop-circuit/assets/models/racer-red-33.rgm" }
+racer-red-34 = { path = "game/tabletop-circuit/assets/models/racer-red-34.rgm" }
+racer-red-35 = { path = "game/tabletop-circuit/assets/models/racer-red-35.rgm" }
+racer-red-36 = { path = "game/tabletop-circuit/assets/models/racer-red-36.rgm" }
+racer-red-37 = { path = "game/tabletop-circuit/assets/models/racer-red-37.rgm" }
+racer-red-38 = { path = "game/tabletop-circuit/assets/models/racer-red-38.rgm" }
+racer-red-39 = { path = "game/tabletop-circuit/assets/models/racer-red-39.rgm" }
+racer-red-40 = { path = "game/tabletop-circuit/assets/models/racer-red-40.rgm" }
+racer-red-41 = { path = "game/tabletop-circuit/assets/models/racer-red-41.rgm" }
+racer-red-42 = { path = "game/tabletop-circuit/assets/models/racer-red-42.rgm" }
+racer-red-43 = { path = "game/tabletop-circuit/assets/models/racer-red-43.rgm" }
+racer-red-44 = { path = "game/tabletop-circuit/assets/models/racer-red-44.rgm" }
+racer-red-45 = { path = "game/tabletop-circuit/assets/models/racer-red-45.rgm" }
+racer-red-46 = { path = "game/tabletop-circuit/assets/models/racer-red-46.rgm" }
+racer-red-47 = { path = "game/tabletop-circuit/assets/models/racer-red-47.rgm" }
+racer-red-48 = { path = "game/tabletop-circuit/assets/models/racer-red-48.rgm" }
+racer-red-49 = { path = "game/tabletop-circuit/assets/models/racer-red-49.rgm" }
+racer-red-50 = { path = "game/tabletop-circuit/assets/models/racer-red-50.rgm" }
+racer-red-51 = { path = "game/tabletop-circuit/assets/models/racer-red-51.rgm" }
+racer-red-52 = { path = "game/tabletop-circuit/assets/models/racer-red-52.rgm" }
+racer-red-53 = { path = "game/tabletop-circuit/assets/models/racer-red-53.rgm" }
+racer-yellow-0 = { path = "game/tabletop-circuit/assets/models/racer-yellow-0.rgm" }
+racer-yellow-1 = { path = "game/tabletop-circuit/assets/models/racer-yellow-1.rgm" }
+racer-yellow-2 = { path = "game/tabletop-circuit/assets/models/racer-yellow-2.rgm" }
+racer-yellow-3 = { path = "game/tabletop-circuit/assets/models/racer-yellow-3.rgm" }
+racer-yellow-4 = { path = "game/tabletop-circuit/assets/models/racer-yellow-4.rgm" }
+racer-yellow-5 = { path = "game/tabletop-circuit/assets/models/racer-yellow-5.rgm" }
+racer-yellow-6 = { path = "game/tabletop-circuit/assets/models/racer-yellow-6.rgm" }
+racer-yellow-7 = { path = "game/tabletop-circuit/assets/models/racer-yellow-7.rgm" }
+racer-yellow-8 = { path = "game/tabletop-circuit/assets/models/racer-yellow-8.rgm" }
+racer-yellow-9 = { path = "game/tabletop-circuit/assets/models/racer-yellow-9.rgm" }
+racer-yellow-10 = { path = "game/tabletop-circuit/assets/models/racer-yellow-10.rgm" }
+racer-yellow-11 = { path = "game/tabletop-circuit/assets/models/racer-yellow-11.rgm" }
+racer-yellow-12 = { path = "game/tabletop-circuit/assets/models/racer-yellow-12.rgm" }
+racer-yellow-13 = { path = "game/tabletop-circuit/assets/models/racer-yellow-13.rgm" }
+racer-yellow-14 = { path = "game/tabletop-circuit/assets/models/racer-yellow-14.rgm" }
+racer-yellow-15 = { path = "game/tabletop-circuit/assets/models/racer-yellow-15.rgm" }
+racer-yellow-16 = { path = "game/tabletop-circuit/assets/models/racer-yellow-16.rgm" }
+racer-yellow-17 = { path = "game/tabletop-circuit/assets/models/racer-yellow-17.rgm" }
+racer-yellow-18 = { path = "game/tabletop-circuit/assets/models/racer-yellow-18.rgm" }
+racer-yellow-19 = { path = "game/tabletop-circuit/assets/models/racer-yellow-19.rgm" }
+racer-yellow-20 = { path = "game/tabletop-circuit/assets/models/racer-yellow-20.rgm" }
+racer-yellow-21 = { path = "game/tabletop-circuit/assets/models/racer-yellow-21.rgm" }
+racer-yellow-22 = { path = "game/tabletop-circuit/assets/models/racer-yellow-22.rgm" }
+racer-yellow-23 = { path = "game/tabletop-circuit/assets/models/racer-yellow-23.rgm" }
+racer-yellow-24 = { path = "game/tabletop-circuit/assets/models/racer-yellow-24.rgm" }
+racer-yellow-25 = { path = "game/tabletop-circuit/assets/models/racer-yellow-25.rgm" }
+racer-yellow-26 = { path = "game/tabletop-circuit/assets/models/racer-yellow-26.rgm" }
+racer-yellow-27 = { path = "game/tabletop-circuit/assets/models/racer-yellow-27.rgm" }
+racer-yellow-28 = { path = "game/tabletop-circuit/assets/models/racer-yellow-28.rgm" }
+racer-yellow-29 = { path = "game/tabletop-circuit/assets/models/racer-yellow-29.rgm" }
+racer-yellow-30 = { path = "game/tabletop-circuit/assets/models/racer-yellow-30.rgm" }
+racer-yellow-31 = { path = "game/tabletop-circuit/assets/models/racer-yellow-31.rgm" }
+racer-yellow-32 = { path = "game/tabletop-circuit/assets/models/racer-yellow-32.rgm" }
+racer-yellow-33 = { path = "game/tabletop-circuit/assets/models/racer-yellow-33.rgm" }
+racer-yellow-34 = { path = "game/tabletop-circuit/assets/models/racer-yellow-34.rgm" }
+racer-yellow-35 = { path = "game/tabletop-circuit/assets/models/racer-yellow-35.rgm" }
+racer-yellow-36 = { path = "game/tabletop-circuit/assets/models/racer-yellow-36.rgm" }
+racer-yellow-37 = { path = "game/tabletop-circuit/assets/models/racer-yellow-37.rgm" }
+racer-yellow-38 = { path = "game/tabletop-circuit/assets/models/racer-yellow-38.rgm" }
+racer-yellow-39 = { path = "game/tabletop-circuit/assets/models/racer-yellow-39.rgm" }
+racer-yellow-40 = { path = "game/tabletop-circuit/assets/models/racer-yellow-40.rgm" }
+racer-yellow-41 = { path = "game/tabletop-circuit/assets/models/racer-yellow-41.rgm" }
+racer-yellow-42 = { path = "game/tabletop-circuit/assets/models/racer-yellow-42.rgm" }
+racer-yellow-43 = { path = "game/tabletop-circuit/assets/models/racer-yellow-43.rgm" }
+racer-yellow-44 = { path = "game/tabletop-circuit/assets/models/racer-yellow-44.rgm" }
+racer-yellow-45 = { path = "game/tabletop-circuit/assets/models/racer-yellow-45.rgm" }
+racer-yellow-46 = { path = "game/tabletop-circuit/assets/models/racer-yellow-46.rgm" }
+racer-yellow-47 = { path = "game/tabletop-circuit/assets/models/racer-yellow-47.rgm" }
+racer-yellow-48 = { path = "game/tabletop-circuit/assets/models/racer-yellow-48.rgm" }
+racer-yellow-49 = { path = "game/tabletop-circuit/assets/models/racer-yellow-49.rgm" }
+racer-yellow-50 = { path = "game/tabletop-circuit/assets/models/racer-yellow-50.rgm" }
+racer-yellow-51 = { path = "game/tabletop-circuit/assets/models/racer-yellow-51.rgm" }
+racer-yellow-52 = { path = "game/tabletop-circuit/assets/models/racer-yellow-52.rgm" }
+racer-yellow-53 = { path = "game/tabletop-circuit/assets/models/racer-yellow-53.rgm" }
+racers-set-1 = { path = "game/tabletop-circuit/assets/models/racers-set-1.rgm" }
+racers-set-2 = { path = "game/tabletop-circuit/assets/models/racers-set-2.rgm" }
+racers-set-3 = { path = "game/tabletop-circuit/assets/models/racers-set-3.rgm" }
+racers-set-4 = { path = "game/tabletop-circuit/assets/models/racers-set-4.rgm" }
+racers-track-1 = { path = "game/tabletop-circuit/assets/models/racers-track-1.rgm" }
+racers-track-2 = { path = "game/tabletop-circuit/assets/models/racers-track-2.rgm" }
+racers-track-3 = { path = "game/tabletop-circuit/assets/models/racers-track-3.rgm" }
+racers-track-4 = { path = "game/tabletop-circuit/assets/models/racers-track-4.rgm" }
+cover-parallel-parking = { path = "game/menu/assets/textures/cover-parallel-parking.png" }
 # monster-match
 ui-monsters = { path = "game/monster-match/ui/monsters.html" }
 monster-art = { path = "game/monster-match/assets/textures/monsters.png", sprite_filter = "linear" }
@@ -189,6 +684,24 @@ monster-swap = { path = "game/monster-match/assets/audio/monster-swap.wav" }
 monster-nope = { path = "game/monster-match/assets/audio/monster-nope.wav" }
 monster-win = { path = "game/monster-match/assets/audio/monster-win.wav" }
 monster-lose = { path = "game/monster-match/assets/audio/monster-lose.wav" }
+# parallel-parking
+ui-parking = { path = "game/parallel-parking/ui/parking.html" }
+parking-car = { path = "game/parallel-parking/assets/models/parking-car.rgm" }
+parking-car-open = { path = "game/parallel-parking/assets/models/parking-car-open.rgm" }
+parking-wheel = { path = "game/parallel-parking/assets/models/parking-wheel.rgm" }
+parking-street = { path = "game/parallel-parking/assets/models/parking-street.rgm" }
+parking-walls = { path = "game/parallel-parking/assets/models/parking-walls.rgm" }
+parking-ramp = { path = "game/parallel-parking/assets/models/parking-ramp.rgm" }
+parking-crash = { path = "game/parallel-parking/assets/audio/parking-crash.wav" }
+parking-engine-0 = { path = "game/parallel-parking/assets/audio/parking-engine-0.wav" }
+parking-engine-1 = { path = "game/parallel-parking/assets/audio/parking-engine-1.wav" }
+parking-engine-2 = { path = "game/parallel-parking/assets/audio/parking-engine-2.wav" }
+parking-engine-3 = { path = "game/parallel-parking/assets/audio/parking-engine-3.wav" }
+parking-engine-4 = { path = "game/parallel-parking/assets/audio/parking-engine-4.wav" }
+parking-engine-5 = { path = "game/parallel-parking/assets/audio/parking-engine-5.wav" }
+parking-engine-6 = { path = "game/parallel-parking/assets/audio/parking-engine-6.wav" }
+parking-engine-7 = { path = "game/parallel-parking/assets/audio/parking-engine-7.wav" }
+parking-engine-8 = { path = "game/parallel-parking/assets/audio/parking-engine-8.wav" }
 # sunwake
 terrace = { path = "game/sunwake/assets/models/terrace.rgm" }
 dawn = { path = "game/sunwake/assets/models/dawn.rgm" }
@@ -304,7 +817,6 @@ bullseye-0 = { path = "game/target-run/assets/models/bullseye-0.rgm" }
 bullseye-1 = { path = "game/target-run/assets/models/bullseye-1.rgm" }
 bullseye-2 = { path = "game/target-run/assets/models/bullseye-2.rgm" }
 bullseye-3 = { path = "game/target-run/assets/models/bullseye-3.rgm" }
-obstacle-cloud = { path = "game/target-run/assets/models/obstacle-cloud.rgm" }
 obstacle-plank = { path = "game/target-run/assets/models/obstacle-plank.rgm" }
 obstacle-tree = { path = "game/target-run/assets/models/obstacle-tree.rgm" }
 obstacle-wagon = { path = "game/target-run/assets/models/obstacle-wagon.rgm" }
@@ -497,9 +1009,6 @@ wood = { path = "game/shared/assets/audio/wood.wav" }
 splat = { path = "game/shared/assets/audio/splat.wav" }
 blast = { path = "game/shared/assets/audio/blast.wav" }
 zap = { path = "game/shared/assets/audio/zap.wav" }
-horn = { path = "game/shared/assets/audio/horn.wav" }
-siren = { path = "game/shared/assets/audio/siren.wav" }
-whistle = { path = "game/shared/assets/audio/whistle.wav" }
 water-sound = { path = "game/shared/assets/audio/water.wav" }
 caw = { path = "game/shared/assets/audio/caw.wav" }
 boom = { path = "game/shared/assets/audio/boom.wav" }
@@ -631,7 +1140,6 @@ isle-platform = { path = "game/lantern-isles/assets/models/isle-platform.rgm" }
 isle-rock = { path = "game/lantern-isles/assets/models/isle-rock.rgm" }
 isle-ruins = { path = "game/lantern-isles/assets/models/isle-ruins.rgm" }
 isle-small = { path = "game/lantern-isles/assets/models/isle-small.rgm" }
-isle-steps = { path = "game/lantern-isles/assets/models/isle-steps.rgm" }
 isle-tree = { path = "game/lantern-isles/assets/models/isle-tree.rgm" }
 lantern-off = { path = "game/lantern-isles/assets/models/lantern-off.rgm" }
 lantern-on = { path = "game/lantern-isles/assets/models/lantern-on.rgm" }
@@ -640,6 +1148,8 @@ lighthouse-lit = { path = "game/lantern-isles/assets/models/lighthouse-lit.rgm" 
 spring = { path = "game/lantern-isles/assets/models/spring.rgm" }
 # Shared character and world meshes
 key = { path = "game/shared/assets/models/key.rgm" }
+jewel = { path = "game/shared/assets/models/jewel.rgm" }
+heart = { path = "game/shared/assets/models/heart.rgm" }
 shade = { path = "game/shared/assets/models/shade.rgm" }
 ridge-0 = { path = "game/mesa-karts/assets/models/ridge-0.rgm" }
 ridge-1 = { path = "game/mesa-karts/assets/models/ridge-1.rgm" }
@@ -711,20 +1221,29 @@ step-crumble = { path = "game/sky-steps/assets/models/step-crumble.rgm" }
 step-blink = { path = "game/sky-steps/assets/models/step-blink.rgm" }
 step-flag-0 = { path = "game/sky-steps/assets/models/step-flag-0.rgm" }
 step-flag-1 = { path = "game/sky-steps/assets/models/step-flag-1.rgm" }
-step-gem = { path = "game/sky-steps/assets/models/step-gem.rgm" }
-step-bird-0 = { path = "game/sky-steps/assets/models/step-bird-0.rgm" }
-step-bird-1 = { path = "game/sky-steps/assets/models/step-bird-1.rgm" }
+step-bee-0 = { path = "game/sky-steps/assets/models/step-bee-0.rgm" }
+step-bee-1 = { path = "game/sky-steps/assets/models/step-bee-1.rgm" }
+step-bee-2 = { path = "game/sky-steps/assets/models/step-bee-2.rgm" }
+step-bee-3 = { path = "game/sky-steps/assets/models/step-bee-3.rgm" }
 grove-0 = { path = "game/grove-quest/assets/models/grove-0.rgm" }
 grove-1 = { path = "game/grove-quest/assets/models/grove-1.rgm" }
 grove-2 = { path = "game/grove-quest/assets/models/grove-2.rgm" }
 grove-slime-0 = { path = "game/grove-quest/assets/models/grove-slime-0.rgm" }
 grove-slime-1 = { path = "game/grove-quest/assets/models/grove-slime-1.rgm" }
+grove-slime-2 = { path = "game/grove-quest/assets/models/grove-slime-2.rgm" }
+grove-slime-3 = { path = "game/grove-quest/assets/models/grove-slime-3.rgm" }
 grove-red-0 = { path = "game/grove-quest/assets/models/grove-red-0.rgm" }
 grove-red-1 = { path = "game/grove-quest/assets/models/grove-red-1.rgm" }
+grove-red-2 = { path = "game/grove-quest/assets/models/grove-red-2.rgm" }
+grove-red-3 = { path = "game/grove-quest/assets/models/grove-red-3.rgm" }
 grove-guard-0 = { path = "game/grove-quest/assets/models/grove-guard-0.rgm" }
 grove-guard-1 = { path = "game/grove-quest/assets/models/grove-guard-1.rgm" }
+grove-guard-2 = { path = "game/grove-quest/assets/models/grove-guard-2.rgm" }
+grove-guard-3 = { path = "game/grove-quest/assets/models/grove-guard-3.rgm" }
 grove-king-0 = { path = "game/grove-quest/assets/models/grove-king-0.rgm" }
 grove-king-1 = { path = "game/grove-quest/assets/models/grove-king-1.rgm" }
+grove-king-2 = { path = "game/grove-quest/assets/models/grove-king-2.rgm" }
+grove-king-3 = { path = "game/grove-quest/assets/models/grove-king-3.rgm" }
 grove-thrower-0 = { path = "game/grove-quest/assets/models/grove-thrower-0.rgm" }
 grove-thrower-1 = { path = "game/grove-quest/assets/models/grove-thrower-1.rgm" }
 grove-chest-0 = { path = "game/grove-quest/assets/models/grove-chest-0.rgm" }
@@ -765,6 +1284,10 @@ bus = { path = "game/crosswalk-city/assets/models/bus.rgm" }
 car-a = { path = "game/crosswalk-city/assets/models/car-a.rgm" }
 car-b = { path = "game/crosswalk-city/assets/models/car-b.rgm" }
 car-c = { path = "game/crosswalk-city/assets/models/car-c.rgm" }
+car-d = { path = "game/crosswalk-city/assets/models/car-d.rgm" }
+car-e = { path = "game/crosswalk-city/assets/models/car-e.rgm" }
+car-f = { path = "game/crosswalk-city/assets/models/car-f.rgm" }
+car-police = { path = "game/crosswalk-city/assets/models/car-police.rgm" }
 car-taxi = { path = "game/crosswalk-city/assets/models/car-taxi.rgm" }
 city-bench = { path = "game/crosswalk-city/assets/models/city-bench.rgm" }
 city-building-a = { path = "game/crosswalk-city/assets/models/city-building-a.rgm" }
@@ -776,7 +1299,10 @@ city-building-f = { path = "game/crosswalk-city/assets/models/city-building-f.rg
 city-bus-stop = { path = "game/crosswalk-city/assets/models/city-bus-stop.rgm" }
 city-crossing = { path = "game/crosswalk-city/assets/models/city-crossing.rgm" }
 city-kiosk = { path = "game/crosswalk-city/assets/models/city-kiosk.rgm" }
-city-lamp = { path = "game/crosswalk-city/assets/models/city-lamp.rgm" }
+city-lamp-east = { path = "game/crosswalk-city/assets/models/city-lamp-east.rgm" }
+city-lamp-west = { path = "game/crosswalk-city/assets/models/city-lamp-west.rgm" }
+city-lamp-south = { path = "game/crosswalk-city/assets/models/city-lamp-south.rgm" }
+city-lamp-north = { path = "game/crosswalk-city/assets/models/city-lamp-north.rgm" }
 city-plaza = { path = "game/crosswalk-city/assets/models/city-plaza.rgm" }
 city-signal-red = { path = "game/crosswalk-city/assets/models/city-signal-red.rgm" }
 city-signal-amber = { path = "game/crosswalk-city/assets/models/city-signal-amber.rgm" }
@@ -785,102 +1311,162 @@ city-signal-walk = { path = "game/crosswalk-city/assets/models/city-signal-walk.
 city-street-x = { path = "game/crosswalk-city/assets/models/city-street-x.rgm" }
 city-street = { path = "game/crosswalk-city/assets/models/city-street.rgm" }
 city-tree = { path = "game/crosswalk-city/assets/models/city-tree.rgm" }
-walker-a-0 = { path = "game/crosswalk-city/assets/models/walker-a-0.rgm" }
-walker-a-1 = { path = "game/crosswalk-city/assets/models/walker-a-1.rgm" }
-walker-a-2 = { path = "game/crosswalk-city/assets/models/walker-a-2.rgm" }
-walker-a-3 = { path = "game/crosswalk-city/assets/models/walker-a-3.rgm" }
-walker-a-4 = { path = "game/crosswalk-city/assets/models/walker-a-4.rgm" }
-walker-a-5 = { path = "game/crosswalk-city/assets/models/walker-a-5.rgm" }
-walker-a-6 = { path = "game/crosswalk-city/assets/models/walker-a-6.rgm" }
-walker-a-7 = { path = "game/crosswalk-city/assets/models/walker-a-7.rgm" }
-walker-a-far-0 = { path = "game/crosswalk-city/assets/models/walker-a-far-0.rgm" }
-walker-a-far-1 = { path = "game/crosswalk-city/assets/models/walker-a-far-1.rgm" }
-walker-a-far-2 = { path = "game/crosswalk-city/assets/models/walker-a-far-2.rgm" }
-walker-a-far-3 = { path = "game/crosswalk-city/assets/models/walker-a-far-3.rgm" }
-walker-b-0 = { path = "game/crosswalk-city/assets/models/walker-b-0.rgm" }
-walker-b-1 = { path = "game/crosswalk-city/assets/models/walker-b-1.rgm" }
-walker-b-2 = { path = "game/crosswalk-city/assets/models/walker-b-2.rgm" }
-walker-b-3 = { path = "game/crosswalk-city/assets/models/walker-b-3.rgm" }
-walker-b-4 = { path = "game/crosswalk-city/assets/models/walker-b-4.rgm" }
-walker-b-5 = { path = "game/crosswalk-city/assets/models/walker-b-5.rgm" }
-walker-b-6 = { path = "game/crosswalk-city/assets/models/walker-b-6.rgm" }
-walker-b-7 = { path = "game/crosswalk-city/assets/models/walker-b-7.rgm" }
-walker-b-far-0 = { path = "game/crosswalk-city/assets/models/walker-b-far-0.rgm" }
-walker-b-far-1 = { path = "game/crosswalk-city/assets/models/walker-b-far-1.rgm" }
-walker-b-far-2 = { path = "game/crosswalk-city/assets/models/walker-b-far-2.rgm" }
-walker-b-far-3 = { path = "game/crosswalk-city/assets/models/walker-b-far-3.rgm" }
-walker-c-0 = { path = "game/crosswalk-city/assets/models/walker-c-0.rgm" }
-walker-c-1 = { path = "game/crosswalk-city/assets/models/walker-c-1.rgm" }
-walker-c-2 = { path = "game/crosswalk-city/assets/models/walker-c-2.rgm" }
-walker-c-3 = { path = "game/crosswalk-city/assets/models/walker-c-3.rgm" }
-walker-c-4 = { path = "game/crosswalk-city/assets/models/walker-c-4.rgm" }
-walker-c-5 = { path = "game/crosswalk-city/assets/models/walker-c-5.rgm" }
-walker-c-6 = { path = "game/crosswalk-city/assets/models/walker-c-6.rgm" }
-walker-c-7 = { path = "game/crosswalk-city/assets/models/walker-c-7.rgm" }
-walker-c-far-0 = { path = "game/crosswalk-city/assets/models/walker-c-far-0.rgm" }
-walker-c-far-1 = { path = "game/crosswalk-city/assets/models/walker-c-far-1.rgm" }
-walker-c-far-2 = { path = "game/crosswalk-city/assets/models/walker-c-far-2.rgm" }
-walker-c-far-3 = { path = "game/crosswalk-city/assets/models/walker-c-far-3.rgm" }
-walker-d-0 = { path = "game/crosswalk-city/assets/models/walker-d-0.rgm" }
-walker-d-1 = { path = "game/crosswalk-city/assets/models/walker-d-1.rgm" }
-walker-d-2 = { path = "game/crosswalk-city/assets/models/walker-d-2.rgm" }
-walker-d-3 = { path = "game/crosswalk-city/assets/models/walker-d-3.rgm" }
-walker-d-4 = { path = "game/crosswalk-city/assets/models/walker-d-4.rgm" }
-walker-d-5 = { path = "game/crosswalk-city/assets/models/walker-d-5.rgm" }
-walker-d-6 = { path = "game/crosswalk-city/assets/models/walker-d-6.rgm" }
-walker-d-7 = { path = "game/crosswalk-city/assets/models/walker-d-7.rgm" }
-walker-d-far-0 = { path = "game/crosswalk-city/assets/models/walker-d-far-0.rgm" }
-walker-d-far-1 = { path = "game/crosswalk-city/assets/models/walker-d-far-1.rgm" }
-walker-d-far-2 = { path = "game/crosswalk-city/assets/models/walker-d-far-2.rgm" }
-walker-d-far-3 = { path = "game/crosswalk-city/assets/models/walker-d-far-3.rgm" }
-walker-e-0 = { path = "game/crosswalk-city/assets/models/walker-e-0.rgm" }
-walker-e-1 = { path = "game/crosswalk-city/assets/models/walker-e-1.rgm" }
-walker-e-2 = { path = "game/crosswalk-city/assets/models/walker-e-2.rgm" }
-walker-e-3 = { path = "game/crosswalk-city/assets/models/walker-e-3.rgm" }
-walker-e-4 = { path = "game/crosswalk-city/assets/models/walker-e-4.rgm" }
-walker-e-5 = { path = "game/crosswalk-city/assets/models/walker-e-5.rgm" }
-walker-e-6 = { path = "game/crosswalk-city/assets/models/walker-e-6.rgm" }
-walker-e-7 = { path = "game/crosswalk-city/assets/models/walker-e-7.rgm" }
-walker-e-far-0 = { path = "game/crosswalk-city/assets/models/walker-e-far-0.rgm" }
-walker-e-far-1 = { path = "game/crosswalk-city/assets/models/walker-e-far-1.rgm" }
-walker-e-far-2 = { path = "game/crosswalk-city/assets/models/walker-e-far-2.rgm" }
-walker-e-far-3 = { path = "game/crosswalk-city/assets/models/walker-e-far-3.rgm" }
-walker-f-0 = { path = "game/crosswalk-city/assets/models/walker-f-0.rgm" }
-walker-f-1 = { path = "game/crosswalk-city/assets/models/walker-f-1.rgm" }
-walker-f-2 = { path = "game/crosswalk-city/assets/models/walker-f-2.rgm" }
-walker-f-3 = { path = "game/crosswalk-city/assets/models/walker-f-3.rgm" }
-walker-f-4 = { path = "game/crosswalk-city/assets/models/walker-f-4.rgm" }
-walker-f-5 = { path = "game/crosswalk-city/assets/models/walker-f-5.rgm" }
-walker-f-6 = { path = "game/crosswalk-city/assets/models/walker-f-6.rgm" }
-walker-f-7 = { path = "game/crosswalk-city/assets/models/walker-f-7.rgm" }
-walker-f-far-0 = { path = "game/crosswalk-city/assets/models/walker-f-far-0.rgm" }
-walker-f-far-1 = { path = "game/crosswalk-city/assets/models/walker-f-far-1.rgm" }
-walker-f-far-2 = { path = "game/crosswalk-city/assets/models/walker-f-far-2.rgm" }
-walker-f-far-3 = { path = "game/crosswalk-city/assets/models/walker-f-far-3.rgm" }
-walker-g-0 = { path = "game/crosswalk-city/assets/models/walker-g-0.rgm" }
-walker-g-1 = { path = "game/crosswalk-city/assets/models/walker-g-1.rgm" }
-walker-g-2 = { path = "game/crosswalk-city/assets/models/walker-g-2.rgm" }
-walker-g-3 = { path = "game/crosswalk-city/assets/models/walker-g-3.rgm" }
-walker-g-4 = { path = "game/crosswalk-city/assets/models/walker-g-4.rgm" }
-walker-g-5 = { path = "game/crosswalk-city/assets/models/walker-g-5.rgm" }
-walker-g-6 = { path = "game/crosswalk-city/assets/models/walker-g-6.rgm" }
-walker-g-7 = { path = "game/crosswalk-city/assets/models/walker-g-7.rgm" }
-walker-g-far-0 = { path = "game/crosswalk-city/assets/models/walker-g-far-0.rgm" }
-walker-g-far-1 = { path = "game/crosswalk-city/assets/models/walker-g-far-1.rgm" }
-walker-g-far-2 = { path = "game/crosswalk-city/assets/models/walker-g-far-2.rgm" }
-walker-g-far-3 = { path = "game/crosswalk-city/assets/models/walker-g-far-3.rgm" }
-walker-h-0 = { path = "game/crosswalk-city/assets/models/walker-h-0.rgm" }
-walker-h-1 = { path = "game/crosswalk-city/assets/models/walker-h-1.rgm" }
-walker-h-2 = { path = "game/crosswalk-city/assets/models/walker-h-2.rgm" }
-walker-h-3 = { path = "game/crosswalk-city/assets/models/walker-h-3.rgm" }
-walker-h-4 = { path = "game/crosswalk-city/assets/models/walker-h-4.rgm" }
-walker-h-5 = { path = "game/crosswalk-city/assets/models/walker-h-5.rgm" }
-walker-h-6 = { path = "game/crosswalk-city/assets/models/walker-h-6.rgm" }
-walker-h-7 = { path = "game/crosswalk-city/assets/models/walker-h-7.rgm" }
-walker-h-far-0 = { path = "game/crosswalk-city/assets/models/walker-h-far-0.rgm" }
-walker-h-far-1 = { path = "game/crosswalk-city/assets/models/walker-h-far-1.rgm" }
-walker-h-far-2 = { path = "game/crosswalk-city/assets/models/walker-h-far-2.rgm" }
-walker-h-far-3 = { path = "game/crosswalk-city/assets/models/walker-h-far-3.rgm" }
+walker-0-0 = { path = "game/crosswalk-city/assets/models/walker-0-0.rgm" }
+walker-0-1 = { path = "game/crosswalk-city/assets/models/walker-0-1.rgm" }
+walker-0-2 = { path = "game/crosswalk-city/assets/models/walker-0-2.rgm" }
+walker-0-3 = { path = "game/crosswalk-city/assets/models/walker-0-3.rgm" }
+walker-0-4 = { path = "game/crosswalk-city/assets/models/walker-0-4.rgm" }
+walker-0-5 = { path = "game/crosswalk-city/assets/models/walker-0-5.rgm" }
+walker-0-6 = { path = "game/crosswalk-city/assets/models/walker-0-6.rgm" }
+walker-0-7 = { path = "game/crosswalk-city/assets/models/walker-0-7.rgm" }
+walker-0-far-0 = { path = "game/crosswalk-city/assets/models/walker-0-far-0.rgm" }
+walker-0-far-1 = { path = "game/crosswalk-city/assets/models/walker-0-far-1.rgm" }
+walker-0-far-2 = { path = "game/crosswalk-city/assets/models/walker-0-far-2.rgm" }
+walker-0-far-3 = { path = "game/crosswalk-city/assets/models/walker-0-far-3.rgm" }
+walker-1-0 = { path = "game/crosswalk-city/assets/models/walker-1-0.rgm" }
+walker-1-1 = { path = "game/crosswalk-city/assets/models/walker-1-1.rgm" }
+walker-1-2 = { path = "game/crosswalk-city/assets/models/walker-1-2.rgm" }
+walker-1-3 = { path = "game/crosswalk-city/assets/models/walker-1-3.rgm" }
+walker-1-4 = { path = "game/crosswalk-city/assets/models/walker-1-4.rgm" }
+walker-1-5 = { path = "game/crosswalk-city/assets/models/walker-1-5.rgm" }
+walker-1-6 = { path = "game/crosswalk-city/assets/models/walker-1-6.rgm" }
+walker-1-7 = { path = "game/crosswalk-city/assets/models/walker-1-7.rgm" }
+walker-1-far-0 = { path = "game/crosswalk-city/assets/models/walker-1-far-0.rgm" }
+walker-1-far-1 = { path = "game/crosswalk-city/assets/models/walker-1-far-1.rgm" }
+walker-1-far-2 = { path = "game/crosswalk-city/assets/models/walker-1-far-2.rgm" }
+walker-1-far-3 = { path = "game/crosswalk-city/assets/models/walker-1-far-3.rgm" }
+walker-2-0 = { path = "game/crosswalk-city/assets/models/walker-2-0.rgm" }
+walker-2-1 = { path = "game/crosswalk-city/assets/models/walker-2-1.rgm" }
+walker-2-2 = { path = "game/crosswalk-city/assets/models/walker-2-2.rgm" }
+walker-2-3 = { path = "game/crosswalk-city/assets/models/walker-2-3.rgm" }
+walker-2-4 = { path = "game/crosswalk-city/assets/models/walker-2-4.rgm" }
+walker-2-5 = { path = "game/crosswalk-city/assets/models/walker-2-5.rgm" }
+walker-2-6 = { path = "game/crosswalk-city/assets/models/walker-2-6.rgm" }
+walker-2-7 = { path = "game/crosswalk-city/assets/models/walker-2-7.rgm" }
+walker-2-far-0 = { path = "game/crosswalk-city/assets/models/walker-2-far-0.rgm" }
+walker-2-far-1 = { path = "game/crosswalk-city/assets/models/walker-2-far-1.rgm" }
+walker-2-far-2 = { path = "game/crosswalk-city/assets/models/walker-2-far-2.rgm" }
+walker-2-far-3 = { path = "game/crosswalk-city/assets/models/walker-2-far-3.rgm" }
+walker-3-0 = { path = "game/crosswalk-city/assets/models/walker-3-0.rgm" }
+walker-3-1 = { path = "game/crosswalk-city/assets/models/walker-3-1.rgm" }
+walker-3-2 = { path = "game/crosswalk-city/assets/models/walker-3-2.rgm" }
+walker-3-3 = { path = "game/crosswalk-city/assets/models/walker-3-3.rgm" }
+walker-3-4 = { path = "game/crosswalk-city/assets/models/walker-3-4.rgm" }
+walker-3-5 = { path = "game/crosswalk-city/assets/models/walker-3-5.rgm" }
+walker-3-6 = { path = "game/crosswalk-city/assets/models/walker-3-6.rgm" }
+walker-3-7 = { path = "game/crosswalk-city/assets/models/walker-3-7.rgm" }
+walker-3-far-0 = { path = "game/crosswalk-city/assets/models/walker-3-far-0.rgm" }
+walker-3-far-1 = { path = "game/crosswalk-city/assets/models/walker-3-far-1.rgm" }
+walker-3-far-2 = { path = "game/crosswalk-city/assets/models/walker-3-far-2.rgm" }
+walker-3-far-3 = { path = "game/crosswalk-city/assets/models/walker-3-far-3.rgm" }
+walker-4-0 = { path = "game/crosswalk-city/assets/models/walker-4-0.rgm" }
+walker-4-1 = { path = "game/crosswalk-city/assets/models/walker-4-1.rgm" }
+walker-4-2 = { path = "game/crosswalk-city/assets/models/walker-4-2.rgm" }
+walker-4-3 = { path = "game/crosswalk-city/assets/models/walker-4-3.rgm" }
+walker-4-4 = { path = "game/crosswalk-city/assets/models/walker-4-4.rgm" }
+walker-4-5 = { path = "game/crosswalk-city/assets/models/walker-4-5.rgm" }
+walker-4-6 = { path = "game/crosswalk-city/assets/models/walker-4-6.rgm" }
+walker-4-7 = { path = "game/crosswalk-city/assets/models/walker-4-7.rgm" }
+walker-4-far-0 = { path = "game/crosswalk-city/assets/models/walker-4-far-0.rgm" }
+walker-4-far-1 = { path = "game/crosswalk-city/assets/models/walker-4-far-1.rgm" }
+walker-4-far-2 = { path = "game/crosswalk-city/assets/models/walker-4-far-2.rgm" }
+walker-4-far-3 = { path = "game/crosswalk-city/assets/models/walker-4-far-3.rgm" }
+walker-5-0 = { path = "game/crosswalk-city/assets/models/walker-5-0.rgm" }
+walker-5-1 = { path = "game/crosswalk-city/assets/models/walker-5-1.rgm" }
+walker-5-2 = { path = "game/crosswalk-city/assets/models/walker-5-2.rgm" }
+walker-5-3 = { path = "game/crosswalk-city/assets/models/walker-5-3.rgm" }
+walker-5-4 = { path = "game/crosswalk-city/assets/models/walker-5-4.rgm" }
+walker-5-5 = { path = "game/crosswalk-city/assets/models/walker-5-5.rgm" }
+walker-5-6 = { path = "game/crosswalk-city/assets/models/walker-5-6.rgm" }
+walker-5-7 = { path = "game/crosswalk-city/assets/models/walker-5-7.rgm" }
+walker-5-far-0 = { path = "game/crosswalk-city/assets/models/walker-5-far-0.rgm" }
+walker-5-far-1 = { path = "game/crosswalk-city/assets/models/walker-5-far-1.rgm" }
+walker-5-far-2 = { path = "game/crosswalk-city/assets/models/walker-5-far-2.rgm" }
+walker-5-far-3 = { path = "game/crosswalk-city/assets/models/walker-5-far-3.rgm" }
+walker-6-0 = { path = "game/crosswalk-city/assets/models/walker-6-0.rgm" }
+walker-6-1 = { path = "game/crosswalk-city/assets/models/walker-6-1.rgm" }
+walker-6-2 = { path = "game/crosswalk-city/assets/models/walker-6-2.rgm" }
+walker-6-3 = { path = "game/crosswalk-city/assets/models/walker-6-3.rgm" }
+walker-6-4 = { path = "game/crosswalk-city/assets/models/walker-6-4.rgm" }
+walker-6-5 = { path = "game/crosswalk-city/assets/models/walker-6-5.rgm" }
+walker-6-6 = { path = "game/crosswalk-city/assets/models/walker-6-6.rgm" }
+walker-6-7 = { path = "game/crosswalk-city/assets/models/walker-6-7.rgm" }
+walker-6-far-0 = { path = "game/crosswalk-city/assets/models/walker-6-far-0.rgm" }
+walker-6-far-1 = { path = "game/crosswalk-city/assets/models/walker-6-far-1.rgm" }
+walker-6-far-2 = { path = "game/crosswalk-city/assets/models/walker-6-far-2.rgm" }
+walker-6-far-3 = { path = "game/crosswalk-city/assets/models/walker-6-far-3.rgm" }
+walker-7-0 = { path = "game/crosswalk-city/assets/models/walker-7-0.rgm" }
+walker-7-1 = { path = "game/crosswalk-city/assets/models/walker-7-1.rgm" }
+walker-7-2 = { path = "game/crosswalk-city/assets/models/walker-7-2.rgm" }
+walker-7-3 = { path = "game/crosswalk-city/assets/models/walker-7-3.rgm" }
+walker-7-4 = { path = "game/crosswalk-city/assets/models/walker-7-4.rgm" }
+walker-7-5 = { path = "game/crosswalk-city/assets/models/walker-7-5.rgm" }
+walker-7-6 = { path = "game/crosswalk-city/assets/models/walker-7-6.rgm" }
+walker-7-7 = { path = "game/crosswalk-city/assets/models/walker-7-7.rgm" }
+walker-7-far-0 = { path = "game/crosswalk-city/assets/models/walker-7-far-0.rgm" }
+walker-7-far-1 = { path = "game/crosswalk-city/assets/models/walker-7-far-1.rgm" }
+walker-7-far-2 = { path = "game/crosswalk-city/assets/models/walker-7-far-2.rgm" }
+walker-7-far-3 = { path = "game/crosswalk-city/assets/models/walker-7-far-3.rgm" }
+walker-8-0 = { path = "game/crosswalk-city/assets/models/walker-8-0.rgm" }
+walker-8-1 = { path = "game/crosswalk-city/assets/models/walker-8-1.rgm" }
+walker-8-2 = { path = "game/crosswalk-city/assets/models/walker-8-2.rgm" }
+walker-8-3 = { path = "game/crosswalk-city/assets/models/walker-8-3.rgm" }
+walker-8-4 = { path = "game/crosswalk-city/assets/models/walker-8-4.rgm" }
+walker-8-5 = { path = "game/crosswalk-city/assets/models/walker-8-5.rgm" }
+walker-8-6 = { path = "game/crosswalk-city/assets/models/walker-8-6.rgm" }
+walker-8-7 = { path = "game/crosswalk-city/assets/models/walker-8-7.rgm" }
+walker-8-far-0 = { path = "game/crosswalk-city/assets/models/walker-8-far-0.rgm" }
+walker-8-far-1 = { path = "game/crosswalk-city/assets/models/walker-8-far-1.rgm" }
+walker-8-far-2 = { path = "game/crosswalk-city/assets/models/walker-8-far-2.rgm" }
+walker-8-far-3 = { path = "game/crosswalk-city/assets/models/walker-8-far-3.rgm" }
+walker-9-0 = { path = "game/crosswalk-city/assets/models/walker-9-0.rgm" }
+walker-9-1 = { path = "game/crosswalk-city/assets/models/walker-9-1.rgm" }
+walker-9-2 = { path = "game/crosswalk-city/assets/models/walker-9-2.rgm" }
+walker-9-3 = { path = "game/crosswalk-city/assets/models/walker-9-3.rgm" }
+walker-9-4 = { path = "game/crosswalk-city/assets/models/walker-9-4.rgm" }
+walker-9-5 = { path = "game/crosswalk-city/assets/models/walker-9-5.rgm" }
+walker-9-6 = { path = "game/crosswalk-city/assets/models/walker-9-6.rgm" }
+walker-9-7 = { path = "game/crosswalk-city/assets/models/walker-9-7.rgm" }
+walker-9-far-0 = { path = "game/crosswalk-city/assets/models/walker-9-far-0.rgm" }
+walker-9-far-1 = { path = "game/crosswalk-city/assets/models/walker-9-far-1.rgm" }
+walker-9-far-2 = { path = "game/crosswalk-city/assets/models/walker-9-far-2.rgm" }
+walker-9-far-3 = { path = "game/crosswalk-city/assets/models/walker-9-far-3.rgm" }
+walker-10-0 = { path = "game/crosswalk-city/assets/models/walker-10-0.rgm" }
+walker-10-1 = { path = "game/crosswalk-city/assets/models/walker-10-1.rgm" }
+walker-10-2 = { path = "game/crosswalk-city/assets/models/walker-10-2.rgm" }
+walker-10-3 = { path = "game/crosswalk-city/assets/models/walker-10-3.rgm" }
+walker-10-4 = { path = "game/crosswalk-city/assets/models/walker-10-4.rgm" }
+walker-10-5 = { path = "game/crosswalk-city/assets/models/walker-10-5.rgm" }
+walker-10-6 = { path = "game/crosswalk-city/assets/models/walker-10-6.rgm" }
+walker-10-7 = { path = "game/crosswalk-city/assets/models/walker-10-7.rgm" }
+walker-10-far-0 = { path = "game/crosswalk-city/assets/models/walker-10-far-0.rgm" }
+walker-10-far-1 = { path = "game/crosswalk-city/assets/models/walker-10-far-1.rgm" }
+walker-10-far-2 = { path = "game/crosswalk-city/assets/models/walker-10-far-2.rgm" }
+walker-10-far-3 = { path = "game/crosswalk-city/assets/models/walker-10-far-3.rgm" }
+walker-11-0 = { path = "game/crosswalk-city/assets/models/walker-11-0.rgm" }
+walker-11-1 = { path = "game/crosswalk-city/assets/models/walker-11-1.rgm" }
+walker-11-2 = { path = "game/crosswalk-city/assets/models/walker-11-2.rgm" }
+walker-11-3 = { path = "game/crosswalk-city/assets/models/walker-11-3.rgm" }
+walker-11-4 = { path = "game/crosswalk-city/assets/models/walker-11-4.rgm" }
+walker-11-5 = { path = "game/crosswalk-city/assets/models/walker-11-5.rgm" }
+walker-11-6 = { path = "game/crosswalk-city/assets/models/walker-11-6.rgm" }
+walker-11-7 = { path = "game/crosswalk-city/assets/models/walker-11-7.rgm" }
+walker-11-far-0 = { path = "game/crosswalk-city/assets/models/walker-11-far-0.rgm" }
+walker-11-far-1 = { path = "game/crosswalk-city/assets/models/walker-11-far-1.rgm" }
+walker-11-far-2 = { path = "game/crosswalk-city/assets/models/walker-11-far-2.rgm" }
+walker-11-far-3 = { path = "game/crosswalk-city/assets/models/walker-11-far-3.rgm" }
+walker-12-0 = { path = "game/crosswalk-city/assets/models/walker-12-0.rgm" }
+walker-12-1 = { path = "game/crosswalk-city/assets/models/walker-12-1.rgm" }
+walker-12-2 = { path = "game/crosswalk-city/assets/models/walker-12-2.rgm" }
+walker-12-3 = { path = "game/crosswalk-city/assets/models/walker-12-3.rgm" }
+walker-12-4 = { path = "game/crosswalk-city/assets/models/walker-12-4.rgm" }
+walker-12-5 = { path = "game/crosswalk-city/assets/models/walker-12-5.rgm" }
+walker-12-6 = { path = "game/crosswalk-city/assets/models/walker-12-6.rgm" }
+walker-12-7 = { path = "game/crosswalk-city/assets/models/walker-12-7.rgm" }
+walker-12-far-0 = { path = "game/crosswalk-city/assets/models/walker-12-far-0.rgm" }
+walker-12-far-1 = { path = "game/crosswalk-city/assets/models/walker-12-far-1.rgm" }
+walker-12-far-2 = { path = "game/crosswalk-city/assets/models/walker-12-far-2.rgm" }
+walker-12-far-3 = { path = "game/crosswalk-city/assets/models/walker-12-far-3.rgm" }
 ui-city = { path = "game/crosswalk-city/ui/city.html" }
 
 # Recorded effects and scores. See sounds.md and audio.md.
@@ -892,7 +1478,6 @@ plant-seed = { path = "game/pocket-orchard/assets/audio/plant-seed.wav" }
 sale = { path = "game/pocket-orchard/assets/audio/sale.wav" }
 water-short = { path = "game/pocket-orchard/assets/audio/water-short.wav" }
 menu-tick = { path = "game/menu/assets/audio/menu-tick.wav" }
-relay = { path = "game/crosswalk-city/assets/audio/relay.wav" }
 grass-a = { path = "game/shared/assets/audio/grass-a.wav" }
 grass-b = { path = "game/shared/assets/audio/grass-b.wav" }
 grass-c = { path = "game/shared/assets/audio/grass-c.wav" }
@@ -940,6 +1525,7 @@ music-drive = { path = "game/pine-circuit/assets/audio/music-drive.wav" }
 music-quest = { path = "game/foxglove/assets/audio/music-quest.wav" }
 music-leap = { path = "game/sky-steps/assets/audio/music-leap.wav" }
 music-kart = { path = "game/mesa-karts/assets/audio/music-kart.wav" }
+music-parking = { path = "game/parallel-parking/assets/audio/music-parking.wav" }
 music-grove = { path = "game/grove-quest/assets/audio/music-grove.wav" }
 music-isles = { path = "game/lantern-isles/assets/audio/music-isles.wav" }
 music-depths = { path = "game/ember-depths/assets/audio/music-depths.wav" }
@@ -1023,7 +1609,7 @@ id = "gallery-menu"
 crate = "game/menu/gameplay"
 interface = "v1"
 state_version = 1
-scenes = ["menu", "settings"]
+scenes = ["menu", "settings", "credits"]
 capabilities = ["checkpoint", "presentation", "scene-state"]
 
 [[modules]]
@@ -1160,4 +1746,20 @@ crate = "game/monster-match/gameplay"
 interface = "v1"
 state_version = 1
 scenes = ["monsters"]
+capabilities = ["checkpoint", "presentation", "scene-state"]
+
+[[modules]]
+id = "gallery-tabletop-circuit"
+crate = "game/tabletop-circuit/gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["racers", "racers-1", "racers-2", "racers-3", "racers-4"]
+capabilities = ["checkpoint", "presentation", "scene-state"]
+
+[[modules]]
+id = "gallery-parallel-parking"
+crate = "game/parallel-parking/gameplay"
+interface = "v1"
+state_version = 1
+scenes = ["parking"]
 capabilities = ["checkpoint", "presentation", "scene-state"]

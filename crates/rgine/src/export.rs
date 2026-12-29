@@ -170,7 +170,7 @@ impl WebBuild<'_> {
         let bundle =
             cook::run_with_progress(workspace, project, rgine_runtime::CookTarget::Web, progress)?;
         let cook::Bundle {
-            stream,
+            mut stream,
             manifest,
             sources,
             report,
@@ -266,50 +266,58 @@ impl WebBuild<'_> {
             .values()
             .map(|asset| asset.path.as_str())
             .collect();
-        let mut size = 0;
+        let mut writer =
+            crate::asset_packs::PackWriter::new(project.manifest.asset_bundles.as_ref());
         let total = sources.len() as u64;
         for (path, bytes) in sources {
             progress.step("stage", files.len() as u64, total)?;
             let hash = blake3::hash(&bytes).to_hex().to_string();
             sizes.insert(path.clone(), bytes.len());
-            if let Some(media) = &mut media
+            let (address, bytes) = if let Some(media) = &mut media
                 && media_paths.contains(path.as_str())
                 && !documents.contains(&path)
             {
-                let (address, added) = media.stage(root, &bytes, &hash)?;
-                files.insert(path, address);
-                size += added;
-                continue;
-            }
-            let blob = root.join(&hash);
-            if !blob.exists() {
-                fs::write(blob, &bytes)?;
-                size += bytes.len();
-            }
-            files.insert(path, hash);
+                media.seal(&bytes, &hash)?
+            } else {
+                (hash, bytes)
+            };
+            writer.add(&path, address.clone(), bytes);
+            files.insert(path, address);
         }
-        for hash in sprite_textures.values_mut() {
-            let path = root.join(hash.as_str());
-            if media.is_some() || !path.exists() {
-                let bytes = fs::read(
-                    workspace
-                        .0
-                        .join(".rgine/cache")
-                        .join(format!("{hash}.blob")),
-                )?;
-                ensure!(
-                    blake3::hash(&bytes).to_hex().as_str() == hash,
-                    "invalid cooked sprite texture digest"
-                );
-                if let Some(media) = &mut media {
-                    let (address, added) = media.stage(root, &bytes, hash)?;
-                    *hash = address;
-                    size += added;
-                } else {
-                    fs::write(path, bytes)?;
-                }
+        for (path, hash) in &mut sprite_textures {
+            let bytes = fs::read(
+                workspace
+                    .0
+                    .join(".rgine/cache")
+                    .join(format!("{hash}.blob")),
+            )?;
+            ensure!(
+                blake3::hash(&bytes).to_hex().as_str() == hash,
+                "invalid cooked sprite texture digest"
+            );
+            let (address, bytes) = if let Some(media) = &mut media {
+                media.seal(&bytes, hash)?
+            } else {
+                (hash.clone(), bytes.into())
+            };
+            writer.add(path, address.clone(), bytes);
+            *hash = address;
+        }
+        let (packs, size) = writer.write(root, rgine_runtime::PackCompression::Web, progress)?;
+        // The loading bar counts the bytes that arrive.
+        for (path, address) in &files {
+            if let Some(slice) = packs.get(address) {
+                sizes.insert(path.clone(), usize::try_from(slice.length)?);
             }
         }
+        let startup: BTreeMap<_, _> = stream["bootstrap"]
+            .as_array()
+            .context("missing startup files")?
+            .iter()
+            .filter_map(|path| path.as_str())
+            .map(|path| (&files[path], sizes[path]))
+            .collect();
+        stream["bootstrapBytes"] = json!(startup.values().sum::<usize>());
         let artifact_engine = artifact_engine(&engine);
         let package_target = if itch { "itch-html5-zip" } else { "web-static" };
         let mut index = json!({"bundleFormat":rgine_runtime::formats::PACKAGE_FORMAT,
@@ -318,6 +326,7 @@ impl WebBuild<'_> {
         "assets":manifest.assets,"actions":manifest.actions,"parameters":manifest.parameters,"engine":artifact_engine,"saveId":manifest.save_id,
         "localization":manifest.localization,"reportEmail":manifest.report_email,
         "buildProfile":if development {"development"} else {"release"}});
+        crate::asset_packs::add_index(&mut index, packs, None);
         if let Some(distribution) = &project.manifest.distribution {
             if let Some(version) = &distribution.version {
                 index["applicationVersion"] = json!(version);

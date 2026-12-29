@@ -1,12 +1,14 @@
 /.toolchain/
 /target/
+# An old place for gallery builds. They go to target/ now.
+/play/
 # Local compatibility workbench; do not include in engine releases.
 /references/
-**/.codex/config.toml
+**/.codex/
 /.claude/settings.local.json
 /.claude/projects/
 /.claude/transcripts/
-/.codex/agents/
+/.claude/worktrees/
 **/*-rgine/
 .DS_Store
 **/.rgine/
@@ -15,3 +17,14 @@
 # Release symbol archives. Keep them with the release, not in the source tree.
 **/symbols/
 **/__pycache__/
+# Exports, bundles and logs belong in target/ or a project's .rgine/.
+*.zip
+*.bundle
+*.log
+node_modules/
+# Signing material and local secrets.
+.env
+*.jks
+*.keystore
+*.p12
+*.mobileprovision

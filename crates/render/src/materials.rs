@@ -13,7 +13,8 @@ use std::{
     task::{Context as Task, Poll, Waker},
 };
 
-type Params = [[f32; 4]; MAX_MATERIAL_PARAMS + 1];
+/// The parameters, then the pose and the rotation.
+type Params = [[f32; 4]; MAX_MATERIAL_PARAMS + 2];
 
 struct Surface {
     material: String,
@@ -495,15 +496,20 @@ impl Materials {
                 .expect("custom material surface");
             let definition = &game.project.manifest.materials[&surface.material];
             let overrides = game.frame.material_params.get(&entity.id);
-            let mut next = [[0.; 4]; MAX_MATERIAL_PARAMS + 1];
+            let mut next = [[0.; 4]; MAX_MATERIAL_PARAMS + 2];
             next[..MAX_MATERIAL_PARAMS]
                 .copy_from_slice(&custom.uniforms_with(definition, overrides));
-            let ([x, y, z], yaw) = if entity.movable {
-                game.shown_actor(entity)
+            let (([x, y, z], yaw), rotation) = if entity.movable {
+                (game.shown_actor(entity), game.shown_rotation(entity))
             } else {
-                (game.frame.scene_position(entity), 0.)
+                (
+                    (game.frame.scene_position(entity), 0.),
+                    glam::Quat::IDENTITY,
+                )
             };
             next[MAX_MATERIAL_PARAMS] = [x, y, z, (yaw % 360.).to_radians()];
+            let [x, y, z] = lod::tilt(rotation);
+            next[MAX_MATERIAL_PARAMS + 1] = [x, y, z, 0.];
             if written.as_ref() != Some(&next) {
                 queue.write_buffer(
                     buffer,
@@ -630,10 +636,13 @@ impl Materials {
                 {
                     return None;
                 }
-                let [x, y, z, yaw] = self.written[index].as_ref()?[MAX_MATERIAL_PARAMS];
+                let written = self.written[index].as_ref()?;
+                let [x, y, z, yaw] = written[MAX_MATERIAL_PARAMS];
+                let [tx, ty, tz, _] = written[MAX_MATERIAL_PARAMS + 1];
                 let (sin, cos) = yaw.sin_cos();
+                let place = [x, y, z, sin, cos, tx, ty, tz];
                 let level = surface.plan.level(
-                    [x, y, z, sin, cos],
+                    place,
                     shot.sight,
                     shot.view_matrix,
                     shot.projection_y,
@@ -642,7 +651,7 @@ impl Materials {
                 let frame = game.frame.frames.get(&entity.id).copied().unwrap_or(0) as usize;
                 let batch = surface.plan.meshes.batch(level, frame);
                 let mesh = &self.meshes[batch];
-                let pose = Mat4::from_translation(Vec3::new(x, y, z)) * Mat4::from_rotation_y(-yaw);
+                let pose = lod::matrix(place);
                 if !on_screen(shot.matrix * pose, mesh.low, mesh.high) {
                     return None;
                 }

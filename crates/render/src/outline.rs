@@ -89,7 +89,7 @@ impl Highlight {
                             components.bounds.unwrap_or_default().into(),
                         ),
                     });
-            let place = [position.x, position.y, position.z, 0., 1.];
+            let place = [position.x, position.y, position.z, 0., 1., 0., 0., 0.];
             highlight.add(part.vertices.clone(), 0, Some(*bounds), place);
         }
         Some(highlight)
@@ -103,7 +103,7 @@ impl Highlight {
         entity: usize,
         batch: usize,
         instance: u32,
-        transform: [f32; 5],
+        transform: lod::Place,
     ) {
         if self.entities.binary_search(&entity).is_err() {
             return;
@@ -124,7 +124,7 @@ impl Highlight {
         vertices: Range<u32>,
         instance: u32,
         bounds: Option<lod::Bounds>,
-        transform: [f32; 5],
+        transform: lod::Place,
     ) {
         let [low, high] = bounds
             .and_then(|b| b.screen_rect(self.matrix, transform, self.margin))

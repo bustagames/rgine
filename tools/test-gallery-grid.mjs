@@ -119,16 +119,16 @@ try {
             assert.deepEqual(await dimensions(),[768,672],"the canvas keeps the display resolution");
             assert.equal(await page.locator("canvas").getAttribute("data-backend"), mode==="webgl2"?"Gl":"BrowserWebGpu");
             const cards=()=>page.locator(".cards .card:visible").count();
-            assert.equal(await cards(),17,"the gallery starts with every game in one grid");
+            assert.equal(await cards(),19,"the gallery starts with every game in one grid");
             await page.locator('[data-action="filter_2d"]').click();await step(1);
             assert.equal(await cards(),6,"2D covers only the two-dimensional games");
             assert.equal(await page.locator('.cards [data-action="retro_1"]:visible').count(),1);
             assert.equal(await page.locator('.cards [data-action="retro_8"]:visible').count(),0);
             await page.locator('[data-action="filter_racing"]').click();await step(1);
-            assert.equal(await cards(),2,"a new tag replaces the previous filter");
+            assert.equal(await cards(),3,"a new tag replaces the previous filter");
             assert.equal(await page.locator('.cards [data-action="retro_8"]:visible').count(),1);
             await page.locator('[data-action="filter_racing"]').click();await step(1);
-            assert.equal(await cards(),17,"toggling the selected tag restores all games");
+            assert.equal(await cards(),19,"toggling the selected tag restores all games");
             await shot("menu");
             for(let i=1;i<=9;i++){
                 await openSample(page,"retro_"+i,step);
@@ -292,9 +292,16 @@ try {
             throw error;
         } finally {await page.close();}
     }
-    for (const [tag,title,direction] of [
+    for (const [tag,title,direction,platformer="Platformer"] of [
         ["ar","معرض Rgine","rtl"],
-        ["ja","Rgine ギャラリー","ltr"]
+        ["ja","Rgine ギャラリー","ltr"],
+        ["pt-BR","Galeria Rgine","ltr","Plataforma"],
+        ["es","Galería Rgine","ltr","Plataformas"],
+        ["de","Rgine-Galerie","ltr","Plattformer"],
+        ["fr","Galerie Rgine","ltr","Plateforme"],
+        ["it","Galleria Rgine","ltr","Piattaforme"],
+        ["ru","Галерея Rgine","ltr","Платформер"],
+        ["zh-Hans","Rgine 游戏库","ltr","平台跳跃"]
     ]) {
         const page=await browser.newPage({viewport:{width:768,height:672}});
         page.setDefaultTimeout(6000 * patience);
@@ -312,9 +319,31 @@ try {
         assert.equal(await page.locator("html").getAttribute("lang"),tag);
         assert.equal(await page.locator("main").getAttribute("dir"),direction);
         assert.equal(await page.locator("h1").textContent(),title);
-        assert.equal(await page.locator('.filters [data-l10n="genre_platformer"]').textContent(),"Platformer",
+        assert.equal(await page.locator('.filters [data-l10n="genre_platformer"]').textContent(),platformer,
             "missing locale key should use the configured fallback catalog");
         await page.close();
+    }
+    // The first start follows the browser. A default that version 2 saved was no choice.
+    for (const [preferred,saved,expected] of [
+        ["pt-PT",undefined,"pt-BR"],["zh-CN",undefined,"zh-Hans"],["fi-FI",undefined,"en"],
+        ["de-DE","en","de"],["de-DE","ja","ja"]
+    ]) {
+        const context=await browser.newContext({locale:preferred,viewport:{width:768,height:672}});
+        const page=await context.newPage();
+        if(saved){
+            await page.goto(base+"/project.json");
+            await page.evaluate(async tag=>{
+                const {openSaves}=await import("./saves.js");
+                const saves=await openSaves("rgine.gallery");
+                await saves.replace("locale",2,{tag});
+                saves.close();
+            },saved);
+        }
+        await page.goto(base+"/");
+        await page.waitForFunction(()=>document.querySelector("canvas").dataset.backend,null,{timeout:30000*patience});
+        await page.locator("h1").waitFor({timeout:30000*patience});
+        assert.equal(await page.locator("html").getAttribute("lang"),expected,`${preferred} with ${saved} saved`);
+        await context.close();
     }
     const saveContext=await browser.newContext({viewport:{width:768,height:672}});
     const seedPage=await saveContext.newPage();
@@ -348,7 +377,7 @@ try {
         const {openSaves}=await import("./saves.js");
         const saves=await openSaves("rgine.gallery");
         const record=await saves.load("locale");saves.close();return record;
-    }),{version:2,payload:{tag:"ja"}});
+    }),{version:3,payload:{tag:"ja"}});
     await switchPage.locator('[data-action="settings"]').click();
     await enter();
     assert.equal(await switchPage.locator("h1").textContent(),"設定");
@@ -359,7 +388,7 @@ try {
         const {openSaves}=await import("./saves.js");
         const saves=await openSaves("rgine.gallery");
         const record=await saves.load("locale");saves.close();
-        return record?.version===2&&record.payload.tag==="ar";
+        return record?.version===3&&record.payload.tag==="ar";
     });
     await switchPage.locator('[data-action="Escape"]').click();
     await enter();

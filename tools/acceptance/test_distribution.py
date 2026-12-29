@@ -15,13 +15,161 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 import zipfile
 
-from project import CLI, ProjectCase, ROOT
+from project import CLI, ProjectCase, ROOT, solid_png
 
 
 class Distribution(ProjectCase):
     def setUp(self):
         super().setUp()
         self.static_scene()
+
+    def test_m4_0_named_asset_bundles(self):
+        self.manifest += '''
+[asset_bundles]
+shared = "common"
+[asset_bundles.groups]
+stage = ["media/"]
+[assets.image]
+path = "media/image.png"
+[assets.copy]
+path = "other.png"
+[assets.unique]
+path = "media/unique.png"
+'''
+        self.scene["required"] = ["image", "copy", "unique"]
+        self.write()
+        (self.root / "media").mkdir()
+        image = solid_png(80, 20, 30)
+        (self.root / "media/image.png").write_bytes(image)
+        (self.root / "other.png").write_bytes(image)
+        (self.root / "media/unique.png").write_bytes(solid_png(10, 50, 40))
+        host = self.root.parent / "host"
+        host.mkdir()
+        for name in ("rgine_render.js", "rgine_render_bg.wasm", "NOTICES.txt"):
+            (host / name).write_text("synthetic export host")
+        pe = bytearray(64 + 24 + 112)
+        pe[:2], pe[60], pe[64:68] = b"MZ", 64, b"PE\0\0"
+        pe[68:70], pe[84:86] = b"\x64\x86", b"\x70\0"
+        pe[86:90] = b"\x02\0\x0b\x02"
+        (host / "rgine-player.exe").write_bytes(pe)
+
+        for target in ("web", "windows"):
+            with self.subTest(target=target):
+                output = self.root.parent / target
+                self.invoke("export", "--development", "--target", target,
+                            "--host", host, "--output", output)
+                root = output if target == "web" else output / "share/rgine"
+                index = json.loads((root / "project.json").read_text())
+                digest = index["files"]["media/image.png"]
+                self.assertEqual(digest, index["files"]["other.png"])
+                entry = index["packs"][digest]
+                self.assertTrue(entry["file"].startswith("common-"))
+                self.assertFalse((root / digest).exists())
+                blob = (root / entry["file"]).read_bytes()
+                self.assertEqual(blob[entry["offset"]:entry["offset"] + entry["length"]], image)
+                self.assertNotIn("encoding", entry, "a compressed picture is stored as it is")
+                self.assertEqual(entry["size"], len(blob))
+                document = index["packs"][index["files"]["game.toml"]]
+                self.assertEqual(document["encoding"], "zlib" if target == "web" else "zstd")
+                self.assertGreater(document["decodedLength"], document["length"])
+                unique = index["packs"][index["files"]["media/unique.png"]]
+                self.assertTrue(unique["file"].startswith("stage-"))
+        self.invoke("verify", "--package", str(self.root.parent / "web"))
+        web = self.root.parent / "web"
+        index = json.loads((web / "project.json").read_text())
+        entry = index["packs"][index["files"]["media/unique.png"]]
+        pack = web / entry["file"]
+        packed = bytearray(pack.read_bytes())
+        packed[entry["offset"]] ^= 1
+        pack.write_bytes(packed)
+        self.invoke("verify", "--package", str(web), reject="package content digest mismatch")
+
+        encrypted = self.root.parent / "encrypted"
+        self.invoke("export", "--development", "--encrypt-assets", "--host", host,
+                    "--output", encrypted)
+        index = json.loads((encrypted / "project.json").read_text())
+        address = index["files"]["media/unique.png"]
+        self.assertIn(address, index["mediaEncryption"]["plaintext"])
+        self.assertIn(address, index["packs"])
+        self.invoke("verify", "--package", str(encrypted))
+
+    def test_m4_0_download_packs(self):
+        self.manifest += '''
+[asset_bundles]
+download = ["winter"]
+[asset_bundles.groups]
+winter = ["winter/"]
+[assets.snow]
+path = "winter/snow.png"
+[assets.ice]
+path = "winter/ice.png"
+[assets.lake]
+path = "lake.png"
+'''
+        self.scene["streamed"] = ["snow", "ice", "lake"]
+        self.write()
+        (self.root / "winter").mkdir()
+        snow, ice = solid_png(240, 240, 250), solid_png(120, 180, 250)
+        (self.root / "winter/snow.png").write_bytes(snow)
+        # The game itself needs this picture too, so it stays in the package.
+        (self.root / "winter/ice.png").write_bytes(ice)
+        (self.root / "lake.png").write_bytes(ice)
+        host = self.root.parent / "host"
+        host.mkdir()
+        for name in ("rgine_render.js", "rgine_render_bg.wasm", "NOTICES.txt"):
+            (host / name).write_text("synthetic export host")
+        pe = bytearray(64 + 24 + 112)
+        pe[:2], pe[60], pe[64:68] = b"MZ", 64, b"PE\0\0"
+        pe[68:70], pe[84:86] = b"\x64\x86", b"\x70\0"
+        pe[86:90] = b"\x02\0\x0b\x02"
+        (host / "rgine-player.exe").write_bytes(pe)
+
+        def export(target, name, **options):
+            output = self.root.parent / name
+            return output, self.invoke("export", "--development", "--target", target,
+                                       "--host", host, "--output", output, **options)
+
+        output, report = export("windows", "native")
+        root = output / "share/rgine"
+        index = json.loads((root / "project.json").read_text())
+        self.assertEqual(index["bundleFormat"], 2)
+        digest = index["files"]["winter/snow.png"]
+        pack = index["downloads"]["packs"]["winter"]
+        self.assertEqual(pack["payloads"], [digest])
+        self.assertNotIn(digest, index["packs"])
+        self.assertFalse((root / digest).exists())
+        self.assertTrue((root / index["files"]["winter/ice.png"]).is_file())
+        self.assertEqual(report["downloads"]["folder"], "native-downloads")
+        self.assertEqual([entry["name"] for entry in report["downloads"]["packs"]], ["winter"])
+        downloads = self.root.parent / "native-downloads"
+        self.assertEqual([file.name for file in downloads.iterdir()], [pack["file"]])
+        content = (downloads / pack["file"]).read_bytes()
+        self.assertEqual(len(content), pack["bytes"])
+        self.assertEqual((content[:4], content[4]), (b"RGDL", 1))
+        header = json.loads(content[12:12 + int.from_bytes(content[8:12], "little")])
+        self.assertEqual(header["files"], {"winter/snow.png": digest})
+        self.assertEqual((header["name"], header["target"]), ("winter", "windows"))
+        self.assertEqual(header["game"], index["downloads"]["game"])
+
+        # The same project gives the same file, and an old folder is not replaced.
+        again, _ = export("windows", "again")
+        copy = self.root.parent / "again-downloads" / pack["file"]
+        self.assertEqual(copy.read_bytes(), content)
+        shutil.rmtree(again)
+        export("windows", "again", reject="choose an unused build output path")
+
+        # A browser fetches each pack when it needs it, so the site has them all.
+        web, _ = export("web", "web")
+        index = json.loads((web / "project.json").read_text())
+        self.assertNotIn("downloads", index)
+        self.assertTrue(index["packs"][digest]["file"].startswith("winter-"))
+        self.assertFalse((self.root.parent / "web-downloads").exists())
+
+        self.scene["required"] = self.scene.pop("streamed")
+        self.write()
+        export("windows", "broken", reject="the game needs winter/snow.png to start")
+        self.assertFalse((self.root.parent / "broken").exists())
+        self.assertFalse((self.root.parent / "broken-downloads").exists())
 
     def test_m2_22_crash_report_email(self):
         self.write()

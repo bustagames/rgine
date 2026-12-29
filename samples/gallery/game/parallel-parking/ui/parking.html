@@ -1,0 +1,58 @@
+<style>
+main{font:600 15px system-ui,sans-serif;color:#f5f7fa}
+button{border:0;border-radius:12px;background:#1a212dd9;color:#f5f7fa;font:700 14px/1 system-ui,sans-serif;cursor:pointer}
+.top button{height:42px;padding:0 16px}
+.top button:hover{background:#34405a}
+.top{position:absolute;top:14px;left:16px;right:16px;display:flex;justify-content:space-between;align-items:flex-start}
+.side{display:flex;gap:8px}
+.view{color:#ffd34d}
+.dash{position:absolute;left:16px;bottom:16px;display:flex;align-items:center;gap:18px;padding:10px 20px 11px;border-radius:18px;background:#1a212dd9;white-space:nowrap}
+.gear{width:38px;height:38px;border-radius:11px;background:#ffd34d;color:#1a212d;font:800 22px/38px system-ui,sans-serif;text-align:center}
+.speed{width:104px;text-align:right}
+.speed strong{font:800 36px/1 system-ui,sans-serif}
+.speed small{font:600 13px/1 system-ui,sans-serif;color:#aeb9ca}
+.engine{width:118px}
+.engine small{display:block;margin-bottom:6px;font:600 12px/1 system-ui,sans-serif;color:#aeb9ca}
+.meter{display:flex;gap:4px}
+.lamp{width:11px;height:14px;border-radius:3px;background:#3c475a}
+.lamp div{width:11px;height:14px;border-radius:3px;background:#5fd38d}
+.lamp .high{background:#ffb347}
+.help{position:absolute;right:16px;bottom:22px;display:flex;flex-direction:column;align-items:flex-end;gap:6px;font:600 13px/1 system-ui,sans-serif;text-shadow:0 1px 3px #000a}
+.help div{display:flex;align-items:center;gap:8px}
+.key{padding:5px 8px;border-radius:6px;background:#1a212dd9;color:#ffd34d}
+.crash{position:absolute;top:70px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:18px;padding:12px 12px 12px 22px;border-radius:18px;background:#b3261ef2;white-space:nowrap}
+.crash h2{margin:0;font:800 24px/1.1 system-ui,sans-serif}
+.crash button{height:44px;padding:0 20px;background:#fff;color:#b3261e;font-size:16px}
+.crash button:hover{background:#ffe3e0}
+.credit{position:absolute;right:16px;bottom:3px;font:500 10px/1 system-ui,sans-serif;color:#fffc;text-shadow:0 1px 2px #000}
+.touch{display:none}
+.pad{position:absolute;bottom:18px;display:flex;align-items:flex-end;gap:12px}
+.pad button[data-button]{position:relative;right:auto;bottom:auto;aspect-ratio:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;border:2px solid #ffffff40;font-size:13px}
+.pad button[data-button][data-active],.pedals button.gas[data-button][data-active],.pedals button.stop[data-button][data-active]{background:#ffd34d;color:#1a212d}
+.wheel{left:18px}
+.wheel button[data-button]{width:92px;height:92px;border-radius:26px}
+.pedals{right:18px}
+.pedals button[data-button]{width:78px;height:92px;border-radius:22px}
+.pedals button.gas[data-button]{width:88px;height:124px;background:#23774ae6}
+.pedals button.stop[data-button]{background:#9b2a22e6}
+.arrow{font:800 32px/1 system-ui,sans-serif}
+@media(max-width:900px){.help,.engine{display:none}}
+@media(pointer:coarse){
+.touch{display:block}.credit{left:0;right:0;text-align:center;font-size:9px}.help{display:none}
+.dash{left:50%;top:10px;bottom:auto;transform:translateX(-50%);gap:10px;padding:6px 14px 7px 8px}.engine{display:none}.crash{top:80px}
+}
+@media(pointer:coarse) and (max-width:700px){
+.wheel{left:10px}.pedals{right:10px}.pad{gap:7px}
+.wheel button[data-button]{width:74px;height:80px}.pedals button[data-button]{width:58px;height:76px}.pedals button.gas[data-button]{width:64px;height:104px}
+.dash{top:66px}.crash{top:134px}.top button{padding:0 11px}
+}
+@media(max-height:430px){.top{top:8px}.crash{top:70px;padding:8px 8px 8px 18px}.crash h2{font-size:19px}}
+</style>
+<div data-safe-area>
+<div class="top"><button data-action="Escape">‹ Menu</button><div class="side"><button data-action="c">View: <span class="view" data-bind="viewName"></span></button><button data-action="restart">Restart</button></div></div>
+<div class="dash"><div class="gear" data-bind="gear"></div><div class="speed"><strong data-bind="speed"></strong> <small>km/h</small></div><div class="engine"><small><span data-bind="rpm"></span> rpm</small><div class="meter"><div class="lamp"><div data-visible="rev0"></div></div><div class="lamp"><div data-visible="rev1"></div></div><div class="lamp"><div data-visible="rev2"></div></div><div class="lamp"><div data-visible="rev3"></div></div><div class="lamp"><div data-visible="rev4"></div></div><div class="lamp"><div data-visible="rev5"></div></div><div class="lamp"><div class="high" data-visible="rev6"></div></div><div class="lamp"><div class="high" data-visible="rev7"></div></div></div></div></div>
+<div class="help"><div>Drive <span class="key">W A S D</span> or <span class="key">Arrows</span></div><div>Brake <span class="key">Space</span></div><div>View <span class="key">C</span> Restart <span class="key">R</span></div></div>
+<div class="credit">Music: Townie Loop by Kevin MacLeod (incompetech.com), CC BY 4.0, cut to a loop</div>
+<div class="touch"><div class="pad wheel"><button data-button="hold" data-action="steer_left"><span class="arrow">‹</span>Left</button><button data-button="hold" data-action="steer_right"><span class="arrow">›</span>Right</button></div><div class="pad pedals"><button data-button="hold" data-action="reverse"><span class="arrow">R</span>Reverse</button><button class="stop" data-button="hold" data-action="jump"><span class="arrow">P</span>Brake</button><button class="gas" data-button="hold" data-action="gas"><span class="arrow">D</span>Forward</button></div></div>
+<div data-visible="crashed"><div class="crash" role="status"><h2>Car crash!</h2><button data-action="restart">Try again</button></div></div>
+</div>

@@ -12,7 +12,9 @@ const games = {
     "crosswalk-city": {key:"4", reach:['[data-action="Escape"]', '[data-action="p"]', '.pick [data-action="1"]', '.pick [data-action="4"]'], look:true},
     "ember-depths": {key:"7", reach:[".fire", '.side [data-action="p"]'], stick:true, look:true},
     "verdant-reach": {key:"5", reach:['[data-action="Escape"]'], stick:true, look:true},
-    "prism-rush": {key:"retro_3", reach:['[data-action="touch_jump"]', '[data-action="Escape"]'], stick:true, look:true},
+    "tabletop-circuit": {key:"racers", start:'[data-action="start"]', hold:'[data-action="gas_1"]', reach:['[data-action="gas_1"]', '[data-action="Escape"]', '[data-action="p"]']},
+    // Its camera eases over a few ticks.
+    "prism-rush": {key:"retro_3", eased:true, reach:['[data-action="touch_jump"]', '[data-action="Escape"]'], stick:true, look:true},
 };
 const captures = "samples/gallery/.rgine/captures/touch";
 await mkdir(captures, {recursive:true});
@@ -66,6 +68,8 @@ try {
                 await page.setViewportSize({width, height});
                 await page.waitForFunction(width => document.querySelector("canvas").width === width, width, {polling:50});
                 await step(3);
+                // A game made for landscape shows this until a tap or a few seconds pass.
+                await page.locator("rgine-turn-hint").evaluateAll(hints => hints.forEach(hint => hint.click()));
                 const label = `${mode}-${name}-${width}x${height}`;
                 const shot = suffix => page.screenshot({path:`${captures}/${label}${suffix}.png`});
                 await shot("");
@@ -97,6 +101,13 @@ try {
                     await step(17);
                     await shot("-move");
                 }
+                if (game.hold) {
+                    const {x, y, width, height} = await page.locator(game.hold).boundingBox();
+                    await touch("touchStart", {id:3, x:x + width / 2, y:y + height / 2});
+                    await step(1);
+                    assert.equal(await page.locator(game.hold + "[data-active]").count(), 1, label + " must hold the button");
+                    await shot("-hold");
+                }
                 if (game.look) {
                     const fingers = game.stick ? [{...left, y:left.y + pull}] : [];
                     const seen = await page.screenshot();
@@ -104,7 +115,7 @@ try {
                     await touch("touchMove", ...fingers, {...right, x:right.x + 90});
                     // Chrome holds back the moves of a second finger for up to 200 ms.
                     await page.waitForTimeout(300);
-                    await step(1);
+                    await step(game.eased ? 3 : 1);
                     await shot("-look");
                     const changed = await page.evaluate(async images => {
                         const [a, b] = await Promise.all(images.map(async bytes => {

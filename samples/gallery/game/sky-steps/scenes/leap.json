@@ -120,7 +120,7 @@
    "movable": true,
    "position": [0, -99, 0],
    "components": {
-    "asset": "step-gem"
+    "asset": "jewel"
    }
   },
   {
@@ -128,7 +128,7 @@
    "movable": true,
    "position": [0, -99, 0],
    "components": {
-    "asset": "step-gem"
+    "asset": "jewel"
    }
   },
   {
@@ -136,7 +136,7 @@
    "movable": true,
    "position": [0, -99, 0],
    "components": {
-    "asset": "step-gem"
+    "asset": "jewel"
    }
   },
   {
@@ -144,7 +144,7 @@
    "movable": true,
    "position": [0, -99, 0],
    "components": {
-    "asset": "step-gem"
+    "asset": "jewel"
    }
   },
   {
@@ -152,7 +152,7 @@
    "movable": true,
    "position": [0, -99, 0],
    "components": {
-    "asset": "step-gem"
+    "asset": "jewel"
    }
   },
   {
@@ -160,7 +160,7 @@
    "movable": true,
    "position": [0, -99, 0],
    "components": {
-    "asset": "step-gem"
+    "asset": "jewel"
    }
   },
   {
@@ -168,7 +168,7 @@
    "movable": true,
    "position": [0, -99, 0],
    "components": {
-    "asset": "step-gem"
+    "asset": "jewel"
    }
   },
   {
@@ -176,7 +176,7 @@
    "movable": true,
    "position": [0, -99, 0],
    "components": {
-    "asset": "step-gem"
+    "asset": "jewel"
    }
   },
   {
@@ -184,7 +184,7 @@
    "movable": true,
    "position": [0, -99, 0],
    "components": {
-    "asset": "step-gem"
+    "asset": "jewel"
    }
   },
   {
@@ -192,7 +192,7 @@
    "movable": true,
    "position": [0, -99, 0],
    "components": {
-    "asset": "step-gem"
+    "asset": "jewel"
    }
   },
   {
@@ -200,7 +200,7 @@
    "movable": true,
    "position": [0, -99, 0],
    "components": {
-    "asset": "step-gem"
+    "asset": "jewel"
    }
   },
   {
@@ -208,7 +208,7 @@
    "movable": true,
    "position": [0, -99, 0],
    "components": {
-    "asset": "step-gem"
+    "asset": "jewel"
    }
   },
   {
@@ -216,8 +216,8 @@
    "movable": true,
    "position": [0, -99, 0],
    "components": {
-    "asset": "step-bird-0",
-    "frames": ["step-bird-1"]
+    "asset": "step-bee-0",
+    "frames": ["step-bee-1", "step-bee-2", "step-bee-3"]
    }
   },
   {
@@ -225,8 +225,8 @@
    "movable": true,
    "position": [0, -99, 0],
    "components": {
-    "asset": "step-bird-0",
-    "frames": ["step-bird-1"]
+    "asset": "step-bee-0",
+    "frames": ["step-bee-1", "step-bee-2", "step-bee-3"]
    }
   },
   {

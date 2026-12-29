@@ -19,7 +19,8 @@ pub struct Mesh {
 
 pub struct MeshSection {
     pub material_id: u32,
-    pub vertices: std::ops::Range<usize>,
+    /// Fixed-width offsets keep the decoded section budget identical on Wasm and native.
+    pub vertices: std::ops::Range<u32>,
 }
 
 impl Mesh {
@@ -43,10 +44,10 @@ impl Mesh {
                 "RGM3 section table is incomplete"
             );
             let mut sections = Vec::with_capacity(count);
-            let mut first = 0_usize;
+            let mut first = 0_u32;
             for entry in body[4..4 + table_len].as_chunks::<8>().0 {
                 let material_id = u32::from_le_bytes(entry[..4].try_into()?);
-                let triangles = u32::from_le_bytes(entry[4..].try_into()?) as usize;
+                let triangles = u32::from_le_bytes(entry[4..].try_into()?);
                 ensure!(triangles > 0, "RGM3 section has no triangles");
                 let end = first
                     .checked_add(
@@ -63,7 +64,7 @@ impl Mesh {
             }
             let payload = &body[4 + table_len..];
             ensure!(
-                first.checked_mul(60) == Some(payload.len()),
+                (first as usize).checked_mul(60) == Some(payload.len()),
                 "RGM3 vertex payload does not match its sections"
             );
             (payload, 60, false, sections)

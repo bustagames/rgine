@@ -17,6 +17,7 @@ readJson("https://api.github.com/repos/bustagames/rgine/releases/latest").then((
 
 readJson("play/project.json").then(({versionLabel}) => {
   if (typeof versionLabel === "string" && versionLabel.trim()) {
+    delete samples.dataset.l10n; // A version needs no translation.
     samples.textContent = versionLabel.trim().replace(/^rgine\s+/i, "");
   }
 }).catch(() => {}); // The player still displays its own build label.

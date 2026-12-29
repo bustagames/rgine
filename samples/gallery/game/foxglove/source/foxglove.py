@@ -1,12 +1,16 @@
 """Paint the world of Foxglove: a village, a forest, a lake, a ruin and a tower."""
 from collections import deque
+from functools import lru_cache
 import math
 import random
 
 from pathlib import Path as _GalleryPath
 import sys as _gallery_sys
 _gallery_sys.path.insert(0, str(_GalleryPath(__file__).resolve().parents[2] / "shared/source"))
-from pixels import CREAM, GOLD, NIGHT, Sheet, base, cat, mix, tilemap, write_scene
+from PIL import Image
+
+from packs import cut, pack, place, tint, tower
+from pixels import Sheet, base, cat, tilemap, write_scene
 
 T, COLUMNS = 16, 32
 WIDE, DEEP = 80, 56
@@ -150,125 +154,164 @@ def check(placed):
     assert all(k in seen for k in placed), [k for k in placed if k not in seen]
 
 
-def art():
-    sheet = Sheet(512, 192, 11)
-    at = lambda i: sheet.area(i % COLUMNS * T, i // COLUMNS * T, T, T)
-    greens = ["599e50", "8ecb58", "acd85e"]
+TOWN, TINY = "kenney/tiny-town", "kenney/tiny-dungeon"
+FIRST = 18 * COLUMNS  # tiles 0..31 can change during play, and the painted world starts here
+LINE, WOOD, PALE = (63, 38, 49), (191, 107, 69), (234, 165, 108)
 
-    def grass():
-        sheet.rect(0, 0, T, T, "79b958")
-        for _ in range(9):
-            x, y = sheet.rng.randrange(15), sheet.rng.randrange(1, 15)
-            tint = sheet.rng.choice(greens)
-            sheet.rect(x, y, 2, 1, tint)
-            sheet.dot(x + 1, y - 1, tint)
-    for i in range(6):  # 0..5 grass, the last two with flowers
-        at(i)
-        grass()
-        if i > 3:
-            for x, y in ((3, 5), (11, 10), (6, 13)):
-                sheet.rect(x - 1, y, 3, 1, ["ffe693", "ffc4d4"][i - 4])
-                sheet.rect(x, y - 1, 1, 3, ["ffe693", "ffc4d4"][i - 4])
-                sheet.dot(x, y, "df7248")
-    for i in range(2):  # 6, 7 forest: solid crowns
-        at(6 + i)
-        sheet.rect(0, 0, T, T, "1f5a4c")
-        for x, y in ((4, 5), (12, 4), (8, 11), (1, 13), (15, 12)):
-            sheet.oval(x, y, 4, 3, "26705a")
-            sheet.oval(x - 1, y - 1, 3, 2, "3a8f5a")
-            sheet.rect(x - 2, y - 2, 2, 1, "7cc255" if (x + i) % 3 else "a5dc5e")
-    for i in range(2):  # 8, 9 the southern edge of the forest: trunks
-        at(8 + i)
-        grass()
-        sheet.oval(7, 13, 7, 2, "4c8a4a")
-        for x in (4, 11) if i else (7,):
-            sheet.rect(x - 2, 6, 5, 8, NIGHT)
-            sheet.rect(x - 1, 6, 3, 8, "8a5040")
-            sheet.rect(x - 1, 6, 1, 8, "b9734f")
-        for x in range(1, 16, 5):
-            sheet.oval(x, 2, 3, 5, "1f5a4c")
-            sheet.oval(x, 1, 3, 4, "2c7a55")
-    for i in range(2):  # 10, 11 crowns that hang over the cell to the north
-        at(10 + i)
-        for x, y, w in ((3, 12, 5), (12, 11, 5), (8, 9, 5)):
-            sheet.oval(x, y + 1, w, 6, "193f44")
-            sheet.oval(x, y + 2, w - 1, 6, "2c7a55")
-            sheet.oval(x - 1, y, w - 2, 3, "52a84f")
-            sheet.rect(x - 2, y - 2, 2, 1, "b5e268")
-    at(12)  # bush
-    grass()
-    sheet.oval(7, 9, 7, 6, "1f4a3c")
-    sheet.oval(7, 8, 6, 5, "3c9a58")
-    sheet.oval(6, 7, 4, 3, "6cc45a")
-    for x, y in ((4, 6), (10, 8), (7, 11), (11, 5)):
-        sheet.dot(x, y, "ff7a9a")
-    at(13)  # cut grass
-    grass()
-    for x in (3, 7, 11):
-        sheet.rect(x, 9, 1, 3, "3c7a48")
-        sheet.rect(x - 1, 8, 1, 2, "3c7a48")
-    for i in range(3):  # 14..16 ruin floor
-        at(14 + i)
-        sheet.rect(0, 0, T, T, "8e8a94")
-        for x, y in ((0, 0), (8, 0), (0, 8), (8, 8)):
-            sheet.rect(x, y, 7, 7, mix("a8a4a8", "c0b8b0", sheet.rng.random()))
-            sheet.rect(x, y, 7, 1, "d0c8c0")
-        if i == 1:
-            sheet.poly([(2, 3), (6, 7), (5, 12), (4, 12), (5, 8), (1, 4)], "6a6674")
-        if i == 2:
-            sheet.speckle(0, 0, 16, 16, ["79b958", "5f9a52"], 14, (2, 1))
-    at(17)  # wall seen from above
-    sheet.rect(0, 0, T, T, "5a5468")
-    sheet.rect(1, 1, 14, 14, "6f687e")
-    sheet.speckle(1, 1, 14, 14, ["7f788e", "5a5468"], 10, (2, 1))
-    at(18)  # wall front
-    sheet.rect(0, 0, T, T, "4a4458")
-    for row in range(4):
-        for x in range(-4 + row % 2 * 4, 16, 8):
-            sheet.rect(x, row * 4, 7, 3, ["b0a49c", "a0948e", "c0b4a8"][(x + row) % 3])
-    sheet.rect(0, 0, T, 2, "d8ccbc")
-    sheet.rect(0, 14, T, 2, "4a4458")
-    for i, tint in enumerate(("4ab85a", "4a90e8", "e85a44")):  # 19..21 gates
-        at(19 + i)
-        sheet.rect(0, 0, T, T, NIGHT)
-        for x in (1, 6, 11):
-            sheet.rect(x, 1, 4, 14, mix(tint, NIGHT, .25))
-            sheet.rect(x, 1, 1, 14, mix(tint, "ffffff", .4))
-        sheet.rect(0, 4, T, 2, "d8ccbc")
-        sheet.rect(0, 11, T, 2, "d8ccbc")
-        sheet.oval(7, 8, 2, 2, GOLD)
-    for i in range(2):  # 22, 23 bridge across, and up and down
-        at(22 + i)
-        for k in range(0, 16, 4):
-            a = (k, 0, 4, 16) if i == 0 else (0, k, 16, 4)
-            b = (k, 1, 3, 14) if i == 0 else (1, k, 14, 3)
-            sheet.rect(*a, "7a4a40")
-            sheet.rect(*b, "d8965a")
-            sheet.rect(b[0], b[1], 1 if i == 0 else 14, 14 if i == 0 else 1, "f0bc78")
-    at(24)  # below a house or a thing: plain ground
-    grass()
-    for mask in range(16):  # 32.. path, 64.. water. Bits: grass above, below, left, right
-        at(32 + mask)
-        grass()
-        inset = lambda k: 1 + (k * 7 % 5 == 0) + (k * 3 % 7 == 0)
-        for y in range(T):
-            for x in range(T):
-                if not (mask & 1 and y < inset(x) or mask & 2 and y >= T - inset(x) or mask & 4 and x < inset(y) or mask & 8 and x >= T - inset(y)):
-                    sheet.dot(x, y, "e7b876")
-        for _ in range(5):
-            x, y = sheet.rng.randrange(3, 12), sheet.rng.randrange(3, 13)
-            sheet.rect(x, y, 2, 1, sheet.rng.choice(["f3d087", "c99763"]))
-        at(64 + mask)
-        sheet.rect(0, 0, T, T, "3f98c8")
-        for x, y in ((2, 4), (9, 8), (4, 13)):
-            sheet.rect(x, y, 5, 1, "6cc0dc")
-        for k in range(T):
-            for bit, cells in ((1, [(k, j) for j in range(5)]), (2, [(k, 15 - j) for j in range(3)]), (4, [(j, k) for j in range(3)]), (8, [(15 - j, k) for j in range(3)])):
-                if mask & bit:
-                    for j, cell in enumerate(cells):
-                        sheet.dot(*cell, ["79b958", "a8794f", "7d573f", "2f7aa8", "a8e4ec"][j] if bit == 1 else ["79b958", "e8d49a", "8ad4e4"][j])
+
+@lru_cache(None)
+def quarters(near, wet, seed=0):
+    """A tile of dirt or water built from its four quarters. `near` tells which of the 3 x 3 cells around it match."""
+    around = lambda dx, dy: near[4 + dx + 3 * dy]
+    out = Image.new("RGBA", (T, T))
+    for i, (dx, dy) in enumerate(((-1, -1), (1, -1), (-1, 1), (1, 1))):
+        side, end, corner = around(dx, 0), around(0, dy), around(dx, dy)
+        x, y = i % 2 * 8, i // 2 * 8
+        if side and end and not corner:
+            tile = cut(TOWN, (3, 4, 6, 5)[i], 3)
+        else:
+            tile = cut(TOWN, 1 if side else 1 + dx, 2 if end else 2 + dy)
+            if side and end and seed % 3:
+                tile = Image.new("RGBA", (T, T), cut(TOWN, 1, 2).getpixel((8, 8)))
+        out.paste(tile.crop((x, y, x + 8, y + 8)), (x, y))
+    return water(out) if wet else out
+
+
+def water(image):
+    """The same shore with water instead of dirt."""
+    def change(r, g, b):
+        if g > r:
+            return r, g, b
+        return (143, 211, 240) if r > 245 else (62, 137, 200) if r < 225 else (79, 164, 222)
+    return tint(image, change)
+
+
+@lru_cache(None)
+def grass_tile(seed):
+    return cut(TOWN, {3: 1, 8: 1, 12: 1, 6: 2}.get(seed, 0), 0)
+
+
+@lru_cache(None)
+def floor_tile(seed=0):
+    out = cut(TINY, *{4: (1, 4), 7: (6, 3), 11: (1, 4)}.get(seed, (0, 4)))
+    return tint(out, lambda r, g, b: (r * .45 + 80, g * .5 + 92, b * .5 + 100))
+
+
+@lru_cache(None)
+def planks(near, upright):
+    """Boards across the way, with a rail on every side that has water."""
+    out = Image.new("RGBA", (T, T), PALE)
+    around = lambda dx, dy: near[4 + dx + 3 * dy] if upright else near[4 + dy + 3 * dx]
+    for y in range(T):
+        for x in range(T):
+            if y % 4 == 3:
+                out.putpixel((x, y), WOOD)
+            if x < 2 and not around(-1, 0) or x > 13 and not around(1, 0) or y < 1 and not around(0, -1) or y > 14 and not around(0, 1):
+                out.putpixel((x, y), LINE)
+    return out if upright else out.transpose(Image.Transpose.TRANSPOSE)
+
+
+@lru_cache(None)
+def wall(near, seed):
+    """Bricks where the wall ends below, and its top everywhere else, with an outline."""
+    around = lambda dx, dy: near[4 + dx + 3 * dy]
+    if not around(0, 1):
+        out = cut(TINY, 5 if seed == 9 else 4, 2 if seed == 9 else 3)
+        out.paste((192, 203, 220), (0, 0, T, 3))
+        out.paste((38, 43, 68), (0, 15, T, 16))
+    else:
+        out = Image.new("RGBA", (T, T), (139, 155, 180))
+        for x, y in ((3, 4), (4, 4), (10, 9), (11, 9), (6, 13)) if seed % 3 == 0 else ():
+            out.putpixel((x, y), (90, 105, 136))
+    for a, b, box, light in ((-1, 0, (0, 0, 1, T), (1, 0, 3, T)), (1, 0, (15, 0, 16, T), (13, 0, 15, T)), (0, -1, (0, 0, T, 1), (0, 1, T, 3))):
+        if not around(a, b):
+            if around(0, 1):
+                out.paste((192, 203, 220), light)
+            out.paste((38, 43, 68), box)
+    return out
+
+
+def painted(side, above, placed):
+    """The whole world as one picture, and the tree tops that hang over open ground as another."""
+    at = lambda c, r: grid[r][c] if 0 <= c < WIDE and 0 <= r < DEEP else "T"
+    size = ((WIDE + 2 * side) * T, (DEEP + 2 * above) * T)
+    ground, crowns = Image.new("RGBA", size), Image.new("RGBA", size)
+    ruin = lambda c, r: 29 <= c < 53 and 15 <= r < 31
+
+    def kind(c, r):
+        mark = at(c, r)
+        if mark == "_" and not ruin(c, r):  # the cell below a thing looks like the ground around it
+            near = [at(x, y) for x, y in ((c + 1, r), (c - 1, r), (c, r + 1), (c, r - 1))]
+            return "," if near.count(",") > 1 else "."
+        return mark
+    shade = tint(cut(TOWN, 0, 0), lambda r, g, b: (r * .5, g * .62, b * .62))
+    dark = lambda r, g, b: (r * .72, g * .86, b * .92) if g > r else (r, g, b)
+    green, small = cut(TOWN, 4, 0, 16, 32), cut(TOWN, 4, 2)
+    woods = [green, tint(green, dark), tint(green, dark), cut(TOWN, 3, 0, 16, 32)]
+    trees = []
+    for r in range(-above, DEEP + above):
+        for c in range(-side, WIDE + side):
+            mark, seed = kind(c, r), (c * 7 + r * 13 + c * r) % 17
+            x, y = (c + side) * T, (r + above) * T
+            around = lambda same: tuple(kind(c + dx, r + dy) in same for dy in (-1, 0, 1) for dx in (-1, 0, 1))
+            if mark == ",":
+                tile = quarters(around(",XYZ_="), False, seed % 3)
+            elif mark == "~":
+                tile = quarters(around("~="), True, seed % 3)
+            elif mark == "=":
+                tile = planks(around("=,."), "=" in (at(c, r - 1), at(c, r + 1)))
+            elif mark in "_XYZ":
+                tile = floor_tile(seed)
+            elif mark == "#":
+                tile = wall(around("#"), seed)
+            elif mark == "T":
+                tile = shade
+                shift = 8 if r % 2 and at(c + 1, r) == "T" else 0
+                hides = (c, r - 1) in placed or at(c, r - 1) in "XYZ" or shift and (c + 1, r - 1) in placed
+                trees.append((c, r, shift, small if hides or r % 2 and not shift else woods[seed % 3 if seed != 5 else 3]))
+            else:
+                tile = grass_tile(seed)
+            ground.paste(tile, (x, y))
+    for c, r, shift, tree in trees:
+        x, y = (c + side) * T + shift, (r + above + 1) * T - tree.height
+        for i in range(0, T, 8):
+            for j in range(0, tree.height, T):
+                if x + i < size[0] and y + j >= 0:
+                    open_ = at((x + i) // T - side, (y + j) // T - above) != "T"
+                    (crowns if open_ else ground).alpha_composite(tree.crop((i, j, i + 8, j + T)), (x + i, y + j))
+    return ground, crowns
+
+
+def art(side, above, placed):
+    ground, crowns = painted(side, above, placed)
+    numbers, rows = {}, []
+    for picture in (ground, crowns):
+        lines = []
+        for y in range(0, picture.height, T):
+            line = []
+            for x in range(0, picture.width, T):
+                tile = picture.crop((x, y, x + T, y + T))
+                key = tile.tobytes()
+                line.append(numbers.setdefault(key, (len(numbers), tile))[0] + FIRST + 1 if tile.getbbox() else 0)
+            lines.append(line)
+        rows.append(lines)
+    sheet = Sheet(COLUMNS * T, 288 + (len(numbers) + COLUMNS - 1) // COLUMNS * T, 11)
+    at = lambda i: sheet.area(i % COLUMNS * T, i // COLUMNS * T, T, T)
+    for n, tile in numbers.values():
+        place(at(FIRST + n), tile)
+    # Tiles that change during play: a bush and what is left of it, the floor below a gate, and the gates.
+    place(at(12), grass_tile(0))
+    place(sheet, cut(TOWN, 5, 0))
+    place(at(13), grass_tile(0))
+    place(sheet, cut(TOWN, 5, 1).resize((12, 10), Image.Resampling.NEAREST), 2, 6)
+    place(at(14), floor_tile())
+    for i, colour in enumerate(((.45, 1.3, .5), (.5, .9, 1.9), (1.6, .5, .45))):
+        place(at(19 + i), floor_tile())
+        metal = lambda r, g, b: tuple(max(r, g, b) * k * .75 for k in colour) if max(r, g, b) > 100 else (r, g, b)
+        place(sheet, tint(cut(TINY, 5, 3), metal))
     sprites(sheet)
     sheet.save("quest")
+    return rows
 
 
 def sprites(sheet):
@@ -278,170 +321,79 @@ def sprites(sheet):
         cat(cell(2 + i), 0, 0, 4 + i)
         cat(cell(4 + i), 0, 0, 0 if i == 0 else 2)
         cat(cell(6 + i), 0, 0, 0 if i == 0 else 2, True)
-
-    def slime(i, dark, body, shine, squash):
-        cell(i)
-        sheet.oval(7, 10 + squash, 7, 5 - squash, dark)
-        sheet.oval(7, 9 + squash, 6, 4 - squash, body)
-        sheet.rect(3, 7 + squash, 4, 1, shine)
-        for x in (4, 9):
-            sheet.rect(x, 9 + squash, 2, 3, NIGHT)
-            sheet.dot(x, 9 + squash, "ffffff")
+    tiny = lambda c, r: cut(TINY, c, r)
+    red = lambda r, g, b: (g, r * .9 + 20, b * .5) if g > r + 30 else (r, g, b)
     for i in range(2):
-        slime(8 + i, "2f6a4a", "6ad05a", "d8ffb0", i)
-        slime(10 + i, "8a2f3a", "ff7a5a", "ffe0b0", i)
-        cell(12 + i)  # bat
-        for side in (-1, 1):
-            sheet.poly([(8, 8), (8 + side * 8, 3 + i * 7), (8 + side * 6, 10 + i * 3), (8 + side * 3, 9 + i)], "4a3a80")
-        sheet.oval(7, 8, 3, 3, "7a5ac0")
-        sheet.dot(6, 7, "ffe45a")
-        sheet.dot(9, 7, "ffe45a")
-        cell(14 + i)  # seed thrower, a snapping flower
-        sheet.rect(7, 9, 2, 6, "2f7a48")
-        sheet.oval(3, 13, 3, 1, "4ab05a")
-        sheet.oval(12, 13, 3, 1, "4ab05a")
-        for k in range(6):
-            sheet.oval(round(7 + 5 * math.cos(k * math.pi / 3 + i * .5)), round(6 + 4 * math.sin(k * math.pi / 3 + i * .5)), 2, 2, "f06aa8")
-        sheet.oval(7, 6, 3, 3, "ffd060")
-        sheet.oval(7, 6, 1, 1 + i, NIGHT)
-        cell(16 + i)  # guard of stone
-        sheet.rect(2, 2, 12, 11, NIGHT)
-        sheet.rect(3, 3, 10, 9, "8a94a8")
-        sheet.rect(3, 3, 10, 2, "c0c8d8")
-        sheet.rect(4, 6, 8, 3, NIGHT)
-        sheet.rect(5, 7, 2, 1, "ff5a4a")
-        sheet.rect(9, 7, 2, 1, "ff5a4a")
-        sheet.rect(3 + i, 13, 4, 3, NIGHT)
-        sheet.rect(9 - i, 13, 4, 3, NIGHT)
-        sheet.rect(6, 0, 4, 3, "d8485a")
-    for i, tint in enumerate(("5ad06a", "5aa8ff", "ff6a4a")):  # 18..20 keys
-        cell(18 + i)
-        sheet.oval(7, 4, 4, 4, NIGHT)
-        sheet.oval(7, 4, 3, 3, tint)
-        sheet.oval(7, 4, 1, 1, NIGHT)
-        sheet.rect(5, 8, 5, 8, NIGHT)
-        sheet.rect(6, 8, 2, 7, tint)
-        sheet.rect(8, 11, 3, 1, tint)
-        sheet.rect(8, 13, 3, 1, tint)
-    for i, tint in enumerate(("4ae0c0", "a0fff0")):  # 21, 22 gem
-        cell(21 + i)
-        sheet.poly([(7.5, 2), (12, 7), (7.5, 14), (3, 7)], tint)
-        sheet.rect(6, 5, 2, 4, "ffffff")
-        sheet.outline(0, 0, 16, 16, NIGHT)
-    cell(23)  # heart
-    for x in (5, 10):
-        sheet.oval(x, 6, 2, 2, "ff4a6a")
-    sheet.poly([(2, 7), (13.4, 7), (7.7, 13)], "ff4a6a")
-    sheet.rect(4, 5, 2, 1, "ffd0d8")
-    sheet.outline(0, 0, 16, 16, "701a3a")
-    cell(24)  # seed
-    sheet.oval(7, 7, 3, 3, NIGHT)
-    sheet.oval(7, 7, 2, 2, "ffb04a")
-    sheet.dot(6, 6, CREAM)
-    for i in range(2):  # 25, 26 chest
-        cell(25 + i)
-        sheet.rect(1, 3, 14, 12, NIGHT)
-        sheet.rect(2, 4, 12, 4, "d8924a" if not i else "3a2430")
-        sheet.rect(2, 9, 12, 5, "b06a3a")
-        sheet.rect(2, 8, 12, 1, GOLD)
-        sheet.rect(7, 7, 2, 4, GOLD)
-    for i in range(2):  # 27, 28 shrine
-        cell(27 + i)
-        sheet.rect(2, 11, 12, 4, NIGHT)
-        sheet.rect(3, 11, 10, 3, "c8c0c8")
-        sheet.rect(5, 5, 6, 6, "a098a8")
-        sheet.rect(4, 3, 8, 2, "e0d8d8")
-        sheet.oval(7, 7, 2, 2, "5a6a9a" if not i else "7affe0")
+        jelly = tiny(0, 9)
         if i:
-            sheet.dot(7, 7, "ffffff")
+            jelly = jelly.crop((0, 2, 16, 14)).resize((16, 10), Image.Resampling.NEAREST)
+        place(cell(8 + i), jelly, 0, 5 * i)
+        place(cell(10 + i), tint(jelly, red), 0, 5 * i)
+        wings = tiny(0, 10)
+        place(cell(12 + i), wings.resize((16, 11), Image.Resampling.NEAREST) if i else wings, 0, 4 * i)
+        guard = tiny(0, 8)
+        place(cell(16 + i), guard.transpose(Image.Transpose.FLIP_LEFT_RIGHT) if i else guard, 0, 0)
+        # The seed thrower is a small tree with eyes.
+        face = cell(14 + i)
+        place(face, cut(TOWN, 3, 2))
+        for x in (5, 9):
+            face.rect(x, 7, 2, 2 if i else 3, (255, 255, 255))
+            face.rect(x + (0 if i else 1), 8, 1, 1, LINE)
+        if i:
+            face.rect(6, 11, 4, 2, LINE)
+    colours = ((.45, 1.15, .5), (.4, .8, 1.3), (1.3, .45, .4))
+    for i, colour in enumerate(colours):  # 18..20 keys
+        bright = lambda r, g, b: tuple(max(r, g, b) * k for k in colour) if max(r, g, b) > 50 else (r, g, b)
+        place(cell(18 + i), tint(pack("aroachifoundonmypillow/key1"), bright))
+    for i in range(2):  # 21, 22 gem
+        place(cell(21 + i), tint(cut("ansimuz/sunny-land-gem", i * 30, 0, 15, 13, 1), lambda r, g, b: (g * .7, r * .5 + b * .5, b)), 0, 1)
+    place(cell(23), pack("kenney/platformer/heart").crop((1, 2, 20, 19)).resize((14, 13), Image.Resampling.BOX), 1, 1)
+    seed = cell(24)
+    for x in range(16):
+        for y in range(16):
+            if math.hypot(x - 7.5, y - 7.5) < 4.6:
+                seed.dot(x, y, PALE if math.hypot(x - 7.5, y - 7.5) < 3.4 else LINE)
+    seed.rect(6, 6, 2, 2, (255, 230, 180))
+    for i in range(2):
+        place(cell(25 + i), tiny(5 + 2 * i, 7))  # 25, 26 chest
+        stone = tiny(2, 6)
+        place(cell(27 + i), tint(stone, lambda r, g, b: (r * .55, g * 1.1 + 20, b * 1.15 + 20)) if i else stone)  # 27, 28 shrine
     for i in range(3):  # 29..31 puff
-        cell(29 + i)
-        for k in range(5):
-            r = 2 + i * 2
-            sheet.oval(round(7 + r * math.cos(k * 1.26)), round(7 + r * math.sin(k * 1.26)), 2 - i // 2, 2 - i // 2, ["ffffff", "ffe8b0", "e0c0a0"][i])
+        place(cell(29 + i), cut("ansimuz/sunny-land-enemy-deadth", 40 * (1 + 2 * i), 0, 40, 41, 1).resize((16, 16), Image.Resampling.NEAREST))
     for way in range(4):  # sword strokes, 24 x 24: down, up, right, left
-        sheet.area(way * 24, 112, 24, 24)
-        angle = [math.pi / 2, -math.pi / 2, 0, math.pi][way]
-        for k in range(60):
-            a = angle - 1.1 + 2.2 * k / 59
-            for r in range(6, 12):
-                sheet.dot(round(11.5 + r * math.cos(a)), round(11.5 + r * math.sin(a)), "ffffff" if r > 9 else "bff4ff" if k > 14 else "7ac0e0")
-    for i in range(2):  # the slime king, 48 x 40
+        stroke = sheet.area(way * 24, 112, 24, 24)
+        for x in range(24):
+            for y in range(24):
+                a, b = x - 11.5, y - 11.5
+                ahead, across = ((b, a), (-b, a), (a, b), (-a, b))[way]
+                far, lean = math.hypot(ahead + 9, across), math.atan2(across, ahead + 9)
+                if abs(lean) < .95 and 18 - 5 * math.cos(lean * 1.6) < far < 18:
+                    stroke.dot(x, y, (255, 255, 255) if far > 16.5 else (192, 203, 220) if far > 15 else (139, 155, 180))
+    for i in range(2):  # the king of the frogs, 48 x 40
         sheet.area(96 + i * 48, 112, 48, 40)
-        q = i * 3
-        sheet.oval(23, 26 + q, 22, 13 - q, "3a1a60")
-        sheet.oval(23, 25 + q, 20, 12 - q, "9a4ad8")
-        sheet.oval(18, 20 + q, 10, 4, "c88aff")
-        for x in (12, 28):
-            sheet.oval(x + 3, 26 + q, 4, 4, "ffffff")
-            sheet.rect(x + 2, 25 + q, 3, 4, NIGHT)
-        sheet.rect(16, 33, 15, 2, NIGHT)
-        sheet.poly([(12, 15 + q), (12, 4 + q), (18, 10 + q), (24, 1 + q), (30, 10 + q), (36, 4 + q), (36, 15 + q)], NIGHT)
-        sheet.poly([(14, 14 + q), (14, 8 + q), (18, 12 + q), (24, 5 + q), (30, 12 + q), (34, 8 + q), (34, 14 + q)], GOLD)
-        sheet.rect(23, 9 + q, 3, 3, "ff5a6a")
-    for i, roof in enumerate(("d8604a", "5a78c0")):  # houses, 48 x 48
-        sheet.area(192 + i * 48, 112, 48, 48)
-        sheet.rect(5, 24, 38, 23, NIGHT)
-        sheet.rect(6, 24, 36, 22, "f0dcb8")
-        for x in (6, 23, 40):
-            sheet.rect(x, 24, 2, 22, "9a6248")
-        sheet.poly([(0, 28), (9, 5), (39, 5), (48, 28)], NIGHT)
-        sheet.poly([(2, 27), (10, 6), (38, 6), (46, 27)], roof)
-        for y in range(10, 27, 5):
-            sheet.rect(4 + (27 - y) // 3, y, 40 - (27 - y) * 2 // 3, 1, mix(roof, NIGHT, .35))
-        sheet.rect(11, 33, 9, 13, NIGHT)
-        sheet.rect(12, 34, 7, 12, "a8653f")
-        sheet.rect(28, 32, 9, 8, NIGHT)
-        sheet.rect(29, 33, 7, 6, "ffe48a")
-        sheet.rect(32, 33, 1, 6, NIGHT)
-    sheet.area(288, 112, 48, 64)  # the tower
-    sheet.rect(6, 20, 36, 44, NIGHT)
-    for row in range(11):
-        sheet.area(295, 112, 34, 64)
-        for x in range(-4 + row % 2 * 4, 34, 8):
-            sheet.rect(x, 21 + row * 4, 7, 3, ["d8c8c0", "c8b8b0", "e8d8c8"][(row + x) % 3])
-    sheet.area(288, 112, 48, 64)
-    sheet.poly([(2, 24), (24, 1), (46, 24)], NIGHT)
-    sheet.poly([(5, 23), (24, 3), (43, 23)], "7a4ac0")
-    sheet.poly([(5, 23), (24, 3), (18, 23)], "a87ae8")
-    sheet.rect(16, 46, 16, 18, NIGHT)
-    sheet.rect(18, 48, 12, 16, "ffd070")
-    sheet.rect(20, 50, 8, 14, "fff2c0")
-    sheet.oval(23, 33, 4, 4, NIGHT)
-    sheet.oval(23, 33, 3, 3, "8fe0ff")
+        place(sheet, cut("ansimuz/sunny-land-frog-idle", 0, 0, 35, 32, 1), 6, 8 + i)
+    for i in range(2):  # houses of wood and of stone, 48 x 48
+        house = sheet.area(192 + i * 48, 112, 48, 48)
+        for c in range(3):
+            for r in range(2):
+                place(house, cut(TOWN, (4 - 4 * i) + c, 4 + r), c * 16, r * 16)
+            place(house, cut(TOWN, 4 * i + (0, 2, 3)[c], (6, 7, 6)[c]), c * 16, 32)
+        for r in range(32):
+            house.dot(47, r, LINE)
+        place(house, cut(TOWN, 3 + 4 * (1 - i), 4), 28, 4)
+    tower(sheet, 0, 192)
 
 
 def build():
     placed = world()
     check(placed)
-    art()
-    at = lambda c, r: grid[r][c] if 0 <= c < WIDE and 0 <= r < DEEP else "T"
-    ground, crowns = [], []
     side, above = 16, 22
-    for r in range(-above, DEEP + above):
-        a, b = [], []
-        for c in range(-side, WIDE + side):
-            mark, seed = at(c, r), (c * 7 + r * 13 + c * r) % 17
-            around = lambda same: sum(bit for bit, (x, y) in ((1, (c, r - 1)), (2, (c, r + 1)), (4, (c - 1, r)), (8, (c + 1, r))) if at(x, y) not in same)
-            tile = {"b": 12, "W": 24, "X": 19, "Y": 20, "Z": 21}.get(mark)
-            if mark == ".":
-                tile = 4 + seed % 2 if seed < 3 else seed % 4
-            elif mark == ",":
-                tile = 32 + around(",XYZ_=")
-            elif mark == "T":
-                tile = 6 + seed % 2 if at(c, r + 1) == "T" else 8 + seed % 2
-            elif mark == "~":
-                tile = 64 + around("~=")
-            elif mark == "=":
-                tile = 23 if at(c, r - 1) in "=" or at(c, r + 1) in "=" else 22
-            elif mark == "_":
-                tile = 14 + (1 if seed == 4 else 2 if seed == 7 else 0)
-            elif mark == "#":
-                tile = 17 if at(c, r + 1) == "#" else 18
-            a.append(tile + 1)
-            b.append(11 + seed % 2 if at(c, r + 1) == "T" and mark != "T" else 0)
-        ground.append(a)
-        crowns.append(b)
+    ground, crowns = art(side, above, placed)
+    # Bushes and gates keep their own tiles, because the game replaces them.
+    for r in range(DEEP):
+        for c in range(WIDE):
+            if grid[r][c] in "bXYZ":
+                ground[r + above][c + side] = {"b": 13, "X": 20, "Y": 21, "Z": 22}[grid[r][c]]
     mask = lambda marks: [sum(1 << r for r in range(DEEP) if grid[r][c] in marks) for c in range(WIDE)]
     spots = lambda mark: [[c * T + 8, r * T + 8] for (c, r), v in sorted(placed.items()) if v == mark]
     kinds = {"s": "slime", "r": "ember", "m": "bat", "a": "seeder", "k": "guard", "K": "king"}

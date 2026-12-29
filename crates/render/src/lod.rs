@@ -1,7 +1,34 @@
-use glam::{Mat4, Vec2, Vec3};
+use glam::{Mat4, Quat, Vec2, Vec3, Vec4};
 pub(super) use rgine_runtime::CAMERA_NEAR as NEAR;
 use rgine_runtime::Lens;
 use rgine_runtime::Mesh;
+
+/// How a mesh stands in the world, as its instance in the vertex buffer: position,
+/// sine and cosine of the yaw, and the [`tilt`] that comes before the yaw.
+pub(super) type Place = [f32; 8];
+
+pub(super) const AT_ORIGIN: Place = [0., 0., 0., 0., 1., 0., 0., 0.];
+
+/// The vector part of a rotation whose scalar part is not negative. The shaders
+/// derive the scalar part from it.
+pub(super) fn tilt(rotation: Quat) -> [f32; 3] {
+    let [x, y, z, w] = rotation.to_array();
+    let sign = if w < 0. { -1. } else { 1. };
+    [x, y, z].map(|part| part * sign)
+}
+
+/// A direction of the mesh in the world, as in `turned` of the solid shader.
+fn turned([_, _, _, sin, cos, x, y, z]: Place, way: Vec3) -> Vec3 {
+    let tilt = Vec3::new(x, y, z);
+    let w = (1. - tilt.length_squared()).max(0.).sqrt();
+    let way = way + 2. * tilt.cross(tilt.cross(way) + w * way);
+    Vec3::new(way.x * cos - way.z * sin, way.y, way.x * sin + way.z * cos)
+}
+
+pub(super) fn matrix(place: Place) -> Mat4 {
+    let [x, y, z] = Vec3::AXES.map(|axis| turned(place, axis).extend(0.));
+    Mat4::from_cols(x, y, z, Vec4::new(place[0], place[1], place[2], 1.))
+}
 
 /// Where a camera looks from.
 #[derive(Clone, Copy)]
@@ -46,15 +73,10 @@ impl Bounds {
     }
 
     /// True when every corner is beyond the same opaque box along its eye ray.
-    pub(super) fn hidden_by(
-        self,
-        occluder: Self,
-        sight: Sight,
-        [x, y, z, sin, cos]: [f32; 5],
-        margin: f32,
-    ) -> bool {
+    pub(super) fn hidden_by(self, occluder: Self, sight: Sight, place: Place, margin: f32) -> bool {
         // Rays of an orthographic camera are parallel, so none starts at the eye.
         let eye = sight.eye;
+        let position = Vec3::new(place[0], place[1], place[2]);
         if !sight.parallel && eye.cmpge(occluder.min).all() && eye.cmple(occluder.max).all() {
             return false;
         }
@@ -67,8 +89,7 @@ impl Bounds {
         for px in [self.min.x - margin, self.max.x + margin] {
             for py in [self.min.y - margin, self.max.y + margin] {
                 for pz in [self.min.z - margin, self.max.z + margin] {
-                    let corner =
-                        Vec3::new(px * cos - pz * sin + x, py + y, px * sin + pz * cos + z);
+                    let corner = position + turned(place, Vec3::new(px, py, pz));
                     let ray = sight.ray(corner);
                     let eye = corner - ray;
                     let (mut enter, mut exit) = (0.0_f32, 0.9999_f32);
@@ -118,12 +139,8 @@ impl Bounds {
 
     /// Smallest and largest clip-space X and Y of the box, grown by `margin`
     /// world units. `None` means that the box reaches behind the camera.
-    pub(super) fn screen_rect(
-        &self,
-        matrix: Mat4,
-        [x, y, z, sin, cos]: [f32; 5],
-        margin: f32,
-    ) -> Option<[Vec2; 2]> {
+    pub(super) fn screen_rect(&self, matrix: Mat4, place: Place, margin: f32) -> Option<[Vec2; 2]> {
+        let position = Vec3::new(place[0], place[1], place[2]);
         let mut low = Vec2::INFINITY;
         let mut high = Vec2::NEG_INFINITY;
         for corner in 0..8 {
@@ -137,7 +154,7 @@ impl Bounds {
             let px = side(0, self.min.x, self.max.x);
             let py = side(1, self.min.y, self.max.y);
             let pz = side(2, self.min.z, self.max.z);
-            let world = Vec3::new(px * cos - pz * sin + x, py + y, px * sin + pz * cos + z);
+            let world = position + turned(place, Vec3::new(px, py, pz));
             let clip = matrix * world.extend(1.);
             if clip.w <= NEAR {
                 return None;
@@ -154,18 +171,16 @@ impl Bounds {
         view: Mat4,
         projection_y: f32,
         parallel: bool,
-        position: Vec3,
-        sin: f32,
-        cos: f32,
+        place: Place,
     ) -> f32 {
-        let origin = view.transform_point3(position);
-        let x_axis = view.transform_vector3(Vec3::new(cos, 0., sin));
-        let z_axis = view.transform_vector3(Vec3::new(-sin, 0., cos));
+        let origin = view.transform_point3(Vec3::new(place[0], place[1], place[2]));
+        let [x_axis, y_axis, z_axis] =
+            Vec3::AXES.map(|axis| view.transform_vector3(turned(place, axis)));
         let mut low = f32::INFINITY;
         let mut high = f32::NEG_INFINITY;
         for x in [self.min.x, self.max.x] {
             for y in [self.min.y, self.max.y] {
-                let edge = origin + x_axis * x + view.y_axis.truncate() * y;
+                let edge = origin + x_axis * x + y_axis * y;
                 for z in [self.min.z, self.max.z] {
                     let point = edge + z_axis * z;
                     if point.z >= -NEAR {
@@ -205,6 +220,32 @@ pub(super) fn screen_level<T>(levels: &[(f32, T)], height: f32, previous: usize)
 mod tests {
     use super::*;
 
+    fn at(x: f32, y: f32, z: f32) -> Place {
+        [x, y, z, 0., 1., 0., 0., 0.]
+    }
+
+    #[test]
+    fn a_rotation_comes_before_the_yaw() {
+        let rotation = Quat::from_rotation_x(2.8) * Quat::from_rotation_z(0.4);
+        for rotation in [rotation, -rotation, Quat::IDENTITY] {
+            let (sin, cos) = 0.7_f32.sin_cos();
+            let [x, y, z] = tilt(rotation);
+            let place = [1., 2., 3., sin, cos, x, y, z];
+            let expected = Mat4::from_rotation_translation(
+                Quat::from_rotation_y(-0.7) * rotation,
+                Vec3::new(1., 2., 3.),
+            );
+            assert!(matrix(place).abs_diff_eq(expected, 1e-5));
+        }
+        // A plank that stands up is hidden by a tall post and seen above a low one.
+        let plank = Bounds::from_box(Vec3::ZERO, Vec3::new(8., 0.1, 0.1));
+        let post = Bounds::from_box(Vec3::new(0., 0., -5.), Vec3::new(1., 10., 1.));
+        let [x, y, z] = tilt(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2));
+        let standing = [0., 0., -8., 0., 1., x, y, z];
+        assert!(plank.hidden_by(post, from(Vec3::ZERO), standing, 0.));
+        assert!(!plank.hidden_by(post, from(Vec3::ZERO), at(0., 0., -8.), 0.));
+    }
+
     fn from(eye: Vec3) -> Sight {
         Sight::new(eye, Vec3::NEG_Z, Lens::Perspective(1.))
     }
@@ -213,14 +254,13 @@ mod tests {
     fn parallel_rays_neither_shrink_nor_spread() {
         let sight = Sight::new(Vec3::ZERO, Vec3::NEG_Z, Lens::Orthographic(10.));
         let thing = Bounds::from_box(Vec3::ZERO, Vec3::ONE);
-        let height =
-            |z| thing.projected_height(Mat4::IDENTITY, 0.2, true, Vec3::new(0., 0., z), 0., 1.);
+        let height = |z| thing.projected_height(Mat4::IDENTITY, 0.2, true, at(0., 0., z));
         assert!((height(-5.) - 0.1).abs() < 1e-6 && height(-5.) == height(-50.));
         // The wall is far from the axis of the camera and right before the thing.
         let wall = Bounds::from_box(Vec3::new(40., 0., -5.), Vec3::new(2., 2., 1.));
-        assert!(thing.hidden_by(wall, sight, [40., 0., -20., 0., 1.], 0.));
-        assert!(!thing.hidden_by(wall, sight, [41., 0., -20., 0., 1.], 0.));
-        assert!(!thing.hidden_by(wall, sight, [40., 0., -2., 0., 1.], 0.));
+        assert!(thing.hidden_by(wall, sight, at(40., 0., -20.), 0.));
+        assert!(!thing.hidden_by(wall, sight, at(41., 0., -20.), 0.));
+        assert!(!thing.hidden_by(wall, sight, at(40., 0., -2.), 0.));
     }
 
     #[test]
@@ -234,20 +274,13 @@ mod tests {
             max: Vec3::splat(1.),
         };
         let height = |bounds: Bounds, projection| {
-            bounds.projected_height(
-                Mat4::IDENTITY,
-                projection,
-                false,
-                Vec3::new(0., 0., -10.),
-                0.,
-                1.,
-            )
+            bounds.projected_height(Mat4::IDENTITY, projection, false, at(0., 0., -10.))
         };
         assert!(height(large, 1.) > height(small, 1.) * 2.);
         assert_eq!(height(small, 2.), height(small, 1.) * 2.);
         assert!(
             large
-                .projected_height(Mat4::IDENTITY, 1., false, Vec3::ZERO, 0., 1.)
+                .projected_height(Mat4::IDENTITY, 1., false, AT_ORIGIN)
                 .is_infinite()
         );
     }
@@ -272,7 +305,7 @@ mod tests {
             max: Vec3::splat(0.5),
         };
         let hidden = |x: f32, z: f32, eye: Vec3, margin: f32| {
-            thing.hidden_by(wall, from(eye), [x, 0., z, 0., 1.], margin)
+            thing.hidden_by(wall, from(eye), at(x, 0., z), margin)
         };
         assert!(hidden(0., -10., Vec3::ZERO, 0.));
         // In front, inside, partly beside and entirely beside.
@@ -290,7 +323,12 @@ mod tests {
             min: Vec3::new(-5., -0.1, -0.1),
             max: Vec3::new(5., 0.1, 0.1),
         };
-        assert!(!plank.hidden_by(wall, from(Vec3::ZERO), [0., 0., -10.9, 0., 1.], 0.));
-        assert!(plank.hidden_by(wall, from(Vec3::ZERO), [0., 0., -10.9, 1., 0.], 0.));
+        assert!(!plank.hidden_by(wall, from(Vec3::ZERO), at(0., 0., -10.9), 0.));
+        assert!(plank.hidden_by(
+            wall,
+            from(Vec3::ZERO),
+            [0., 0., -10.9, 1., 0., 0., 0., 0.],
+            0.
+        ));
     }
 }

@@ -21,14 +21,14 @@ const ALARM: f64 = 3.4;
 const FLOCK: f64 = 2.1;
 const FLIGHT_FRAMES: u64 = 6;
 
-/// Ground beside the trail, deck rails, shore stones and open branches.
+/// Ground heights sampled beside the trail and the tops of the deck rails.
 #[rustfmt::skip]
 const PERCHES: [Point; 18] = [
-    [0.55, 0.0, 0.9], [0.95, 0.0, 0.35], [-1.75, 0.0, -2.6], [-2.2, 0.0, -3.3],
+    [0.55, 0.005, 0.9], [0.95, 0.000, 0.35], [-1.75, 0.025, -2.6], [-2.2, 0.056, -3.3],
     [2.3, 0.79, -8.79], [2.75, 0.79, -8.79], [5.35, 0.79, -7.21], [7.4, 0.79, -8.79],
-    [0.6, 0.0, -9.6], [9.9, 0.0, -4.2], [10.3, 0.0, -5.0], [6.9, 0.0, 1.9],
-    [-6.2, 0.0, 2.6], [-5.6, 0.0, 3.2], [3.2, 0.0, 2.7], [-4.6, 0.0, -5.0],
-    [9.6, 0.0, -8.0], [1.9, 0.0, 3.6],
+    [0.6, -0.003, -9.6], [9.9, 0.007, -4.2], [10.3, 0.048, -5.0], [6.9, 0.078, 1.9],
+    [-6.2, -0.017, 2.6], [-5.6, -0.036, 3.2], [3.2, -0.058, 2.7], [-4.6, 0.023, -5.0],
+    [9.6, -0.040, -8.0], [1.9, -0.047, 3.6],
 ];
 
 pub enum Cue {
@@ -238,6 +238,13 @@ impl Wildlife {
             self.song_at = tick + 45;
         }
         self.startle(tick, here, random);
+        // Neighbours lift off in sequence. Give each one its own wing beat.
+        for bird in &self.birds {
+            if bird.flight > 0 && bird.start == tick {
+                let [x, y, z] = PERCHES[bird.from];
+                self.queue.push((WINGS, [x, y + 0.3, z]));
+            }
+        }
         if step {
             self.queue.push((STEP, here));
         }
@@ -295,7 +302,19 @@ impl Wildlife {
                 return;
             }
             let from = self.birds[index].to;
-            let to = free[random.below(free.len() as u32) as usize];
+            // Prefer an escape heading away from the visitor. A cornered
+            // bird can still fly over them to reach an unoccupied perch.
+            let [x, _, z] = PERCHES[from];
+            let outward: Vec<_> = free
+                .iter()
+                .copied()
+                .filter(|&p| {
+                    let [tx, _, tz] = PERCHES[p];
+                    (tx - x) * (x - here[0]) + (tz - z) * (z - here[2]) > 0.
+                })
+                .collect();
+            let choices = if outward.is_empty() { &free } else { &outward };
+            let to = choices[random.below(choices.len() as u32) as usize];
             self.birds[index] = Bird {
                 from,
                 to,
@@ -303,7 +322,6 @@ impl Wildlife {
                 flight: (away(PERCHES[from], PERCHES[to]) * 11.) as u64 + 70,
             };
             let [x, y, z] = PERCHES[from];
-            self.queue.push((WINGS, [x, y + 0.3, z]));
             if order == 0 {
                 self.queue.push((ALERT, [x, y + 0.6, z]));
             }
@@ -348,7 +366,7 @@ impl Wildlife {
         for (i, bird) in self.birds.iter().enumerate() {
             let id = format!("bird-{i}");
             let airborne = bird.flying(tick) && tick >= bird.start;
-            // Three ticks per picture gives a small bird about three beats a second.
+            // Two ticks per picture gives a small bird five beats a second.
             let frame = if airborne {
                 1 + (tick / 2 + i as u64) % FLIGHT_FRAMES
             } else {
@@ -472,7 +490,13 @@ mod tests {
         assert!(life.birds.iter().all(|bird| !bird.flying(29)));
         let visitor = [PERCHES[0][0] + 1., 0.9, PERCHES[0][2]];
         let heard = run(&mut life, 30..60, visitor);
-        assert!(heard.iter().any(|(_, asset)| *asset == "bird-wings"));
+        let wings: Vec<_> = heard
+            .iter()
+            .filter(|(_, asset)| *asset == "bird-wings")
+            .map(|(tick, _)| *tick)
+            .collect();
+        assert_eq!(wings, [31, 38]);
+        assert!(PERCHES[life.birds[0].to][0] < PERCHES[0][0]);
         assert!(
             life.birds[0].flying(60) && life.birds[1].flying(60),
             "neighbours leave too"

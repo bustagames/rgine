@@ -180,10 +180,6 @@ def build():
             bridge.box(x * .98, 0, i * 1.9 - 2.85, .1, .8, .1, "7a5238")
         bridge.box(x * .98, .68, 0, .05, .06, 5.8, "e6d3a4")
     save(bridge, "isle-bridge")
-    steps = Mesh()
-    for i in range(3):
-        steps.box(0, 0, -.5 - i, 3, .5 * (i + 1), 1, "cbbfa8", "ddd2bc")
-    save(steps, "isle-steps")
     save(tree(), "isle-tree")
     save(tree(True), "isle-palm")
     bush = Mesh()

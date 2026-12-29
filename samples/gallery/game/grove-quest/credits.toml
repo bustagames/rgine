@@ -1,0 +1,46 @@
+[[credit]]
+kind = "Models"
+author = "Kenney"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "Nature Kit", url = "https://opengameart.org/content/nature-kit" },
+  { title = "Castle Kit", url = "https://opengameart.org/content/castle-kit" },
+  { title = "Survival Kit", url = "https://opengameart.org/content/survival-kit" },
+  { title = "Platformer Kit", url = "https://opengameart.org/content/platformer-kit-0" },
+]
+changes = "Fewer triangles, new colours and one mesh per pose"
+
+[[credit]]
+kind = "Models"
+author = "Quaternius"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "LowPoly Animated Monsters", url = "https://opengameart.org/content/lowpoly-animated-monsters" },
+  { title = "LowPoly Nature Pack", url = "https://opengameart.org/content/lowpoly-nature-pack" },
+  { title = "Textured Cute Monster Pack", url = "https://opengameart.org/content/textured-cute-monster-pack" },
+]
+changes = "Fewer triangles, new colours and one mesh per pose"
+
+[[credit]]
+kind = "Models"
+author = "ITsky"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "Low Poly Tree Pack", url = "https://opengameart.org/content/low-poly-tree-pack" },
+]
+changes = "Fewer triangles, new colours and one mesh per pose"
+
+[[credit]]
+kind = "Music"
+author = "Kevin MacLeod"
+source = "incompetech.com"
+url = "https://incompetech.com"
+license = "CC-BY-4.0"
+works = ["Minstrel Guild"]
+changes = "Cut to a loop, with the level adjusted"

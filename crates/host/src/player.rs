@@ -31,6 +31,7 @@ struct Player<'a, P: Platform> {
 
 impl<P: Platform> Player<'_, P> {
     fn run(&mut self) -> Result<()> {
+        self.game.host.languages = self.platform.languages();
         let graphics = catch(|| self.platform.graphics()).or_else(|error| self.stop(error))?;
         self.game.started(&graphics);
         self.graphics = Some(graphics);

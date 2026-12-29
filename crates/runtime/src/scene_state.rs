@@ -88,6 +88,9 @@ pub struct Changes {
     pub material_params: std::collections::BTreeMap<String, crate::MaterialOverrides>,
     #[serde(default)]
     pub poses: std::collections::BTreeMap<String, [f64; 4]>,
+    /// Quaternions by entity ID. They turn a mesh before the yaw of its pose.
+    #[serde(default)]
+    pub rotations: std::collections::BTreeMap<String, [f64; 4]>,
     /// Mesh frames by entity ID. Entities left out show their `asset`.
     #[serde(default)]
     pub frames: std::collections::BTreeMap<String, u32>,

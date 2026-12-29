@@ -3,7 +3,7 @@ use rgine_module_api::{
     export_module, json,
 };
 
-const GAMES: [&str; 17] = [
+const GAMES: [&str; 19] = [
     "sunwake-title",
     "range",
     "isles",
@@ -21,9 +21,11 @@ const GAMES: [&str; 17] = [
     "kart",
     "grove",
     "monsters",
+    "racers",
+    "parking",
 ];
 /// What `?game=` in the page's address calls each game.
-const LINKS: [&str; 17] = [
+const LINKS: [&str; 19] = [
     "sunwake",
     "target-run",
     "lantern-isles",
@@ -41,6 +43,8 @@ const LINKS: [&str; 17] = [
     "mesa-karts",
     "grove-quest",
     "monster-match",
+    "tabletop-circuit",
+    "parallel-parking",
 ];
 const FILTERS: [&str; 12] = [
     "all",
@@ -56,7 +60,7 @@ const FILTERS: [&str; 12] = [
     "strategy",
     "pocket",
 ];
-const TAGS: [&[&str]; 17] = [
+const TAGS: [&[&str]; 19] = [
     &["3d", "puzzle", "first_person"],
     &["3d"],
     &["3d", "platformer", "third_person"],
@@ -74,11 +78,13 @@ const TAGS: [&[&str]; 17] = [
     &["3d", "racing", "third_person", "pocket"],
     &["3d", "rpg", "third_person", "pocket"],
     &["2d", "puzzle"],
+    &["3d", "racing"],
+    &["3d", "third_person"],
 ];
 const RETRO: [&str; 9] = [
     "jump", "push", "aim", "command", "drive", "quest", "leap", "kart", "grove",
 ];
-const VERSIONS: [(&str, u64); 8] = [
+const VERSIONS: [(&str, u64); 9] = [
     ("sunwake", 2),
     ("target_run", 1),
     ("lantern_isles", 1),
@@ -87,6 +93,7 @@ const VERSIONS: [(&str, u64); 8] = [
     ("orchard", 3),
     ("arcade", 2),
     ("monster_match", 1),
+    ("tabletop_circuit", 1),
 ];
 
 #[derive(Default)]
@@ -94,7 +101,7 @@ struct Menu;
 
 impl GameModuleV1 for Menu {
     fn update(&self, input: TickInputV1, state: StateV1) -> Result<TickOutputV1, ModuleErrorV1> {
-        if input.scene == "settings" {
+        if matches!(input.scene.as_str(), "settings" | "credits") {
             let mut output = TickOutputV1::state(state.into_value());
             if let Some(shown) = &input.scene_state {
                 output.request(CommandV1::SceneState(shown.clone()))?;
@@ -257,9 +264,12 @@ fn menu(input: TickInputV1, state: StateV1) -> Result<TickOutputV1, ModuleErrorV
     let returned = input.phase == PhaseV1::Enter && state.get("saves").is_some();
     let mut output =
         TickOutputV1::state(json!({"saves":saves,"pick":pick,"filter":filter,"wait":wait}));
-    if input.action("settings") {
+    if let Some(page) = ["settings", "credits"]
+        .into_iter()
+        .find(|page| input.action(page))
+    {
         shown = json!({"saves":saves,"pick":pick,"filter":filter});
-        output.request(CommandV1::Transition("settings".into()))?;
+        output.request(CommandV1::Transition(page.into()))?;
     } else if let Some(scene) = open {
         shown = json!({"saves":saves});
         output.request(CommandV1::Transition(scene.into()))?;

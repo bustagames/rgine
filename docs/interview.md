@@ -4,7 +4,7 @@ Decisions so far: keep the engine, shipped samples, and tests game-agnostic; use
 
 **Logo and icons.** Use the copper logo as the engine default and the cyan version as an alternative. Use the Small page for favicons and native sizes below 64 pixels. Use the Big page for larger native sizes. A game can supply its own icon as a square PNG in `game.toml`.
 
-**Gallery menu tags.** Show all seventeen games in one grid, including games
+**Gallery menu tags.** Show all nineteen games in one grid, including games
 rendered on a pixel grid. A single selected tag filters the covers. Choosing
 it again or choosing All restores the full list. Offer only tags that match a
 current game. Sandbox can be added when a game fits it. Keep the keyboard and
@@ -52,6 +52,21 @@ the verification pass before reconsidering the scope.
 
 ### Release candidate
 
+**Rgine 0.5 scope.** Use the `v0.4.23+dcbdb61` release as the baseline for
+0.5. The changes since then include platform language selection and Chinese
+text rendering, gallery credits and asset provenance, new and updated samples,
+moving mesh rotation, and the walk grid. Use named asset bundles for packaged
+builds across targets. The gallery uses one bundle per sample and one shared
+bundle. Verify that the bundled gallery meets the itch.io file limit and
+preserves on-demand loading and release of unused assets.
+
+**Asset pack compression.** Support packs that ship in the game, which must be
+smaller without loading much slower, and packs that players download later,
+which must be as small as possible. The first kind compresses each payload with
+Zstandard, or zlib on the web. The second is one LZMA2 stream that the player
+converts once. Audio stays lossless. A store, a download service and content
+for already published games are later work.
+
 Keep the source pin as the boundary for updating a game. Report save and module
 declarations before changing the pin and verify installed upgrades against a
 prior checkpoint. Use an ignored temporary cache for clean cook comparisons.
@@ -79,7 +94,7 @@ workflow stages artifacts for review. Publication uses the release workflow.
 | What baseline and tolerance should the engine-owned samples use for visual and performance comparisons? | Pin sample content, build settings, and target hardware before enabling regression thresholds. | Screenshot baselines, performance budgets and reproducibility. |
 | Which standalone workload should follow the first sample: 2D mobile UI, scheduled action gameplay, time-based progression, or first-person interaction? | Use small synthetic fixtures for all four, then build the first full sample around the most important workload. | Next implementation slice, device matrix and production content scope. |
 | Which native integrations matter first for a shipping title? Do you need cloud or cross-device saves? | Use local save slots and fake providers first, then validate real providers in isolated platform builds. | Provider order, test environments and save model. |
-| How should games author and select localized UI text? | The browser path uses game-owned catalogs in `game.toml`, an explicit fallback catalog, `?locale=TAG` for preview/export checks, `data-locale` buttons for in-game changes, and a versioned saved locale when `save_id` is configured. Native players follow the same rules. Their exports get the engine's Arabic or Japanese font, or fonts of the project, reduced to the characters in its texts. | Whether catalogs should move to separate files. |
+| How should games author and select localized UI text? | The browser path uses game-owned catalogs in `game.toml`, an explicit fallback catalog, `?locale=TAG` for preview/export checks, `data-locale` buttons for in-game changes, and a versioned saved locale when `save_id` is configured. The first run follows the languages of the browser or system. Native players follow the same rules. Their exports get the engine's Arabic, Japanese or Chinese font, or fonts of the project, reduced to the characters in its texts. | Whether catalogs should move to separate files. |
 | How should engine source, modules, templates and games be licensed and distributed? | Use MIT for Rgine and permissively licensed dependencies that allow commercial modification and use without reciprocal source-disclosure requirements. Track notices per target. | Dependency selection, module distribution and support commitments. |
 
 **Port UI acceptance decision.** A port is not complete on a claimed target
@@ -419,6 +434,13 @@ That keeps the input and motion reusable in other games. Landing on elevated
 platforms remains open for the separately planned second level. Verdant
 Reach keeps its procedural sky and gains a higher cloud layer and stronger
 atmosphere; the shared reflective water shader receives a softer close view.
+
+**Verdant Reach walking.** The owner reported floating over the lake and
+passing through the handrails. The player should follow the terrain and
+cross on the bridge. This pass assumes dry land only, with no swimming.
+The scene generator samples the terrain and uses a continuous surface over
+the planks. It preserves the original opening view. The pilot inherits the
+same route and keeps its additional markers as rendering fixtures.
 
 **Gallery protagonist.** The owner later replaced the foxes with a white and gray
 cat modeled on their own: gray cap, ears and fluffy tail, a white blaze, golden

@@ -10,6 +10,8 @@ struct RgScene {
 struct RgParameters {
     values: array<vec4<f32>, 16>,
     pose: vec4<f32>,
+    // The vector part of the rotation that comes before the yaw in `pose`.
+    tilt: vec4<f32>,
 };
 @group(0) @binding(1) var<uniform> rg_params: RgParameters;
 @group(0) @binding(2) var rg_atlas: texture_2d<f32>;
@@ -142,10 +144,13 @@ struct RgOut {
     @location(2) uv: vec2<f32>,
 };
 
-@vertex fn rg_vertex(@location(0) p: vec3<f32>, @location(1) color: vec3<f32>,
+@vertex fn rg_vertex(@location(0) authored: vec3<f32>, @location(1) color: vec3<f32>,
                      @location(2) uv: vec2<f32>) -> RgOut {
     var o: RgOut;
     let pose = rg_params.pose;
+    let tilt = rg_params.tilt.xyz;
+    let w = sqrt(max(0., 1. - dot(tilt, tilt)));
+    let p = authored + 2. * cross(tilt, cross(tilt, authored) + w * authored);
     let s = sin(pose.w);
     let c = cos(pose.w);
     o.world = vec3<f32>(p.x * c - p.z * s, p.y, p.x * s + p.z * c) + pose.xyz;

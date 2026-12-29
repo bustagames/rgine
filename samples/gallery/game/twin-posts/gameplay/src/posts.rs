@@ -622,17 +622,17 @@ fn render(
         let distance = far(posts, q.from, q.to);
         let show = 7.min((q.men + 1) / 2);
         for k in 0..show {
-            let d = q.distance - k as f64 * 5.;
+            let d = q.distance - k as f64 * 7.;
             if d < 4. {
                 continue;
             }
             put!(
-                kx + (q.side - 1) * 20 + (clock / 8 + k) % 2 * 10,
-                ky + 40,
-                10,
-                11,
-                ox + a.x - 5 + ((b.x - a.x) as f64 * d / distance) as i64 + (k % 2) * 3 - 1,
-                oy + a.y - 9 + ((b.y - a.y) as f64 * d / distance) as i64 + (k % 2) * 2
+                kx + (q.side - 1) * 32 + (clock / 8 + k) % 2 * 16,
+                ky + 110,
+                16,
+                16,
+                ox + a.x - 8 + ((b.x - a.x) as f64 * d / distance) as i64 + (k % 2) * 3 - 1,
+                oy + a.y - 13 + ((b.y - a.y) as f64 * d / distance) as i64 + (k % 2) * 2
             );
         }
         let t = q.distance / distance;

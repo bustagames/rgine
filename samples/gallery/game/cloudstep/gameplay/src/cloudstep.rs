@@ -438,46 +438,52 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
     let ground = tall - 48 - cy;
     let far = (ground + 2 * vh) / 3 - 212;
     let close = (ground + vh) / 2 - 86;
-    for x in 0..(vw / 512 + 2) {
-        let a = x * 512 - cx / 6 % 512;
-        let b = x * 512 - cx / 3 % 512;
+    // Each backdrop repeats after its own width.
+    let theme = number(&level["theme"]) as usize;
+    let wide = [384, 508, 384][theme];
+    for x in 0..(vw / wide + 2) {
+        let a = x * wide - cx / 6 % wide;
         let mut y = far - 40;
         while y > -40 {
-            sprite(&mut draw, 0, sky, 512, 40, a, y);
+            sprite(&mut draw, 0, sky, wide, 40, a, y);
             y -= 40;
         }
-        sprite(&mut draw, 0, sky, 512, 240, a, far);
-        sprite(&mut draw, 0, sky + 240, 512, 112, b, close);
-        y = close + 112;
+        sprite(&mut draw, 0, sky, wide, 240, a, far);
+    }
+    let wide = [352, 254, 384][theme];
+    for x in 0..(vw / wide + 2) {
+        let b = x * wide - cx / 3 % wide;
+        sprite(&mut draw, 0, sky + 240, wide, 112, b, close);
+        let mut y = close + 112;
         while y < vh {
-            sprite(&mut draw, 0, sky + 340, 512, 12, b, y);
+            sprite(&mut draw, 0, sky + 340, wide, 12, b, y);
             y += 12;
         }
     }
-    let seen = |x: i64| x > cx - 40 && x < cx + vw + 40;
+    let seen = |x: i64| x > cx - 56 && x < cx + vw + 56;
     for tree in array(&level["trees"]) {
         let t = cell(tree);
         if seen(t[0]) {
             sprite(
                 &mut draw,
-                32 + number(&level["theme"]) * 32,
+                number(&level["theme"]) * 112,
+                1248,
                 112,
-                32,
-                48,
-                t[0] - 16 - cx,
-                t[1] - 48 - cy,
+                96,
+                t[0] - 56 - cx,
+                t[1] - 96 - cy,
             );
         }
     }
     let goal = cell(&level["goal"]);
     sprite(
         &mut draw,
-        128,
-        112,
+        336,
+        1248,
         48,
-        64,
+        96,
         goal[0] - 24 - cx,
-        goal[1] - 64 - cy,
+        goal[1] - 94 - cy,
     );
     for (index, flag) in array(&level["flags"]).iter().enumerate() {
         let t = cell(flag);
@@ -485,15 +491,15 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
             sprite(
                 &mut draw,
                 if index as i64 <= number(&state["flag"]) {
-                    16
+                    416
                 } else {
-                    0
+                    384
                 },
-                112,
-                16,
+                1248,
                 32,
-                t[0] - 8 - cx,
-                t[1] - 32 - cy,
+                48,
+                t[0] - 4 - cx,
+                t[1] - 48 - cy,
             );
         }
     }
@@ -563,18 +569,33 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
     }
     for slime in array(&state["slimes"]) {
         let range = (number(&slime[1]) - number(&slime[0])).max(1);
-        let x = number(&slime[0]) + ((clock / 2) % (2 * range) - range).abs();
+        let step = (clock / 2) % (2 * range) - range;
+        let x = number(&slime[0]) + step.abs();
         if seen(x) {
-            put!(14 + clock / 12 % 2, x, number(&slime[2]));
+            sprite(
+                &mut draw,
+                clock / 6 % 6 * 36,
+                if step < 0 { 1344 } else { 1372 },
+                36,
+                28,
+                x - 18 - cx,
+                number(&slime[2]) - 28 - cy,
+            );
         }
     }
     for bat in array(&state["bats"]) {
         let x = number(&bat[0]);
         if seen(x) {
-            put!(
-                16 + clock / 7 % 2,
-                x + (math::sin(clock as f64 * 0.035 + x as f64) * 30.) as i64,
-                number(&bat[1]) - 4 + (math::sin(clock as f64 * 0.07 + x as f64) * 12.) as i64,
+            sprite(
+                &mut draw,
+                216 + clock / 7 % 4 * 40,
+                1344,
+                40,
+                41,
+                x + (math::sin(clock as f64 * 0.035 + x as f64) * 30.) as i64 - 20 - cx,
+                number(&bat[1]) + (math::sin(clock as f64 * 0.07 + x as f64) * 12.) as i64
+                    - 32
+                    - cy,
             );
         }
     }

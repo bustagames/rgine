@@ -159,7 +159,9 @@ fn texture_array(
         size: wgpu::Extent3d {
             width,
             height,
-            depth_or_array_layers: ids.len() as u32 + 1,
+            // WebGL2 binds a texture with one layer as a plain one, and an array
+            // sampler then reads black.
+            depth_or_array_layers: (ids.len() as u32 + 1).max(2),
         },
         mip_level_count: mip_levels,
         sample_count: 1,

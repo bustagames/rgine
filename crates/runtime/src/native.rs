@@ -40,7 +40,10 @@ type Reader = dyn Fn(blake3::Hash) -> Result<Arc<[u8]>> + Send + Sync;
 
 // The OS schedules these short-lived workers. Keep the result order tied to
 // the request, not to the order in which reads or decodes finish.
-fn parallel_map<T: Send>(len: usize, work: impl Fn(usize) -> Result<T> + Sync) -> Result<Vec<T>> {
+pub fn parallel_map<T: Send>(
+    len: usize,
+    work: impl Fn(usize) -> Result<T> + Sync,
+) -> Result<Vec<T>> {
     let workers = thread::available_parallelism().map_or(1, |count| count.get());
     parallel_map_with_workers(len, workers, work)
 }

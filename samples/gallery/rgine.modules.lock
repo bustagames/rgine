@@ -838,7 +838,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "gallery-mesa-karts"
+version = "0.1.0"
+dependencies = [
+ "gallery-sample-common",
+ "rgine-module-api",
+]
+
+[[package]]
 name = "gallery-monster-match"
+version = "0.1.0"
+dependencies = [
+ "rgine-module-api",
+]
+
+[[package]]
+name = "gallery-parallel-parking"
 version = "0.1.0"
 dependencies = [
  "rgine-module-api",
@@ -868,14 +883,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "gallery-mesa-karts"
-version = "0.1.0"
-dependencies = [
- "gallery-sample-common",
- "rgine-module-api",
-]
-
-[[package]]
 name = "gallery-sample-common"
 version = "0.1.0"
 dependencies = [
@@ -892,6 +899,13 @@ dependencies = [
 
 [[package]]
 name = "gallery-sunwake"
+version = "0.1.0"
+dependencies = [
+ "rgine-module-api",
+]
+
+[[package]]
+name = "gallery-tabletop-circuit"
 version = "0.1.0"
 dependencies = [
  "rgine-module-api",
@@ -1435,6 +1449,12 @@ name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
+
+[[package]]
+name = "lzma-rust2"
+version = "0.27.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "20067898f0c218545f6e00c366a15d9e266ef4214de13dd68923f4d57a62ce9f"
 
 [[package]]
 name = "mach2"
@@ -2418,7 +2438,7 @@ checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 
 [[package]]
 name = "rgine"
-version = "0.4.23"
+version = "0.5.8"
 dependencies = [
  "addr2line",
  "anyhow",
@@ -2426,6 +2446,7 @@ dependencies = [
  "clap",
  "flate2",
  "glam 0.30.10",
+ "lzma-rust2",
  "mach2",
  "object",
  "png",
@@ -2455,13 +2476,15 @@ dependencies = [
  "gallery-lantern-isles",
  "gallery-meadow",
  "gallery-menu",
+ "gallery-mesa-karts",
  "gallery-monster-match",
+ "gallery-parallel-parking",
  "gallery-pine-circuit",
  "gallery-pocket-orchard",
  "gallery-prism-rush",
- "gallery-mesa-karts",
  "gallery-sky-steps",
  "gallery-sunwake",
+ "gallery-tabletop-circuit",
  "gallery-target-run",
  "gallery-twin-posts",
  "rgine-render",
@@ -2482,13 +2505,15 @@ dependencies = [
  "gallery-lantern-isles",
  "gallery-meadow",
  "gallery-menu",
+ "gallery-mesa-karts",
  "gallery-monster-match",
+ "gallery-parallel-parking",
  "gallery-pine-circuit",
  "gallery-pocket-orchard",
  "gallery-prism-rush",
- "gallery-mesa-karts",
  "gallery-sky-steps",
  "gallery-sunwake",
+ "gallery-tabletop-circuit",
  "gallery-target-run",
  "gallery-twin-posts",
  "rgine",
@@ -2497,7 +2522,7 @@ dependencies = [
 
 [[package]]
 name = "rgine-host"
-version = "0.4.23"
+version = "0.5.8"
 dependencies = [
  "anyhow",
  "blake3",
@@ -2520,7 +2545,7 @@ dependencies = [
 
 [[package]]
 name = "rgine-render"
-version = "0.4.23"
+version = "0.5.8"
 dependencies = [
  "anyhow",
  "blake3",
@@ -2542,6 +2567,7 @@ dependencies = [
  "rgine-runtime",
  "serde",
  "serde_json",
+ "sys-locale",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -2551,13 +2577,15 @@ dependencies = [
 
 [[package]]
 name = "rgine-runtime"
-version = "0.4.23"
+version = "0.5.8"
 dependencies = [
  "anyhow",
  "blake3",
  "cpal",
+ "flate2",
  "glam 0.30.10",
  "libm",
+ "lzma-rust2",
  "png",
  "rapier2d",
  "rapier3d",
@@ -2567,6 +2595,7 @@ dependencies = [
  "serde",
  "serde_json",
  "toml",
+ "zstd",
 ]
 
 [[package]]
@@ -2947,6 +2976,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
+]
+
+[[package]]
+name = "sys-locale"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8eab9a99a024a169fe8a903cf9d4a3b3601109bcc13bd9e3c6fff259138626c4"
+dependencies = [
+ "libc",
 ]
 
 [[package]]
@@ -3928,3 +3966,31 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
+
+[[package]]
+name = "zstd"
+version = "0.13.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b04655dc7bf4abd8ebe23dac6bef20fceea52a29ad19e37a4101b3951d7e8b45"
+dependencies = [
+ "zstd-safe",
+]
+
+[[package]]
+name = "zstd-safe"
+version = "7.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "df2575690b2a3eccad509fe7898cdde32a5afca06a06449ff4dcfb318c7b7281"
+dependencies = [
+ "zstd-sys",
+]
+
+[[package]]
+name = "zstd-sys"
+version = "2.2.1+zstd.1.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f2942abde77c8e89708627091e1001f664c8f50e4979ca99d0d30a4ee5f40127"
+dependencies = [
+ "cc",
+ "pkg-config",
+]

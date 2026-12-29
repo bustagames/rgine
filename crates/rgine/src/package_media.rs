@@ -10,6 +10,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
     path::Path,
+    sync::Arc,
 };
 
 const FORMAT: &str = "aes-256-gcm-v1";
@@ -26,7 +27,7 @@ struct Manifest {
 pub struct Media {
     key: LessSafeKey,
     manifest: Manifest,
-    sealed: BTreeMap<String, String>,
+    sealed: BTreeMap<String, (String, Arc<[u8]>)>,
 }
 
 fn cipher(key: &[u8]) -> Result<LessSafeKey> {
@@ -61,9 +62,9 @@ impl Media {
         })
     }
 
-    pub fn stage(&mut self, root: &Path, bytes: &[u8], hash: &str) -> Result<(String, usize)> {
-        if let Some(address) = self.sealed.get(hash) {
-            return Ok((address.clone(), 0));
+    pub fn seal(&mut self, bytes: &[u8], hash: &str) -> Result<(String, Arc<[u8]>)> {
+        if let Some(sealed) = self.sealed.get(hash) {
+            return Ok(sealed.clone());
         }
         // The key is fresh for this export. A counter gives every unique payload
         // under that key a distinct nonce while deduplicating identical media.
@@ -83,10 +84,10 @@ impl Media {
             .map_err(|_| anyhow!("seal package media"))?;
         payload.extend_from_slice(tag.as_ref());
         let address = blake3::hash(&payload).to_hex().to_string();
-        fs::write(root.join(&address), &payload)?;
         self.manifest.plaintext.insert(address.clone(), hash.into());
-        self.sealed.insert(hash.into(), address.clone());
-        Ok((address, payload.len()))
+        let sealed = (address, Arc::from(payload));
+        self.sealed.insert(hash.into(), sealed.clone());
+        Ok(sealed)
     }
 
     pub fn metadata(&self) -> Value {
@@ -102,6 +103,8 @@ impl Media {
 struct Index {
     revision: String,
     files: BTreeMap<String, String>,
+    #[serde(default)]
+    packs: rgine_runtime::PackIndex,
     #[serde(default, rename = "spriteTextures")]
     sprite_textures: BTreeMap<String, String>,
     #[serde(rename = "mediaEncryption")]
@@ -139,12 +142,16 @@ pub fn verify(root: &Path) -> Result<Value> {
         }
         (|| -> Result<()> {
             let digest = parse_digest(hash)?;
-            let path = root.join(hash);
-            ensure!(
-                path.symlink_metadata()?.is_file(),
-                "expected a regular package blob"
-            );
-            let mut bytes = fs::read(path)?;
+            let mut bytes = if let Some(slice) = index.packs.get(hash) {
+                slice.read_file(root)?
+            } else {
+                let path = root.join(hash);
+                ensure!(
+                    path.symlink_metadata()?.is_file(),
+                    "expected a regular package blob"
+                );
+                fs::read(path)?
+            };
             ensure!(
                 blake3::hash(&bytes) == digest,
                 "package content digest mismatch"
@@ -183,5 +190,9 @@ pub fn verify(root: &Path) -> Result<Value> {
             "unreferenced encrypted media entry"
         );
     }
+    ensure!(
+        index.packs.keys().all(|digest| checked.contains(digest)),
+        "unreferenced packed payload"
+    );
     Ok(json!({"revision":index.revision,"verifiedBlobs":checked.len(),"encryptedBlobs":encrypted}))
 }

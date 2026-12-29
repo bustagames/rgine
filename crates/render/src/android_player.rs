@@ -40,16 +40,28 @@ const SAFE_AREA_INTERVAL: Duration = Duration::from_millis(250);
 #[derive(Deserialize)]
 struct Package {
     name: String,
+    #[serde(default)]
+    packs: rgine_runtime::PackIndex,
+    #[serde(default)]
+    downloads: rgine_runtime::Downloads,
     #[serde(flatten)]
     index: StreamIndex,
 }
 
-fn asset(app: &AndroidApp, name: &str) -> Result<Vec<u8>> {
+fn asset(app: &AndroidApp, name: &str, pack: Option<&rgine_runtime::PackSlice>) -> Result<Vec<u8>> {
+    let name = pack
+        .map(rgine_runtime::PackSlice::filename)
+        .transpose()?
+        .unwrap_or(name);
     let path = CString::new(format!("rgine/{name}"))?;
     let mut file = app
         .asset_manager()
         .open(&path)
         .with_context(|| format!("missing packaged asset {name}"))?;
+    if let Some(slice) = pack {
+        let size = file.length() as u64;
+        return slice.read(file, size);
+    }
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes)?;
     Ok(bytes)
@@ -219,7 +231,7 @@ fn open_email(app: &AndroidApp, uri: &str) -> Result<()> {
 }
 
 fn run(app: AndroidApp) -> Result<()> {
-    let document = asset(&app, "project.json")?;
+    let document = asset(&app, "project.json", None)?;
     let package: Package = rgine_runtime::formats::read_package(&document)?;
     let data_dir = app
         .internal_data_path()
@@ -227,19 +239,30 @@ fn run(app: AndroidApp) -> Result<()> {
         .join("rgine");
     let reader = app.clone();
     let index = package.index;
+    let (packed, errors) =
+        rgine_runtime::PackedFiles::open(package.packs, package.downloads, &data_dir);
+    for error in errors {
+        eprintln!("Download pack: {error:#}");
+    }
+    let packed = Arc::new(packed);
     let open = move || {
         let reader = reader.clone();
+        let packed = packed.clone();
         BundlePlayer::open(&index, 42, move |hash| {
-            Ok(Arc::from(asset(&reader, hash.to_hex().as_str())?))
+            let hash = hash.to_hex();
+            let name = hash.as_str();
+            let bytes = packed.read(name, |slice| asset(&reader, name, slice))?;
+            Ok(bytes.into())
         })
     };
-    let game = NativeGame::new(
+    let mut game = NativeGame::new(
         &document,
         &package.name,
         Rc::new(SqliteStorage(data_dir.clone())),
         Some(&data_dir),
         open,
     )?;
+    game.host.languages = sys_locale::get_locales().collect();
     let activity = app.clone();
     let event_loop = EventLoop::builder()
         .with_android_app(app)

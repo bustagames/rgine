@@ -6,10 +6,13 @@ rust-version.workspace = true
 license.workspace = true
 
 [features]
-default = ["sqlite"]
+default = ["sqlite", "asset-packs"]
 # The save database. Hosts with their own storage leave it out.
 sqlite = ["dep:rusqlite"]
 audio-device = ["dep:cpal"]
+# Read, write and install compressed asset packs on native targets. This adds
+# the C code of Zstandard, so a host for a closed platform can leave it out.
+asset-packs = ["dep:flate2", "dep:zstd", "dep:lzma-rust2"]
 scene-inspector = []
 physics-2d = ["dep:rapier2d"]
 physics-3d = ["dep:rapier3d"]
@@ -42,10 +45,15 @@ rapier3d = {
 }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+flate2 = { version = "1", optional = true }
+# Asset packs. The formats of Zstandard before 1.0 stay out.
+zstd = { version = "0.13", default-features = false, optional = true }
+lzma-rust2 = { version = "0.27", default-features = false, features = ["std"], optional = true }
 rusqlite = { version = "0.37", features = ["bundled"], optional = true }
 cpal = { version = "0.18.2", optional = true }
 
 [dev-dependencies]
+lzma-rust2 = { version = "0.27", default-features = false, features = ["std", "encoder"] }
 rgine-module-api = { path = "../module-api" }
 tempfile = "3"
 

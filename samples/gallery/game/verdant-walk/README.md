@@ -1,14 +1,13 @@
 # Verdant Reach
 
 **This scene is the engine's graphics benchmark.** It should come to use every
-graphics feature of the engine, at the highest quality a device can show. The
-present version stays as it is until those features arrive. Then the scene must
-grow with them: [M3.1](../../../../docs/checklist.md) sets its targets, and each
+graphics feature of the engine, at the highest quality a device can show.
+[M3.1](../../../../docs/checklist.md) sets its targets, and each
 new graphics feature is finished only after it is used and measured here.
 
 Choose **Verdant Reach** in the menu. Follow the trail along the west bank and turn right onto the timber deck, which leads to the falls. Click to capture the mouse and use WASD to walk. Escape releases the pointer, and a second Escape returns to the menu. On a touch screen, put a finger anywhere on the left half to move with a stick that starts there, and drag on the right half to look around.
 
-There is nothing to press. The falls, the shore, the hive and the birds sound from where they are and grow louder as you come closer. Birds sit on the ground, the stones and the railing, and fly to another perch when you come within 3.4 m. The hive hangs from the branch to the left of the starting point. Its bees spread out when you approach.
+There is nothing to press. The falls, the shore, the hive and the birds sound from where they are and grow louder as you come closer. Birds sit on the ground and the railing, and fly to another perch when you come within 3.4 m. The hive hangs from the branch to the left of the starting point. Its bees spread out when you approach.
 
 The scene uses the full browser drawing buffer. Retro scaling is an explicit project choice through `[pixel]` in `game.toml`, which the gallery leaves out.
 
@@ -43,9 +42,25 @@ The ground, bed, trail, rocks, bark and planks are sections of RGM3 meshes with 
 
 The lake is a [material of this sample](shaders/lake.wgsl). It reads the image behind the surface at a position shifted by the waves, so stones on the bed appear to move. Water absorbs red light first, so the bed turns green and then disappears with depth, which `generate.py` stores in the vertex colours. Moving light patterns fall on the shallow bed. The shader adds the scene's planar reflection by viewing angle. Change `[materials.lake.params]` in the gallery's [game.toml](../../game.toml) to compare clearer or murkier water. The [falls](shaders/falls.wgsl) and their [mist](shaders/mist.wgsl) are also materials of the sample.
 
-The refraction works on the finished image, so it cannot show what the camera does not see. The water has no fluid simulation. Movement stays at a fixed eye height and the water is walkable. The birds follow curves between fixed perches, and there are no collisions with trees.
+The refraction works on the finished image, so it cannot show what the camera does not see. The water has no fluid simulation. The birds follow curves between fixed perches.
 
-Run `target/debug/rgine --project samples/gallery test --scenario walk` for the 396-tick route. The [measurement report](report.md) compares the cost of this version with the one before.
+## Walking
+
+The path turns right at the west end of the bridge. Walk between the rails
+to reach the east bank. The lake, tree trunks, cliff and larger rocks block
+movement. You can still walk over small stones.
+
+The scene generator samples the terrain mesh every 25 cm and leaves holes in
+`walk_grid` where the player cannot go. The camera follows the ground and
+steps up onto the boards. The deck has one continuous surface 8 cm above
+zero, with separate solid boxes along both rails. The grid approximates curved
+edges. There is no swimming, jumping or route underneath the bridge.
+
+Run `target/debug/rgine --project samples/gallery test --scenario walk` for the 396-tick route.
+Use `--scenario shoreline` to try walking into the lake, push against each
+rail and step off the far end. Run `python3 tools/test-gallery-meadow.py --desktop --web`
+from the engine checkout for both replays, the wildlife tests, a native render
+and the two Chrome backends. The [measurement report](report.md) records earlier graphics profiles and the walking checks.
 
 ## Production pilot
 
@@ -86,8 +101,8 @@ update, 6 ms for CPU render submission, and 16.7 ms for GPU passes.
 Start with a provisional resident payload limit of 64 MiB CPU and 64 MiB
 GPU, and a separate 64 MiB render target limit. Capture the portable and
 standard tiers at the same dimensions. On an Apple M3 Max every limit was met
-except GPU assets, at 65.9 MiB. That run used the earlier art. The present art takes 63.8 MiB,
-and its frame times on that computer have not been measured. See
+except GPU assets, at 65.9 MiB. That run used the earlier art. The first version with photographed materials took 63.8 MiB.
+The revised trail still needs a full performance profile. See
 [the measurement report](report.md#production-pilot). Other computers and phones have not been measured.
 
 ## Playtest feedback
@@ -100,8 +115,10 @@ Reported by the owner; tracked here as each change is verified.
 - [x] Join the waterfall ribbons into a continuous sheet with ripples.
 - [x] Add a second, slower cloud layer to the ray-based sky dome and strengthen
   the atmosphere behind the distant geometry.
-- [ ] Replace the toy-like trees, rocks and ground with photographed CC0 materials.
-- [ ] Show the lake bed through the water, bent by the waves and coloured by depth.
-- [ ] Hear the falls without a button, in 3D and louder nearby.
-- [ ] See and hear birds that fly away from the player.
-- [ ] Hang a hive in a tree, with bees to hear and see up close.
+- [x] Replace the toy-like trees, rocks and ground with photographed CC0 materials.
+- [x] Show the lake bed through the water, bent by the waves and coloured by depth.
+- [x] Hear the falls without a button, in 3D and louder nearby.
+- [x] See and hear birds that fly away from the player.
+- [x] Hang a hive in a tree, with bees to hear and see up close.
+- [x] Follow the terrain and step up onto the bridge. Stop at the shore,
+  collide with both handrails and walk off the far end.

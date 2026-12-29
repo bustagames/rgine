@@ -973,7 +973,8 @@ impl NativeGame {
         } else {
             BuildMode::Release
         };
-        let host = NativeHost::new((self.open)()?, self.storage.clone(), mode);
+        let mut host = NativeHost::new((self.open)()?, self.storage.clone(), mode);
+        host.languages.clone_from(&self.host.languages);
         let old = std::mem::replace(&mut self.host, host);
         let _ = catch(|| {
             drop(old);

@@ -1,9 +1,11 @@
 import { chromium, firefox, webkit } from "../.toolchain/node_modules/playwright-core/index.mjs";
+import { createReadStream } from "node:fs";
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { open, readFile, stat } from "node:fs/promises";
 import { extname, join } from "node:path";
+import { inflateSync } from "node:zlib";
 
-export async function hostBuild(directory, prefix = "/") {
+export async function hostBuild(directory, prefix = "/", {ranges = false} = {}) {
     const types = {".html":"text/html", ".js":"text/javascript", ".wasm":"application/wasm", ".json":"application/json", ".png":"image/png"};
     const server = createServer(async (req, res) => {
         const path = new URL(req.url, "http://localhost").pathname;
@@ -11,8 +13,24 @@ export async function hostBuild(directory, prefix = "/") {
         const name = path.slice(prefix.length) || "index.html";
         if (!/^[a-zA-Z0-9_-]+(?:\.[a-z]+)?$/.test(name)) return res.writeHead(404).end();
         try {
-            const bytes = await readFile(join(directory, name));
-            res.writeHead(200, {"content-type":types[extname(name)] ?? "application/octet-stream"}).end(bytes);
+            const file = join(directory, name);
+            const type = types[extname(name)] ?? "application/octet-stream";
+            if (ranges && req.headers.range) {
+                const {size} = await stat(file);
+                const range = /^bytes=(\d+)-(\d+)$/.exec(req.headers.range);
+                const start = Number(range?.[1]), end = Number(range?.[2]);
+                if (!(start <= end && end < size)) return res.writeHead(416).end();
+                res.writeHead(206, {
+                    "content-type":type, "content-length":end-start+1,
+                    "content-range":`bytes ${start}-${end}/${size}`
+                });
+                const content = createReadStream(file,{start,end});
+                res.on("close",()=>content.destroy());
+                content.on("error",()=>res.destroy()).pipe(res);
+                return;
+            }
+            const bytes = await readFile(file);
+            res.writeHead(200, {"content-type":type}).end(bytes);
         } catch {
             res.writeHead(404).end();
         }
@@ -20,6 +38,22 @@ export async function hostBuild(directory, prefix = "/") {
     await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
     const base = "http://127.0.0.1:" + server.address().port;
     return {server, base};
+}
+
+export async function readPayload(directory, project, digest) {
+    const slice = project.packs?.[digest];
+    if (!slice) return readFile(join(directory,digest));
+    const file = await open(join(directory,slice.file));
+    try {
+        const bytes = Buffer.alloc(slice.length);
+        const result = await file.read({buffer:bytes, position:slice.offset});
+        if (result.bytesRead !== slice.length) throw Error("Truncated packed payload "+digest);
+        if (!slice.encoding) return bytes;
+        if (slice.encoding !== "zlib") throw Error("No test reads payloads with the encoding "+slice.encoding);
+        return inflateSync(bytes);
+    } finally {
+        await file.close();
+    }
 }
 
 // Open one sample of samples/gallery from its menu. Pass the page's own frame

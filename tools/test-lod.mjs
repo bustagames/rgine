@@ -122,7 +122,7 @@ try {
                 assert.equal(stats.transferBytes, 0);
                 assert.equal(stats.memory.cpu.bytes, residentVertices * 32);
             }
-            assert.equal(stats.gpuAssets.poseBytes, 3 * 20, "one pose per actor plus the identity");
+            assert.equal(stats.gpuAssets.poseBytes, 3 * 32, "one pose per actor plus the identity");
             const {red,green} = await colors();
             assert.equal(red > 10, frame !== 2, JSON.stringify({frame,red,green}));
             assert.equal(green > 10, frame === 1 || frame === 2, JSON.stringify({frame,red,green}));

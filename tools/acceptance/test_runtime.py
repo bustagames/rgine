@@ -144,8 +144,10 @@ state["events"] = json!(input.fired_timers);
         path = self.root / "surface.rgm"
         path.write_bytes(mesh)
         self.invoke("validate")
-        self.assertEqual(self.invoke("test", "--scenario", "probe")["assertions"], 1)
-        self.assertEqual(self.invoke("test", "--scenario", "probe", "--target", "web")["assertions"], 1)
+        for options in ([], ["--target", "web"]):
+            report = self.invoke("test", "--scenario", "probe", *options)
+            self.assertEqual(report["assertions"], 1)
+            self.assertEqual(report["snapshot"]["assets"]["residentBytes"], 6 * 60 + 2 * 12)
         for broken in (mesh[:-4], mesh[:8] + struct.pack("<II", 3, 0) + mesh[16:],
                        mesh[:8] + struct.pack("<II", 3, 3) + mesh[16:]):
             path.write_bytes(broken)
@@ -984,6 +986,25 @@ if input.action("begin") {
             self.assertEqual(diagnostic["ignoredCallbacks"], 1)
             server.stdin.close()
             self.assertEqual(server.wait(timeout=10), 0)
+
+    def test_m1_4_walk_grid(self):
+        self.scene.update(spawn=[0, 1, 0], move_speed=7.5,
+                          walk_grid=dict(origin=[-1, -2], spacing=1, height_offset=1,
+                                         heights=[[None]*4, [0, .5, .5, .5], [0]*4, [0]*4]))
+        self.scene["entities"] = [dict(id="rail", position=[1, .75, 0],
+                                       components=dict(solid=True, bounds=[.1, 1.5, 3]))]
+        self.steps = [dict(ticks=4, input=dict(movement=[0, 1]),
+                           expect={"/position":[0, 1.25, -.5], "/blocked":False}),
+                      dict(ticks=12, input=dict(movement=[1, 0]),
+                           expect={"/position":[.625, 1.25, -.5], "/blocked":True}),
+                      dict(ticks=12, input=dict(movement=[0, 1]),
+                           expect={"/position":[.625, 1.5, -1], "/blocked":True}),
+                      dict(ticks=8, input=dict(movement=[0, -1]),
+                           expect={"/position":[.625, 1, 0], "/blocked":False})]
+        self.replay()
+        self.scene["walk_grid"]["heights"][0].pop()
+        self.write()
+        self.invoke("validate", reject="walk_grid")
 
     def test_m2_10_activation_updates_collision_and_target(self):
         self.scene["spawn"] = [0, 0.9, 0]

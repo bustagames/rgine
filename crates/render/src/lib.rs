@@ -122,8 +122,8 @@ struct Basis {
 fn geometry_layout() -> [wgpu::VertexBufferLayout<'static>; 2] {
     const VERTEX: [wgpu::VertexAttribute; 4] =
         wgpu::vertex_attr_array![0=>Float32x3,1=>Float32x3,4=>Float32x2,5=>Uint8x4];
-    const INSTANCE: [wgpu::VertexAttribute; 2] =
-        wgpu::vertex_attr_array![2=>Float32x3,3=>Float32x2];
+    const INSTANCE: [wgpu::VertexAttribute; 3] =
+        wgpu::vertex_attr_array![2=>Float32x3,3=>Float32x2,8=>Float32x3];
     [
         wgpu::VertexBufferLayout {
             array_stride: size_of::<Vertex>() as u64,
@@ -131,7 +131,7 @@ fn geometry_layout() -> [wgpu::VertexBufferLayout<'static>; 2] {
             attributes: &VERTEX,
         },
         wgpu::VertexBufferLayout {
-            array_stride: 20,
+            array_stride: size_of::<lod::Place>() as u64,
             step_mode: wgpu::VertexStepMode::Instance,
             attributes: &INSTANCE,
         },
@@ -203,7 +203,7 @@ fn section_materials<'a>(
     (0..mesh.vertices.len()).map(move |i| {
         while ranges
             .peek()
-            .is_some_and(|section| section.vertices.end <= i)
+            .is_some_and(|section| section.vertices.end as usize <= i)
         {
             ranges.next();
         }
@@ -347,16 +347,15 @@ impl ActorPlan {
 
     fn level(
         &self,
-        [x, y, z, sin, cos]: [f32; 5],
+        place: lod::Place,
         sight: lod::Sight,
         view: Mat4,
         projection_y: f32,
         screen_level: &mut usize,
     ) -> usize {
-        let position = Vec3::new(x, y, z);
+        let position = Vec3::new(place[0], place[1], place[2]);
         if let Some(bounds) = &self.screen_bounds {
-            let height =
-                bounds.projected_height(view, projection_y, sight.parallel, position, sin, cos);
+            let height = bounds.projected_height(view, projection_y, sight.parallel, place);
             *screen_level = lod::screen_level(&self.meshes.alternatives, height, *screen_level);
             *screen_level
         } else {
@@ -816,7 +815,7 @@ impl Renderer {
                 pass.set_vertex_buffer(2, basis.slice(..));
             }
             if self.static_count > 0 {
-                pass.set_vertex_buffer(1, poses.slice(..20));
+                pass.set_vertex_buffer(1, poses.slice(..size_of::<lod::Place>() as u64));
                 if smooth_pipeline.is_some() || visible_only && !view.hidden_static.is_empty() {
                     let mut parts = self
                         .static_parts

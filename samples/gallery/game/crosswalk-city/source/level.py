@@ -9,13 +9,22 @@ PEOPLE = [100, 200, 400, 600, 900, 1200]
 CARS = [10, 20, 30, 45, 60, 70]
 START = {"people": 3, "cars": 3}
 
-# The kinds of twelve cars in a row, as in gameplay/src/cars.rs.
-KINDS = ["car-a", "car-b", "car-c", "car-taxi", "bus"]
-MIX = [0, 1, 3, 2, 0, 4, 1, 2, 3, 0, 1, 2]
+# The looks of twelve cars in a row. The sixth is the bus, as in gameplay/src/cars.rs.
+MIX = ["car-a", "car-b", "car-taxi", "car-c", "car-d", "bus", "car-e", "car-b", "car-taxi", "car-f",
+       "car-a", "car-police"]
+PEOPLE_LOOKS = 13  # As in models.py.
 
 # Furniture that people walk around stands where gameplay/src/city.rs has it.
 CURB = 6.45
 BENCHES = [[14, .24, 26.95], [30, .24, 26.95], [14, .24, 17.05], [30, .24, 17.05]]
+
+
+def turn_lamp(entity):
+    """Lamps stand at the curb and reach over the road."""
+    if entity["id"].startswith("lamp-"):
+        x, _, z = entity["position"]
+        side = ("east" if x < 0 else "west") if abs(x) < 7 else ("south" if z < 0 else "north")
+        entity["components"]["asset"] = "city-lamp-" + side
 
 
 def main():
@@ -23,6 +32,7 @@ def main():
     drop = ("car-", "bus-", "ambulance", "stop-", "go-", "walk", "arrow-", "alert-", "light-", "signal-")
     entities = [e for e in scene["entities"] if not e["id"].startswith(drop) or e["id"] == "bus-stop"]
     for entity in entities:
+        turn_lamp(entity)
         name, position = entity["id"], entity["position"]
         if name.startswith(("tree-", "lamp-")):
             axis = 0 if abs(position[0]) < 7 else 2
@@ -33,15 +43,15 @@ def main():
             entity["position"] = [9.7, .12, -19]
     for index in range(CARS[-1]):
         entities.append({"id": f"car-{index}", "position": [0, 0, 0], "movable": True,
-                         "components": {"asset": KINDS[MIX[index % len(MIX)]]}})
+                         "components": {"asset": MIX[index % len(MIX)]}})
     for index in range(36):
         entities.append({"id": f"signal-{index}", "position": [0, .12, 0], "movable": True,
                          "components": {"asset": "city-signal-red",
                                         "frames": ["city-signal-amber", "city-signal-green", "city-signal-walk"]}})
     members = [{"asset": f"walker-{look}-0", "frames": [f"walker-{look}-{frame}" for frame in range(1, 8)],
-                "lod": [{"distance": 38, "asset": f"walker-{look}-far-0",
+                "lod": [{"distance": 30, "asset": f"walker-{look}-far-0",
                          "frames": [f"walker-{look}-far-{frame}" for frame in range(1, 4)]}]}
-               for look in "abcdefgh"]
+               for look in range(PEOPLE_LOOKS)]
     scene.update(entities=entities, required=["ui-city"],
                  crowds={"people": {"count": PEOPLE[-1], "members": members}},
                  data={"people": PEOPLE, "cars": CARS, "start": START})

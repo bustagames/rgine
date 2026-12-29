@@ -283,7 +283,7 @@ if input.tick == 1 && input.phase == PhaseV1::Step {
         self.assertEqual(report["cpuUpdateUs"]["samples"], 4)
 
     def test_m3_2_streams_distance_lod(self):
-        self.manifest = "asset_budget_bytes = 480\ngpu_budget_bytes = 472\n" + self.manifest
+        self.manifest = "asset_budget_bytes = 480\ngpu_budget_bytes = 496\n" + self.manifest
         self.manifest += '\n[assets.detail]\npath = "detail.rgm"\n[assets.coarse]\npath = "coarse.rgm"\n'
         self.scene["stream_distance_lod"] = True
         self.scene["entities"] = [dict(id="actor", movable=True, position=[0, 0, -5],

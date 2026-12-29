@@ -1,4 +1,4 @@
-import { hostBuild, openSample, launchChrome, patience } from "./browser-host.mjs";
+import { hostBuild, openSample, launchChrome, patience, readPayload } from "./browser-host.mjs";
 import assert from "node:assert/strict";
 import { mkdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -8,10 +8,10 @@ assert(directory, "usage: node tools/test-verdant.mjs EXPORTED_BUILD");
 const project = JSON.parse(await readFile(resolve(directory,"project.json"),"utf8"));
 assert.equal(project.assets.materials.path,"game/verdant-walk/assets/textures/materials.png","the scene exports its packed material atlas");
 assert.deepEqual(project.stream.materialGrids.materials,[2048,1024],"the stream index declares material-atlas dimensions independently from sprite atlases");
-const materialPng = await readFile(resolve(directory,project.files["game/verdant-walk/assets/textures/materials.png"]));
+const materialPng = await readPayload(directory,project,project.files["game/verdant-walk/assets/textures/materials.png"]);
 assert.equal(materialPng.subarray(0,8).toString("hex"),"89504e470d0a1a0a","material atlas is a PNG");
 assert.deepEqual([materialPng.readUInt32BE(16),materialPng.readUInt32BE(20)],[2048,1024]);
-const leafMesh = await readFile(resolve(directory,project.files["game/verdant-walk/assets/models/oak-leaves.rgm"]));
+const leafMesh = await readPayload(directory,project,project.files["game/verdant-walk/assets/models/oak-leaves.rgm"]);
 assert.equal(leafMesh.subarray(0,4).toString(),"RGM3","leaf sprays use the smooth mesh format");
 const [leafSections,leafSection,leafTriangles]=[4,8,12].map(at=>leafMesh.readUInt32LE(at));
 assert.deepEqual([leafSections,leafSection],[1,0],"leaves form one section that uses the atlas");
@@ -25,12 +25,33 @@ await mkdir(captures,{recursive:true});
 const {server,base} = await hostBuild(directory);
 let browser;
 try {
-    browser = await launchChrome();
+    // The checks follow live volume changes, which stop when the sound device does.
+    browser = await launchChrome({args:["--disable-audio-output"]});
     for (const backend of ["webgpu","webgl2"]) {
         const page = await browser.newPage({viewport:{width:1280,height:720}});
         page.setDefaultTimeout(30000 * patience);
         const errors=[];
         page.on("pageerror",error=>errors.push(String(error)));
+        // Observe the real mono clips and stereo nodes after the menu gesture.
+        await page.addInitScript(()=>{
+            window.spatialClips = [];
+            const connect = AudioNode.prototype.connect;
+            const start = AudioBufferSourceNode.prototype.start;
+            const outputs = new WeakMap();
+            AudioNode.prototype.connect = function(to, ...args) {
+                outputs.set(this, to);
+                return connect.call(this, to, ...args);
+            };
+            AudioBufferSourceNode.prototype.start = function(...args) {
+                const pan = outputs.get(this);
+                if (pan instanceof StereoPannerNode) {
+                    const gain = outputs.get(pan).gain;
+                    spatialClips.push({duration:this.buffer.duration, pan:pan.pan.value,
+                        start:gain.value, gain, channels:this.buffer.numberOfChannels});
+                }
+                return start.apply(this, args);
+            };
+        });
         await page.goto(base+"/?backend="+backend);
         await page.waitForFunction(()=>document.querySelector("canvas")?.dataset.backend, null, {timeout:15000 * patience});
         const canvas=page.locator("canvas");
@@ -81,8 +102,17 @@ try {
         await page.waitForTimeout(500);
         const afterWater=await waterPixels(await page.screenshot());
         assert(beforeWater.some((c,i)=>c.some((v,k)=>Math.abs(v-afterWater[i][k])>2)),"animated water changes rendered pixels");
+        await page.waitForFunction(()=>spatialClips.some(c=>c.duration===4)
+            && spatialClips.some(c=>c.duration===2));
+        const [falls, hive] = await page.evaluate(()=>[4,2].map(d=>{
+            const {channels, start, pan} = spatialClips.find(c=>c.duration===d);
+            return {channels, start, pan};
+        }));
+        assert(falls.channels===1 && falls.pan>0 && falls.start>0, "waterfall on the right");
+        assert(hive.channels===1 && hive.pan<0 && hive.start>0, "hive on the left");
         await page.keyboard.down("KeyW");
-        await page.waitForTimeout(600);
+        await page.waitForFunction(()=>spatialClips.some(c=>c.duration===1 && c.start>0)
+            && spatialClips.some(c=>c.duration===4 && c.gain.value>c.start*1.05));
         await page.keyboard.up("KeyW");
         await page.mouse.click(640,360);
         await page.mouse.move(700,360);
@@ -90,7 +120,7 @@ try {
         assert.equal(await page.locator(".title").textContent(),"Verdant Reach");
         assert((await page.locator(".notice").textContent()).includes("waterfall"));
         assert.deepEqual(errors,[]);
-        console.log(backend,"1280x720, clouds, trail shadow, textured foliage, animated water and input smoke checks passed");
+        console.log(backend,"1280x720, clouds, trail shadow, textured foliage, animated water, positioned water, hive and wing sounds and input passed");
         await page.close();
     }
 } finally {

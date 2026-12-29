@@ -1,0 +1,61 @@
+<style>
+main{color:#fff;font:600 15px/1.35 system-ui,sans-serif;text-shadow:0 1px 3px #0009}
+button{color:#fff;font:inherit;text-shadow:none;cursor:pointer;touch-action:manipulation}
+.page{position:absolute;inset:0;display:flex;flex-direction:column;padding:14px 20px 16px;gap:8px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:none}
+h1{margin:0;font:italic 900 34px/1 system-ui;letter-spacing:-.01em;color:#ffcb21;text-shadow:0 3px 0 #a3302e}
+.plain{border:2px solid #ffffff40;border-radius:12px;background:#1d2233e6;padding:9px 15px}
+.plain:hover{background:#343c58}
+.side{width:92px}
+.track{flex:1;min-height:60px;display:flex;align-items:center;justify-content:space-between}
+.area{align-self:stretch;flex:1}
+.arrow{width:54px;height:72px;border:0;border-radius:16px;background:#1d2233d9;font:800 34px/1 system-ui}
+.arrow:hover{background:#343c58}
+.about{flex:none;text-align:center}
+.about strong{display:block;font:800 25px/1.1 system-ui}
+.about p{margin:3px 0 0}
+.about small{color:#ffe08a;font-size:14px}
+.dots{display:flex;justify-content:center;gap:7px;margin-top:7px}
+.dot{width:34px;height:34px;padding:0;border:0;border-radius:11px;background:#1d2233d9;font:700 15px/1 system-ui;position:relative}
+.dot .now{position:absolute;inset:0;border-radius:11px;background:#ffcb21;color:#22232b;line-height:34px}
+.panel{flex:none;align-self:center;width:100%;max-width:920px;display:flex;flex-direction:column;gap:9px;padding:12px;border-radius:20px;background:#141827e6;text-shadow:none}
+.seats{display:flex;gap:8px}
+.seat{position:relative;flex:1;min-width:0;height:78px;padding:9px 6px 8px;border:0;border-radius:14px;background:#2a3047;text-align:center;border-top:7px solid var(--c)}
+.seat:hover{background:#384060}
+.seat strong{display:block;font:800 18px/1.15 system-ui}
+.seat .key{display:inline-block;margin-top:5px;padding:3px 10px;border-radius:8px;background:var(--c);color:#14161f;font:800 14px/1.2 system-ui}
+.seat small{display:block;margin-top:5px;color:#b7bfe0;font-size:13px}
+.how{margin:0;text-align:center;color:#d5daf2;font-size:14px}
+.touch,.seat .touch{display:none}
+.row{display:flex;gap:8px;align-items:stretch}
+.pick{flex:1;display:flex;align-items:center;justify-content:space-between;gap:4px;border-radius:14px;background:#2a3047;padding:5px}
+.pick button{width:42px;height:42px;padding:0;border:0;border-radius:11px;background:#434c70;font:800 22px/1 system-ui}
+.pick .gap{width:42px;height:42px}
+.pick span{text-align:center}
+.pick small{display:block;color:#b7bfe0;font-size:12px;line-height:1.1}
+.skill{flex:1;border:0;border-radius:14px;background:#2a3047;padding:6px 10px}
+.skill small{display:block;color:#b7bfe0;font-size:12px;line-height:1.1}
+.skill:hover{background:#384060}
+.go{flex:1.5;border:0;border-radius:14px;background:#e23b36;font:900 21px/1 system-ui;padding:14px}
+.go:hover{background:#f55650}
+button:focus-visible{outline:3px solid #fff2c9;outline-offset:2px}
+@media(pointer:coarse){.touch{display:inline}.seat .touch{display:inline-block}.mouse,.seat .mouse{display:none}}
+@media(max-width:620px){.page{padding:10px 10px 12px}h1{font-size:24px}.side{display:none}.seat strong{font-size:15px}.row{flex-wrap:wrap}.go{flex:1 1 100%}.about strong{font-size:21px}.about p{font-size:13px}.arrow{width:44px}}
+@media(max-height:480px){.page{padding:7px 12px 8px;gap:3px}h1{font-size:21px}.plain{padding:6px 12px}.about p,.how{display:none}.about{display:flex;justify-content:center;align-items:center;gap:12px}.dots{margin:0}.about strong{font-size:18px}.panel{padding:7px;gap:6px;border-radius:14px}.seat{height:56px;padding:4px;}.seat strong,.seat .key,.seat small{margin:0 3px;font-size:14px}.seat strong,.seat small{display:inline-block}.pick button,.pick .gap{height:34px}.go{padding:9px}}
+</style>
+<div data-safe-area><div class="page">
+<div class="top"><button class="plain" data-action="Escape">‹ Games</button><h1>Tabletop Circuit</h1><div class="side"></div></div>
+<div class="track"><button class="arrow" data-action="level_prev" aria-label="Previous track">‹</button><div class="area" data-camera-area="track"></div><button class="arrow" data-action="level_next" aria-label="Next track">›</button></div>
+<div class="about"><strong data-bind="trackName"></strong><p data-bind="trackText"></p><div data-visible="hasRecord"><small>Best lap <span data-bind="recordText"></span> s</small></div>
+<div class="dots"><button class="dot" data-action="1" aria-label="Track 1">1<div class="now" data-visible="track1">1</div></button><button class="dot" data-action="2" aria-label="Track 2">2<div class="now" data-visible="track2">2</div></button><button class="dot" data-action="3" aria-label="Track 3">3<div class="now" data-visible="track3">3</div></button><button class="dot" data-action="4" aria-label="Track 4">4<div class="now" data-visible="track4">4</div></button></div></div>
+<div class="panel">
+<div class="seats">
+<button class="seat" style="--c:#ea4a45" data-action="seat_1"><div data-visible="human1"><strong>Player 1</strong><span class="key mouse" data-bind="key1"></span><span class="key touch">Pedal</span></div><div data-visible="cpu1"><strong>Computer</strong><small>Tap to play</small></div><div data-visible="off1"><strong>Empty</strong><small>Tap to add</small></div></button>
+<button class="seat" style="--c:#2ea8dc" data-action="seat_2"><div data-visible="human2"><strong>Player 2</strong><span class="key mouse" data-bind="key2"></span><span class="key touch">Pedal</span></div><div data-visible="cpu2"><strong>Computer</strong><small>Tap to play</small></div><div data-visible="off2"><strong>Empty</strong><small>Tap to add</small></div></button>
+<button class="seat" style="--c:#7ed43f" data-action="seat_3"><div data-visible="human3"><strong>Player 3</strong><span class="key mouse" data-bind="key3"></span><span class="key touch">Pedal</span></div><div data-visible="cpu3"><strong>Computer</strong><small>Tap to play</small></div><div data-visible="off3"><strong>Empty</strong><small>Tap to add</small></div></button>
+<button class="seat" style="--c:#ffcb21" data-action="seat_4"><div data-visible="human4"><strong>Player 4</strong><span class="key mouse" data-bind="key4"></span><span class="key touch">Pedal</span></div><div data-visible="cpu4"><strong>Computer</strong><small>Tap to play</small></div><div data-visible="off4"><strong>Empty</strong><small>Tap to add</small></div></button>
+</div>
+<p class="how"><span class="mouse">Each player presses a letter or Space to join. That key is your throttle.</span><span class="touch">Tap a place for each player. Everybody gets a pedal on the screen.</span></p>
+<div class="row"><div class="pick"><div class="gap"><button data-action="laps_less" data-visible="fewer" aria-label="Fewer laps">−</button></div><span><strong data-bind="lapsText"></strong><small>laps</small></span><div class="gap"><button data-action="laps_more" data-visible="more" aria-label="More laps">+</button></div></div><button class="skill" data-action="skill"><strong data-bind="skillText"></strong><small>computer cars</small></button><button class="go" data-action="start"><span data-bind="startText"></span></button></div>
+</div>
+</div></div>

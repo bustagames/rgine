@@ -120,6 +120,26 @@ fn projects_without_an_input_table_type_their_actions() -> Result<()> {
 }
 
 #[test]
+fn typed_actions_stay_held_until_their_key_goes_up() -> Result<()> {
+    let mut map = mapper("['x','p']", "")?;
+    map.key("KeyX", "x", true, false);
+    map.key("KeyP", "p", true, false);
+    let input = map.take();
+    assert_eq!(input.actions, ["x", "p"]);
+    assert_eq!(input.held, ["p", "x"]);
+    map.key("KeyX", "x", true, true);
+    map.key("KeyP", "p", false, false);
+    let input = map.take();
+    assert!(input.actions.is_empty());
+    assert_eq!(input.held, ["x"]);
+    // A loss of focus lets go of every key.
+    map.clear();
+    map.key("KeyX", "x", true, true);
+    assert!(map.take().held.is_empty());
+    Ok(())
+}
+
+#[test]
 fn sticks_triggers_and_buttons_wait_for_rest() -> Result<()> {
     let mut map = one()?;
     map.gamepads(vec![pad(0, &[7], [1., 0., 0., 0.])]);

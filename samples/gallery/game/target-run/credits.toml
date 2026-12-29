@@ -1,0 +1,53 @@
+[[credit]]
+kind = "Music"
+author = "Kevin MacLeod"
+source = "incompetech.com"
+url = "https://incompetech.com"
+license = "CC-BY-4.0"
+works = ["The Show Must Be Go"]
+changes = "Cut to a loop, with the level adjusted"
+
+[[credit]]
+kind = "Sounds"
+author = "Vehicle"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "Fantasy Accessory SFX Library", url = "https://opengameart.org/content/fantasy-accessory-sfx-library" },
+]
+changes = "Cut to length, filtered and levelled"
+
+[[credit]]
+kind = "Sounds"
+author = "Kenney"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "50 RPG sound effects", url = "https://opengameart.org/content/50-rpg-sound-effects" },
+]
+changes = "Cut to length, filtered and levelled"
+
+[[credit]]
+kind = "Sounds"
+author = "rubberduck"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "100 CC0 metal and wood SFX", url = "https://opengameart.org/content/100-cc0-metal-and-wood-sfx" },
+  { title = "100 CC0 SFX", url = "https://opengameart.org/content/100-cc0-sfx" },
+]
+changes = "Cut to length, filtered and levelled"
+
+[[credit]]
+kind = "Sounds"
+author = "Spring Spring"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "Various Sound Effects", url = "https://opengameart.org/content/various-sound-effects-0" },
+]
+changes = "Cut to length, filtered and levelled"

@@ -18,6 +18,19 @@ PUBLIC_ENGINE_URL = re.compile(
 )
 
 
+def mentions(term, content):
+    """Compressed bytes can spell a short term, so binary files need readable text around it."""
+    if b"\0" not in content or not term.isascii():
+        return term in content
+    at = content.find(term)
+    while at >= 0:
+        around = content[max(0, at - 8):at + len(term) + 8]
+        if max(map(len, re.findall(rb"[\t\n\r\x20-\x7e]+", around))) >= len(term) + 4:
+            return True
+        at = content.find(term, at + 1)
+    return False
+
+
 def index_files(staged):
     def git(*args):
         return subprocess.check_output(["git", *options, *args], cwd=ROOT)
@@ -84,7 +97,7 @@ def main():
             failed = True
         if terms:
             content = PUBLIC_ENGINE_URL.sub(b"", data.lower())
-            if any(t in name.lower().encode() or t in content for t in terms):
+            if any(t in name.lower().encode() or mentions(t, content) for t in terms):
                 print(f"Private term in entry {count}, inspect locally before distribution")
                 failed = True
     if failed or not count:

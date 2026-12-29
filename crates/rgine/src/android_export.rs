@@ -3,7 +3,6 @@ use anyhow::{Context, Result, bail, ensure};
 use rgine_runtime::{CookTarget, Orientation, Project};
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeMap,
     env, fs,
     path::{Path, PathBuf},
     process::Command,
@@ -224,7 +223,13 @@ impl ReleaseKey {
     }
 }
 
-fn build_app_bundle(tools: &Path, platform: &Path, root: &Path, key: &ReleaseKey) -> Result<()> {
+fn build_app_bundle(
+    tools: &Path,
+    platform: &Path,
+    root: &Path,
+    key: &ReleaseKey,
+    packed: bool,
+) -> Result<()> {
     let bundletool = PathBuf::from(
         env::var_os("RGINE_ANDROID_BUNDLETOOL")
             .context("set RGINE_ANDROID_BUNDLETOOL to bundletool.jar")?,
@@ -261,15 +266,28 @@ fn build_app_bundle(tools: &Path, platform: &Path, root: &Path, key: &ReleaseKey
         .arg(&proto)
         .arg(root)
         .arg(&module))?;
-    run(Command::new(signing::tool("java"))
+    let mut command = Command::new(signing::tool("java"));
+    command
         .arg("-jar")
         .arg(&bundletool)
         .arg("build-bundle")
         .arg(format!("--modules={}", module.display()))
-        .arg(format!("--output={}", bundle.display())))?;
+        .arg(format!("--output={}", bundle.display()));
+    let config = root.join("bundle-config.json");
+    if packed {
+        fs::write(
+            &config,
+            r#"{"compression":{"uncompressedGlob":["assets/rgine/*.rgpack"]}}"#,
+        )?;
+        command.arg(format!("--config={}", config.display()));
+    }
+    run(&mut command)?;
     key.sign_bundle(&bundle)?;
     for intermediate in [compiled, proto, module] {
         fs::remove_file(intermediate)?;
+    }
+    if packed {
+        fs::remove_file(config)?;
     }
     Ok(())
 }
@@ -376,17 +394,16 @@ impl AndroidBuild<'_> {
         let assets = staging.path().join("assets/rgine");
         fs::create_dir_all(&assets)?;
         write_icons(&staging.path().join("res"), project)?;
-        let mut files = BTreeMap::new();
-        let total = bundle.sources.len() as u64;
-        for (path, bytes) in bundle.sources {
-            progress.step("stage", files.len() as u64, total)?;
-            let hash = blake3::hash(&bytes).to_hex().to_string();
-            let blob = assets.join(&hash);
-            if !blob.exists() {
-                fs::write(blob, bytes)?;
-            }
-            files.insert(path, hash);
-        }
+        let stage = crate::asset_packs::NativeStage {
+            resources: &assets,
+            output: self.output,
+            target,
+            development: self.development,
+            progress,
+        };
+        let (files, packs, downloads) =
+            stage.run(project, &bundle.manifest, &bundle.stream, bundle.sources)?;
+        let packed = !packs.is_empty();
         fs::copy(host.join("NOTICES.txt"), assets.join("NOTICES.txt"))?;
         fs::copy(host.join("NOTICES.txt"), staging.path().join("NOTICES.txt"))?;
         let identity = bundle
@@ -409,6 +426,7 @@ impl AndroidBuild<'_> {
             "applicationId":id,"applicationVersion":app_version,"buildNumber":build_number,
             "minimumSdk":26,"targetSdk":target_sdk,"engine":export::artifact_engine(engine),
             "reportEmail":bundle.manifest.report_email});
+        crate::asset_packs::add_index(&mut index, packs, Some(&downloads.index));
         if let Some(name) = self.profile_name {
             index["buildProfileName"] = json!(name);
         }
@@ -454,12 +472,13 @@ impl AndroidBuild<'_> {
             let key = release_key
                 .as_ref()
                 .context("an App Bundle requires a release key")?;
-            build_app_bundle(&tools, &platform, staging.path(), key)?;
+            build_app_bundle(&tools, &platform, staging.path(), key, packed)?;
         } else {
             let unaligned = staging.path().join("unaligned.apk");
             run(Command::new(sdk_tool(&tools, "aapt"))
                 .args(["package", "-f", "-M"])
                 .arg(&manifest_file)
+                .args(["-0", "rgpack"])
                 .arg("-I")
                 .arg(platform.join("android.jar"))
                 .arg("-S")
@@ -519,6 +538,7 @@ impl AndroidBuild<'_> {
         if let Some(name) = self.profile_name {
             report["buildProfileName"] = json!(name);
         }
+        downloads.publish(&mut report)?;
         Ok(report)
     }
 }

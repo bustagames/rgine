@@ -1,0 +1,43 @@
+[[credit]]
+kind = "Music"
+author = "Kevin MacLeod"
+source = "incompetech.com"
+url = "https://incompetech.com"
+license = "CC-BY-4.0"
+works = ["Adventures in Adventureland"]
+changes = "Cut to a loop, with the level adjusted"
+
+[[credit]]
+kind = "Textures"
+author = "Kenney"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "Tiny Town", url = "https://opengameart.org/content/tiny-town" },
+  { title = "Tiny Dungeon", url = "https://opengameart.org/content/tiny-dungeon" },
+  { title = "Platformer Art: Pixel Redux", url = "https://opengameart.org/content/platformer-art-pixel-redux" },
+]
+changes = "Recoloured, resized and combined into one atlas"
+
+[[credit]]
+kind = "Textures"
+author = "ansimuz"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "Sunny Land", url = "https://opengameart.org/content/sunny-land-2d-pixel-art-pack" },
+]
+changes = "Recoloured, resized and combined into one atlas"
+
+[[credit]]
+kind = "Textures"
+author = "ARoachIFoundOnMyPillow"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "16x16 RPG Items", url = "https://opengameart.org/content/16x16-rpg-items-db32" },
+]
+changes = "Recoloured, resized and combined into one atlas"

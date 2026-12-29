@@ -2,7 +2,7 @@
 """Build the Rgine Gallery as a static site for GitHub Pages.
 
 The site goes to the ignored target/pages/site, with the home page from the
-repository root. Only --publish replaces the versioned build in play/. This tool never commits or pushes.
+repository root. The release workflow deploys it. This tool never commits or pushes.
 """
 import argparse
 import io
@@ -76,16 +76,9 @@ def build(itch_output=None):
     return site
 
 
-def publish(site):
-    shutil.rmtree(ROOT / "play", ignore_errors=True)
-    shutil.copytree(site / "play", ROOT / "play")
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--publish", action="store_true",
-                        help="replace the versioned build in play/")
     parser.add_argument("--itch", type=Path, help="also write a local itch.io ZIP from the pinned gallery")
     args = parser.parse_args()
     os.chdir(ROOT)
@@ -93,9 +86,6 @@ def main():
     files, size = check_limits(site)
     label = json.loads((site / "play/project.json").read_text(encoding="utf8"))["versionLabel"]
     print(f"{label}: {files} files, {size / 1e6:.1f} MB in {site.relative_to(ROOT)}")
-    if args.publish:
-        publish(site)
-        print("Updated play/. Review it, then commit and push to publish.")
 
 
 if __name__ == "__main__":

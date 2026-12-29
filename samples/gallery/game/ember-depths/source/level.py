@@ -1,4 +1,6 @@
-"""Build the level mesh with its baked light, and the scene, from one text map."""
+"""Build the level mesh with its baked light, and the scene, from one text map.
+
+The wall panels are free models, listed in ../ASSETS.md."""
 import json
 import math
 from pathlib import Path
@@ -7,6 +9,7 @@ import sys
 
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE.parent / "shared/source"))
+from parts import normal as facing, part  # noqa: E402
 from shapes import Mesh, linear  # noqa: E402
 
 # A cell is three metres wide. Walls are #. X, Y and Z are the blue, gold and
@@ -110,21 +113,20 @@ def build():
     def tint(code, spread=.13):
         k = rng.uniform(1 - spread, 1 + spread)
         return tuple(v * k for v in linear(code))
-    parts = 4
-    step = SIZE / parts
     for r in range(DEEP):
         for c in range(WIDE):
             if wall(c, r):
                 continue
             stone, floor, glow = zone(c, r)
             x0, z0 = c * SIZE, r * SIZE
-            for i in range(parts):
-                for j in range(parts):
-                    x, z = x0 + i * step, z0 + j * step
-                    lift = MAP[r][c] == "E"
-                    tone = "a8743a" if lift and (i + j) % 2 else floor
-                    tile([(x, 0, z), (x, 0, z + step), (x + step, 0, z + step), (x + step, 0, z)], (0, 1, 0), tint(tone), c, r)
-            half = SIZE / 2
+            # Four plates with a dark joint around each.
+            lift, half = MAP[r][c] == "E", SIZE / 2
+            tile([(x0, -.02, z0), (x0, -.02, z0 + SIZE), (x0 + SIZE, -.02, z0 + SIZE), (x0 + SIZE, -.02, z0)], (0, 1, 0), linear("2a262b"), c, r)
+            for i in range(4):
+                x, z = x0 + i % 2 * half, z0 + i // 2 * half
+                tone = "a8743a" if lift and i in (0, 3) else floor
+                a, b = .02, half - .02
+                tile([(x + a, 0, z + a), (x + a, 0, z + b), (x + b, 0, z + b), (x + b, 0, z + a)], (0, 1, 0), tint(tone, .1), c, r)
             for i in range(2):
                 for j in range(2):
                     x, z = x0 + i * half, z0 + j * half
@@ -136,15 +138,30 @@ def build():
                 # Walk along the wall so that its front faces the room.
                 sx, sz = {(0, -1): (x0, z0), (0, 1): (x0 + SIZE, z0 + SIZE), (-1, 0): (x0, z0 + SIZE), (1, 0): (x0 + SIZE, z0)}[dc, dr]
                 ux, uz = -dr, dc
-                rows = [0, .3, 1.1, 1.9, 2.7, 3.4, HEIGHT]
-                for k, (low, high) in enumerate(zip(rows, rows[1:])):
-                    band = k in (0, 5)
-                    shift = .5 if k % 2 else 0
-                    cuts = [0, 1, 2, 3, 4] if band or not shift else [0, .5, 1.5, 2.5, 3.5, 4]
-                    for a, b in zip(cuts, cuts[1:]):
-                        p, q = (sx + ux * a * step, sz + uz * a * step), (sx + ux * b * step, sz + uz * b * step)
-                        tile([(p[0], low, p[1]), (q[0], low, q[1]), (q[0], high, q[1]), (p[0], high, p[1])], normal,
-                             tint("3a3436" if band else stone, .05 if band else .2), c, r)
+                spot = lambda along, high, out=0.: (sx + ux * along - dc * out, high, sz + uz * along - dr * out)
+                # The light changes slowly along a wall, so nine by five points are enough.
+                grid = [[light(spot(SIZE * i / 8, HEIGHT * j / 4), normal, c, r) for j in range(5)] for i in range(9)]
+
+                def glare(along, high):
+                    i, j = min(max(along / SIZE, 0), .999) * 8, min(max(high / HEIGHT, 0), .999) * 4
+                    a, b = i % 1, j % 1
+                    i, j = int(i), int(j)
+                    return [(p * (1 - a) + q * a) * (1 - b) + (u * (1 - a) + v * a) * b
+                            for p, q, u, v in zip(grid[i][j], grid[i + 1][j], grid[i][j + 1], grid[i + 1][j + 1])]
+                back = [spot(0, 0), spot(SIZE, 0), spot(SIZE, HEIGHT), spot(0, HEIGHT)]
+                tile(back, normal, linear("1c1a1e"), c, r)
+                name = rng.choice(["Wall_Empty"] * 5 + ["Wall_1", "Wall_2", "Wall_4", "Wall_5"])
+                paint = {"Main": tint(stone, .08), "Light": linear(stone), "DarkGrey": [v * .5 for v in linear(stone)], "Black": linear("141318"),
+                         "Accent": [v * .55 + .04 for v in glow], "DarkAccent": [v * .28 + .02 for v in glow]}
+                for face, material in part(name):
+                    nx, ny, nz = facing(face)
+                    if nz < -.3:
+                        continue
+                    shine = max(0, .5 + .5 * nz + .28 * ny + .1 * nx)
+                    for x, y, z in face:
+                        along, high = (x + 2) / 4 * SIZE, y / 4.43 * HEIGHT
+                        color = tuple(min(1, k * g * 2.6 * shine) for k, g in zip(paint[material], glare(along, high)))
+                        mesh.vertices.append((spot(along, high, (z + .32) * .3), color))
     for c, r in LAMPS:
         glow = tuple(min(1, .45 + v * .75) for v in zone(c, r)[2])
         x, z = (c + .5) * SIZE, (r + .5) * SIZE
@@ -220,7 +237,7 @@ def build():
         "version": 1, "id": "depths", "gameplay": "gallery-ember-depths",
         "music": {"asset": "music-depths", "gain": 0.18},
         "required": ["ui-depths", "bolt-a", "bolt-b", "bolt-hit", "blast", "zap", "boom", "splat", "oops", "coin-sound", "key-ring", "door", "lift", "awaken"],
-        "spawn": start, "fixed_camera": False, "move_speed": 7.5, "min_horizontal_fov": 92,
+        "spawn": start, "fixed_camera": False, "move_speed": 7.5, "jump": {"speed": 5.3, "gravity": 16.0}, "min_horizontal_fov": 92,
         "ambient": [.05, .03, .04], "sky": [[.02, .012, .02], [.05, .025, .03]], "fog": [14, 60],
         "data": {
             # Bit c of row r is set for a wall. Doors start as walls.

@@ -34,10 +34,10 @@ pub(super) struct View {
     color_bytes: u64,
     levels: Vec<usize>,
     material_levels: Vec<usize>,
-    transforms: Vec<[f32; 5]>,
-    next_transforms: Vec<[f32; 5]>,
+    transforms: Vec<lod::Place>,
+    next_transforms: Vec<lod::Place>,
     /// Entity, batch and transform of each active actor.
-    selected: Vec<(Option<usize>, usize, [f32; 5], bool)>,
+    selected: Vec<(Option<usize>, usize, lod::Place, bool)>,
 }
 
 /// A camera in one frame.
@@ -164,7 +164,7 @@ impl View {
         self.instances = vec![0..0; renderer.actors.len()];
         self.visible_instances = self.instances.clone();
         self.selected = Vec::with_capacity(actors);
-        self.transforms = vec![[0., 0., 0., 0., 1.]; actors + 1];
+        self.transforms = vec![lod::AT_ORIGIN; actors + 1];
         self.next_transforms = Vec::with_capacity(actors + 1);
         self.poses = renderer.vertices.as_ref().map(|_| {
             renderer
@@ -214,7 +214,7 @@ impl View {
     ) -> u64 {
         let eye = sight.eye;
         self.next_transforms.clear();
-        self.next_transforms.push([0., 0., 0., 0., 1.]);
+        self.next_transforms.push(lod::AT_ORIGIN);
         let scene = &game.project.scenes[&game.frame.scene];
         self.selected.clear();
         self.instances.fill(0..0);
@@ -224,7 +224,7 @@ impl View {
             .iter()
             .filter(|(_, bounds)| bounds.beyond_near(eye, sight.forward))
             .collect();
-        let hidden = |entity: Option<usize>, batch: usize, transform: [f32; 5]| {
+        let hidden = |entity: Option<usize>, batch: usize, transform: lod::Place| {
             let batch = &renderer.actors[batch];
             if occluders.is_empty() || batch.skin_entity.is_some() {
                 return false;
@@ -246,7 +246,8 @@ impl View {
             }
             let ([x, y, z], yaw) = game.shown_actor(entity);
             let (sin, cos) = yaw.to_radians().sin_cos();
-            let transform = [x, y, z, sin, cos];
+            let [tx, ty, tz] = lod::tilt(game.shown_rotation(entity));
+            let transform = [x, y, z, sin, cos, tx, ty, tz];
             let level = plan.level(transform, sight, view, projection_y, screen_level);
             let frame = game.frame.frames.get(&entity.id).map_or(0, |f| *f as usize);
             let batch = plan.meshes.batch(level, frame);
@@ -289,7 +290,7 @@ impl View {
             let ([x, y, z], [east, south]) = (pose.position, pose.facing);
             self.instances[batch].end += 1;
             // Meshes face negative Z, and a yaw of 90 degrees faces positive X.
-            let transform = [x, y, z, east, -south];
+            let transform = [x, y, z, east, -south, 0., 0., 0.];
             self.selected
                 .push((None, batch, transform, hidden(None, batch, transform)));
         }
@@ -299,7 +300,7 @@ impl View {
             *instances = offset..offset;
             offset += count;
         }
-        self.next_transforms.resize(offset as usize, [0.; 5]);
+        self.next_transforms.resize(offset as usize, lod::AT_ORIGIN);
         for hidden in [false, true] {
             for &(entity, batch, transform, _) in
                 self.selected.iter().filter(|item| item.3 == hidden)
@@ -328,10 +329,10 @@ impl View {
             {
                 renderer.queue.write_buffer(
                     buffer,
-                    (start * 20) as u64,
+                    (start * size_of::<lod::Place>()) as u64,
                     bytemuck::cast_slice(&self.next_transforms[start..index]),
                 );
-                uploaded += ((index - start) * 20) as u64;
+                uploaded += ((index - start) * size_of::<lod::Place>()) as u64;
             }
         }
         std::mem::swap(&mut self.transforms, &mut self.next_transforms);
@@ -423,7 +424,7 @@ impl View {
                                 && bounds.hidden_by(
                                     *box_bounds,
                                     sight,
-                                    [x, y, z, 0., 1.],
+                                    [x, y, z, 0., 1., 0., 0., 0.],
                                     scene.foliage_wind.abs(),
                                 )
                         })
