@@ -57,10 +57,13 @@ fn download(version: &str, repository: &str, file: &Path) -> Result<PathBuf> {
             .tempdir_in(&folder)?;
         let source = partial.path().join("engine");
         let tag = format!("v{version}");
+        // Use a relative destination so Git does not have to parse the verbatim
+        // Windows path returned by canonicalize().
         let status = Command::new("git")
+            .current_dir(partial.path())
             .args(["-c", "advice.detachedHead=false", "clone", "--quiet"])
             .args(["--depth", "1", "--branch", &tag, "--", repository])
-            .arg(&source)
+            .arg("engine")
             .stdout(Stdio::null())
             .status()
             .context("Git is required to download the engine")?;
@@ -149,7 +152,7 @@ mod tests {
     #[test]
     fn a_version_downloads_only_from_its_own_tag() {
         let temp = tempdir().unwrap();
-        let source = temp.path().join("source");
+        let source = temp.path().join("source repository");
         fs::create_dir_all(source.join("crates/rgine")).unwrap();
         fs::write(source.join("crates/rgine/Cargo.toml"), "").unwrap();
         fs::write(
@@ -167,6 +170,8 @@ mod tests {
 
         let file = temp.path().join("data/tools/engines.json");
         let repository = source.to_str().unwrap();
+        #[cfg(windows)]
+        let repository = &repository.replace('\\', "/");
         let get = |version: &str| download(version, repository, &file);
         let engine = get("1.2.3").unwrap();
         assert!(engine.ends_with("data/engines/1.2.3"));

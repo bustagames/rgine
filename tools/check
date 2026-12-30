@@ -11,6 +11,8 @@ python3 tools/test-build-times.py
 python3 tools/test-release-version.py
 tools/cargo fmt --all --check
 python3 tools/licenses.py
+tools/cargo build --locked -p rgine
+python3 tools/test-mcp.py
 tools/cargo clippy --locked --workspace --all-targets -- -D warnings
 tools/cargo clippy --locked -p rgine-runtime --features physics-2d,physics-3d --all-targets -- -D warnings
 tools/cargo test --locked --workspace
@@ -36,8 +38,6 @@ tools/cargo clippy --locked -p rgine-render --features desktop-player --all-targ
 tools/cargo test --locked -p rgine-render --features desktop-player
 tools/cargo test --locked -p rgine-render --features game-modules --lib
 tools/cargo test --locked -p rgine-runtime --features audio-device audio --lib
-tools/cargo build --locked -p rgine
-python3 tools/test-mcp.py
 python3 tools/test-batch.py
 python3 tools/test-jobs.py
 python3 tools/test-cook.py

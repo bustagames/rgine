@@ -142,8 +142,10 @@ def exercise(server, root):
     assert scenario["steps"]
     source = tool("project_read_source", dict(path="gameplay/src/lib.rs"))
     assert source["revision"] == revision
-    assert source["content"] == (root / "gameplay/src/lib.rs").read_text()
-    assert source["bytes"] == len(source["content"].encode())
+    script = root / "gameplay/src/lib.rs"
+    script_before = script.read_bytes()
+    assert source["content"].encode("utf8") == script_before
+    assert source["bytes"] == len(script_before)
     assert tool("preview_start", dict(seed=12))["appliedRevision"] == revision
     assert tool("preview_input", dict(pointers=[dict(phase="down", id=8, x=2, y=8)]))["state"]["captured"] == 8
     assert tool("preview_step", dict(ticks=2))["tick"] == 3
@@ -176,28 +178,27 @@ def exercise(server, root):
          error="unknown prefab")
     tool("project_plan_prefab_edit", dict(prefab="piece", pointer="/color/0", value=999),
          error="piece.json")
-    script = root / "gameplay/src/lib.rs"
-    script_before = script.read_text()
+    html = root / "board.html"
     html_source = tool("project_read_source", dict(path="board.html"))
-    assert html_source["content"] == (root / "board.html").read_text()
+    assert html_source["content"].encode("utf8") == html.read_bytes()
     assert html_source["revision"] == prefab_plan["nextRevision"]
     # A Rust edit is committed with a new revision and requires a rebuild.
-    rust_edit = dict(path="gameplay/src/lib.rs", content=script_before + "\n// reviewed agent edit\n")
+    rust_edit = dict(path="gameplay/src/lib.rs", content=source["content"] + "\r\n// reviewed agent edit\r\n")
     rust_plan = tool("project_plan_source", rust_edit)
     assert rust_plan["revision"] == prefab_plan["nextRevision"]
     assert rust_plan["beforeHash"] != rust_plan["afterHash"] and "modules build" in rust_plan["rebuild"]
     rust_request = dict(edit=rust_edit, revision=rust_plan["revision"], operation="rust")
     assert tool("project_apply_source", rust_request) == rust_plan
+    assert script.read_bytes() == rust_edit["content"].encode("utf8")
     assert tool("project_apply_source", rust_request) == rust_plan
     tool("project_apply_source", dict(rust_request, operation="rust-stale"), error="revision conflict")
     tool("project_plan_source", dict(path="../escape.rs", content=""), error="editable")
     tool("preview_reload", error="modules build")
     assert tool("preview_snapshot")["appliedRevision"] == prefab_plan["nextRevision"]
-    script.write_text(script_before)
+    script.write_bytes(script_before)
     after = tool("preview_reload")
     assert after["appliedRevision"] == prefab_plan["nextRevision"] and after["tick"] == 3
-    html = root / "board.html"
-    html_edit = dict(path="board.html", content=html.read_text() + "\n<!-- reviewed UI edit -->\n")
+    html_edit = dict(path="board.html", content=html_source["content"] + "\r\n<!-- reviewed UI edit -->\r\n")
     html_plan = tool("project_plan_source", html_edit)
     html_request = dict(edit=html_edit, revision=html_plan["revision"], operation="html")
     assert tool("project_apply_source", html_request) == html_plan
@@ -225,7 +226,7 @@ def exercise(server, root):
         change("scene_field", pointer="/data/columns", value=6),
         dict(op="add_entity", scene="bank", entity=dict(id="token", position=[0, 0, -1])),
         dict(op="prefab_field", prefab="piece", pointer="/color/1", value=123),
-        dict(op="source", path="board.html", content=html.read_text() + "<!-- batch -->\n")
+        dict(op="source", path="board.html", content=html_edit["content"] + "<!-- batch -->\r\n")
     ])
     plan = tool("project_plan_batch", batch)
     assert plan["files"] == ["bank.json", "board.html", "board.json", "piece.json"]
@@ -263,7 +264,8 @@ def exercise(server, root):
     assert anchor["id"] == "anchor" and cat["position"] == [3, 0, -2]
     assert world["lighting"] == lighting and cat["components"]["color"][1] == 123
     assert tool("project_inspect",dict(view="scenes/bank"))["content"]["entities"][0]["id"] == "token"
-    assert script.read_text() == script_before and "batch" in html.read_text()
+    assert script.read_bytes() == script_before
+    assert html.read_bytes() == batch["changes"][-1]["content"].encode("utf8")
     undo = dict(changes=[
         change("remove_entity", id="anchor"),
         change("reparent", id="cat", parent=None),
@@ -325,11 +327,11 @@ def create_and_import(server, root):
     tool("project_create", name="Fresh", error="already exists")
     manifest.unlink()
     script = root / "game/gameplay/src/lib.rs"
-    template = script.read_text()
-    script.write_text(template + "// mine\n")
+    template = script.read_bytes()
+    script.write_bytes(template + b"// mine\n")
     tool("project_create", name="Fresh", error="already exists")
-    assert script.read_text().endswith("// mine\n") and not manifest.exists()
-    script.write_text(template)
+    assert script.read_bytes().endswith(b"// mine\n") and not manifest.exists()
+    script.write_bytes(template)
     tool("project_create", name="Fresh")
 
     source = root / "originals/stage.tscn"
@@ -364,10 +366,14 @@ position = Vector3(1, 2, 0)
 
 with tempfile.TemporaryDirectory() as directory:
     root = copytree("fixtures/contracts", Path(directory) / "game", ignore=ignore_patterns(".rgine"))
+    # Check the original line endings and the exact bytes written on every OS.
+    for relative in ("gameplay/src/lib.rs", "board.html"):
+        path = root / relative
+        path.write_bytes(path.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
     executable = "target/debug/rgine" + (".exe" if sys.platform == "win32" else "")
     subprocess.run([executable, "--project", root, "modules", "build"], check=True)
     with subprocess.Popen([executable, "mcp", "--project", root],
-                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as server:
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf8") as server:
         try:
             exercise(server, root)
         finally:
@@ -377,7 +383,7 @@ with tempfile.TemporaryDirectory() as directory:
     fresh = Path(directory) / "fresh"
     fresh.mkdir()
     with subprocess.Popen([executable, "mcp", "--project", fresh],
-                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as server:
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf8") as server:
         try:
             create_and_import(server, fresh)
         finally:

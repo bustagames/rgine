@@ -169,6 +169,21 @@ class Evidence(ProjectCase):
                 self.assertEqual(result["gates"]["Linux:quick"]["status"], "pending")
                 self.assertEqual(len(result["rejected"]), 1)
 
+        cook = dict(kind="cook-comparison", target="web", bundle="1" * 64, identical=True,
+                    clean=dict(timingsMs={"total": 10}), incremental=dict(timingsMs={"total": 2}))
+        for commit, dirty, wanted in ((self.COMMIT, False, "passed"),
+                                      (self.COMMIT, True, "pending"),
+                                      ("b" * 40, False, "pending")):
+            with self.subTest(commit=commit, dirty=dirty):
+                result = self.summarize(dict(cook, engine=dict(commit=commit, dirty=dirty)))
+                gate = result["gates"]["clean-incremental-cook"]
+                self.assertEqual(gate["status"], wanted)
+                if wanted == "passed":
+                    self.assertEqual(gate["evidence"][0]["timingsMs"],
+                                     {"clean": {"total": 10}, "incremental": {"total": 2}})
+                else:
+                    self.assertEqual(len(result["rejected"]), 1)
+
         # A hosted draft counts only for the archive that was audited.
         draft = dict(kind="manual", commit=self.COMMIT, clean=True, gate="itch-draft",
                      status="passed", notes="played", sha256="1" * 64)

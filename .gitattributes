@@ -6,7 +6,9 @@
 *.wasm binary
 
 # Keep script entry points executable in Unix shells on all checkouts.
+tools/build-desktop text eol=lf
 tools/build-web text eol=lf
+tools/build-windows text eol=lf
 tools/cargo text eol=lf
 tools/check text eol=lf
 tools/serve-web text eol=lf

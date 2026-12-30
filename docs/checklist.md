@@ -66,9 +66,9 @@ gates for 1.0, and 0.5 needs only the short device run listed here.
 - [x] SDF fonts, fonts loaded for the chosen language, and icons in text. Entered `main` in 0.5.10. The full checks and the runs on macOS, Windows and phones are still open.
 - [x] One Rgine coin, in 3D and pixel art, shared by the samples that use coins. Entered `main` in 0.5.11. The replays and the look in each game still need a check.
 - [x] In Verdant Reach, stop the trees from blinking as their detail changes, lower the bird sounds and remove the on-screen texts. Entered `main` in 0.5.12. The replays, the browser probes and a walk on a real screen are still open.
-- [ ] Fix or explain the failures of the hosted checks on Windows and in the browser.
+- [ ] Verify the hosted Windows and browser reruns. The Windows installer test uses a relative Git clone destination. The browser fixes identify Verdant Reach's spatial clips from the packaged recordings and give the headless parity runs the same camera inputs.
 - [ ] Open the gallery with the new packs on one Android phone, one iPhone and Windows.
-- [ ] Measure build times in the release workflow on Linux without blocking the release.
+- [ ] Verify that the Linux build-time job attaches its report to a release. The job runs after publication and the gallery deployment can proceed while it measures.
 - [x] Describe 0.5 in the changelog, marked as not released.
 - [ ] When 0.5 is published, add its date and download link to the changelog and take it off the roadmap.
 

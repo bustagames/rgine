@@ -374,6 +374,14 @@ definitions against the newly applied revision.
 
 ## Release candidate coverage
 
+The stdio MCP contract exercises CRLF Rust and HUD files on every host. It
+compares source bytes, checks that edits preserve the supplied bytes, and
+restores the original file before reloading its compiled module.
+The interrupted-move case also uses a CRLF manifest and checks that recovery
+restores its exact bytes. The engine checks use UTF-8 for Python subprocess I/O.
+The quick lane exercises stdio after building the CLI so it reports protocol
+and encoding failures before the feature matrix and replays.
+
 Use the [candidate workflow and evidence guide](release-candidate.md) to
 run the hosted and manual parts on the exact source revision being considered.
 Compare clean and incremental cooks and byte-identical repeat gallery ZIPs

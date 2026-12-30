@@ -37,7 +37,8 @@ def native_preview(cli, route):
         request("tools/call", dict(name=name, arguments=args))
 
     request("initialize", dict(protocolVersion="2025-06-18"))
-    call("preview_start", seed=route["seed"])
+    # All peers replay the recorded inputs, including any explicit camera areas.
+    call("preview_start", seed=route["seed"], layout_camera_areas=False)
     checkpoints.add(len(requests) - 1)
     for step in route["steps"]:
         controls = step.get("input", {})

@@ -180,6 +180,8 @@ class Layout(ProjectCase):
 
     def test_m2_35_interrupted_move_recovers(self):
         self.copy_project("samples/gallery")
+        manifest = self.root / "game.toml"
+        manifest.write_bytes(manifest.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
         moves = {"game/sunwake/assets/audio/chime.wav": "game/new/audio/chime.wav",
                  "game/sunwake/ui/title.html": "game/new/title.html"}
         batch = {"changes": [{"op": "move_file", "from": a, "to": b} for a, b in moves.items()]}
@@ -187,7 +189,7 @@ class Layout(ProjectCase):
         file.write_text(json.dumps(batch))
         plan = self.invoke("plan", file)
         self.assertEqual(plan["moves"], moves)
-        originals = {name: (self.root / name).read_text() for name in plan["files"]}
+        originals = {name: (self.root / name).read_bytes().decode("utf8") for name in plan["files"]}
         before = {name: (self.root / name).read_bytes() for name in (*originals, *moves)}
         request = dict(batch=batch, operation="cut", revision=plan["revision"], nextRevision=plan["nextRevision"])
         transactions = self.root / ".rgine/transactions"

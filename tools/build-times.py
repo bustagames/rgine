@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Measure how long the engine takes to compile and record it for each version.
 
-measure  build the committed HEAD in a temporary checkout, then write
-         benchmarks/build-times.json and docs/build-times.md
-check    fail unless the current version has a record (the release workflow runs it)
+measure  build the committed HEAD in a temporary checkout, then write the
+         tracked history or a standalone report with --output
+check    check the table and report whether the current version has a record
 notes    print the release notes section of the current version
 """
 import argparse
@@ -55,7 +55,9 @@ Run this once the commit with the new version exists, then commit both files:
 python3 tools/build-times.py measure
 ```
 
-A release without a record says that its build time was not measured. A normal
+The release workflow also measures Linux builds in a separate job and attaches
+`rgine-build-times-linux.json` to the GitHub Release when measurements succeed.
+The binaries and gallery can publish while this job is running. A normal
 version bump does not measure anything.
 """
 
@@ -219,9 +221,14 @@ def measure(options):
     finally:
         subprocess.run(["git", "worktree", "remove", "--force", str(checkout)], cwd=ROOT)
         shutil.rmtree(work, ignore_errors=True)
-    records = merge(load_records(), record)
-    RECORDS.write_text(json.dumps(records, indent=2) + "\n", encoding="utf8")
-    TABLE.write_text(document(records), encoding="utf8")
+    if options.output:
+        options.output.parent.mkdir(parents=True, exist_ok=True)
+        options.output.write_text(json.dumps(record, indent=2) + "\n", encoding="utf8")
+        records = [record]
+    else:
+        records = merge(load_records(), record)
+        RECORDS.write_text(json.dumps(records, indent=2) + "\n", encoding="utf8")
+        TABLE.write_text(document(records), encoding="utf8")
     print(notes_for(records, record["version"]))
 
 
@@ -290,6 +297,7 @@ def main():
     options.add_argument("--runs", type=int, default=3, help="runs of each build (default 3)")
     options.add_argument("--wait", type=float, default=10,
                          help="minutes to wait for a quiet computer before each run (default 10)")
+    options.add_argument("--output", type=Path, help="write one JSON report without changing the tracked history")
     commands.add_parser("check", help="check the table, and report whether the current version has a record")
     commands.add_parser("notes", help="print the release notes section of the current version")
     args = parser.parse_args()
@@ -301,7 +309,7 @@ def main():
     table = TABLE.read_text(encoding="utf8") if TABLE.is_file() else ""
     if not any(record["version"] == version for record in records) and table == document(records):
         # A release does not wait for a measurement.
-        print(f"The build time of Rgine {version} was not measured.")
+        print(f"No build-time record for Rgine {version} is committed in the source history.")
         return
     if found := problem(records, version, table):
         raise SystemExit(found)

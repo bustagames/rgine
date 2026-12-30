@@ -47,6 +47,9 @@ def summarize(directory, commit):
         engine = data.get("engine") or {}
         if kind == "profile-comparison":
             revision, clean = data.get("candidateEngineCommit"), data.get("candidateDirty") is False
+        elif kind == "cook-comparison":
+            # This report uses "clean" for the cold cook's results.
+            revision, clean = engine.get("commit"), engine.get("dirty") is False
         else:
             revision = data.get("commit", engine.get("commit"))
             clean = data.get("clean", engine.get("dirty") is False)

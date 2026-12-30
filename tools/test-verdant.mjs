@@ -54,6 +54,15 @@ try {
         });
         await page.goto(base+"/?backend="+backend);
         await page.waitForFunction(()=>document.querySelector("canvas")?.dataset.backend, null, {timeout:15000 * patience});
+        const durations = await page.evaluate(async ids => {
+            const {fetchContent} = await import("./stream.js");
+            const project = await (await fetch("./project.json")).json();
+            const audio = new OfflineAudioContext(1, 1, 48000);
+            return Promise.all(ids.map(async id => {
+                const bytes = await fetchContent(project, project.files[project.assets[id].path]);
+                return (await audio.decodeAudioData(bytes.slice().buffer)).duration;
+            }));
+        }, ["falls-loop", "bees-loop", "bird-wings"]);
         const canvas=page.locator("canvas");
         assert.equal(await canvas.getAttribute("data-backend"),backend==="webgpu"?"BrowserWebGpu":"Gl");
         await openSample(page,5);
@@ -102,22 +111,26 @@ try {
         await page.waitForTimeout(500);
         const afterWater=await waterPixels(await page.screenshot());
         assert(beforeWater.some((c,i)=>c.some((v,k)=>Math.abs(v-afterWater[i][k])>2)),"animated water changes rendered pixels");
-        await page.waitForFunction(()=>spatialClips.some(c=>c.duration===4)
-            && spatialClips.some(c=>c.duration===2));
-        const [falls, hive] = await page.evaluate(()=>[4,2].map(d=>{
-            const {channels, start, pan} = spatialClips.find(c=>c.duration===d);
+        const loops = durations.slice(0, 2);
+        await page.waitForFunction(seconds => seconds.every(duration =>
+            spatialClips.some(clip => Math.abs(clip.duration - duration) < 0.002)), loops);
+        const [falls, hive] = await page.evaluate(seconds => seconds.map(duration => {
+            const {channels, start, pan} = spatialClips.find(clip => Math.abs(clip.duration - duration) < 0.002);
             return {channels, start, pan};
-        }));
+        }), loops);
         assert(falls.channels===1 && falls.pan>0 && falls.start>0, "waterfall on the right");
         assert(hive.channels===1 && hive.pan<0 && hive.start>0, "hive on the left");
         await page.keyboard.down("KeyW");
-        await page.waitForFunction(()=>spatialClips.some(c=>c.duration===1 && c.start>0)
-            && spatialClips.some(c=>c.duration===4 && c.gain.value>c.start*1.05));
+        await page.waitForFunction(([falls, , wings]) =>
+            spatialClips.some(clip => Math.abs(clip.duration - wings) < 0.002 && clip.start > 0)
+            && spatialClips.some(clip => Math.abs(clip.duration - falls) < 0.002 && clip.gain.value > clip.start * 1.05),
+        durations);
         await page.keyboard.up("KeyW");
         await page.mouse.click(640,360);
         await page.mouse.move(700,360);
         await page.waitForTimeout(250);
         assert.equal(await page.locator(".reticle").count(),1);
+        assert.equal(await page.locator(".title, .notice").count(), 0, "the meadow HUD has no banners");
         assert.deepEqual(errors,[]);
         console.log(backend,"1280x720, clouds, trail shadow, textured foliage, animated water, positioned water, hive and wing sounds and input passed");
         await page.close();

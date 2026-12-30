@@ -38,6 +38,9 @@ struct Start {
     scene: Option<String>,
     /// Resume from a checkpoint returned by a previous preview or replay.
     saved: Option<Value>,
+    /// Derive camera areas from the HUD. Defaults to true. Set false to use
+    /// only the camera areas supplied by preview_input, as in a headless replay.
+    layout_camera_areas: Option<bool>,
 }
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -112,6 +115,7 @@ struct Preview {
     entry: Option<String>,
     log: u64,
     hud: rgine_render::ui_html::HudStateCheck,
+    layout_camera_areas: bool,
 }
 
 impl Preview {
@@ -124,7 +128,7 @@ impl Preview {
     /// Return the snapshot with the messages logged since the last response.
     /// A failure carries the same messages after its text.
     fn report(&mut self, result: Result<()>) -> Result<Value> {
-        if result.is_ok() {
+        if result.is_ok() && self.layout_camera_areas {
             rgine_render::ui_html::place_camera_areas(&mut self.session)?;
         }
         let records: Vec<_> = self.session.log().follow(&mut self.log).collect();
@@ -374,6 +378,7 @@ impl Server {
                     entry: opts.scene,
                     log: 0,
                     hud: Default::default(),
+                    layout_camera_areas: opts.layout_camera_areas.unwrap_or(true),
                 };
                 let checked = preview.hud.check(&preview.session);
                 let result = preview.report(checked)?;

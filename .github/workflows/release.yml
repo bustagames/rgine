@@ -77,6 +77,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      tag: ${{ steps.publish.outputs.tag }}
     steps:
       - uses: actions/checkout@v6.0.3
       - uses: actions/download-artifact@v8.0.2
@@ -85,6 +87,7 @@ jobs:
           path: target/release-assets
           merge-multiple: true
       - name: Create the release of this version
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -99,6 +102,33 @@ jobs:
 
           $(python3 tools/build-times.py notes)"
           fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  build_times:
+    needs: publish_release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6.0.3
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
+      - run: python3 tools/release-version.py
+      - name: Measure Linux build times
+        shell: bash
+        run: |
+          python3 tools/build-times.py measure --runs 1 --wait 1 \
+            --output target/release-timings/rgine-build-times-linux.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Attach Linux build times
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.publish_release.outputs.tag }}
+        run: gh release upload "$RELEASE_TAG" target/release-timings/rgine-build-times-linux.json --clobber
 
   deploy_gallery:
     needs: [gallery, publish_release]

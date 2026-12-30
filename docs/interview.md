@@ -81,6 +81,10 @@ the exact commit or ZIP it exercised. Treat a hosted draft, physical-device
 runs, and measured performance as separate evidence gates. The candidate
 workflow stages artifacts for review. Publication uses the release workflow.
 
+**Linux release build timings.** Run the measurement on a fresh hosted runner
+after the release exists. Attach the JSON to that release. Gallery deployment
+and publication do not depend on the timing job.
+
 | Question | Proposed default | What the answer determines |
 | --- | --- | --- |
 | Where should the first installable build run after desktop browser, and should its first test use touch, keyboard, or both? | Keep the order open until the target audience and available devices are set. | Toolchain and device priorities, browser fallback, touch controls, signing and packaging schedule. |

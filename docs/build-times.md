@@ -18,7 +18,9 @@ Run this once the commit with the new version exists, then commit both files:
 python3 tools/build-times.py measure
 ```
 
-A release without a record says that its build time was not measured. A normal
+The release workflow also measures Linux builds in a separate job and attaches
+`rgine-build-times-linux.json` to the GitHub Release when measurements succeed.
+The binaries and gallery can publish while this job is running. A normal
 version bump does not measure anything.
 
 ## Results
