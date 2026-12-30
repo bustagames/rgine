@@ -27,7 +27,7 @@ to bite, and horned violet brutes fire three shots at once.
 | Level | [level.py](source/level.py) turns one text map into the mesh, the solid walls, the items, the enemies and the wall cells that the script reads |
 | Surfaces | [surfaces.py](source/surfaces.py) joins the metal panels and the enemy textures into one atlas. Each area has its own wall, floor and ceiling |
 | Light | The ceiling lamps are baked into the vertex colours, with shadows from the map. The scene draws no shadow maps |
-| Shots | [depths.rhai](scripts/depths.rhai) walks a ray through the wall cells and then checks each enemy as a box |
+| Shots | [lib.rs](gameplay/src/lib.rs) walks a ray through the wall cells and then checks each enemy as a box |
 | Enemies | They wake when they see the player, hear a close shot or are hit. A search from the player's cell runs a few cells per tick, and enemies out of sight follow it around corners |
 | Bodies | Fifteen [mesh frames](../../../../docs/architecture.md#mesh-frames) for walking, attacking, being hit and falling |
 

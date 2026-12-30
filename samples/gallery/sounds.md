@@ -171,7 +171,7 @@ piece in silence and keeps the loudness of the sound that it replaced.
 ## Give one action its own sound
 
 The orchard uses `orchard-pick` for individual and bulk harvests. The
-[script](game/pocket-orchard/scripts/orchard.rhai) requests one cue per
+[game code](game/pocket-orchard/gameplay/src/lib.rs) requests one cue per
 action. The [scene generator](game/pocket-orchard/source/level.py)
 declares three WAV assets for that cue. Here is the existing entry in
 [game.toml](game.toml).

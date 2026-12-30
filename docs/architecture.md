@@ -518,7 +518,7 @@ A script error names the file, line and column, for example `board.rhai:12:9: Pr
 
 ### Match state and view
 
-A scene script can define `view(state, view, event)` beside `update(state, event)`. Games without a second screen can leave it out, and nothing changes for them. The [arena fixture](../fixtures/players/arena.rhai) uses both functions.
+A scene script can define `view(state, view, event)` beside `update(state, event)`. Games without a second screen can leave it out, and nothing changes for them. The [arena fixture](../fixtures/players/gameplay/src/lib.rs) uses both functions.
 
 | | `update` | `view` |
 | --- | --- | --- |
@@ -589,7 +589,7 @@ uses a dynamic sphere and a fixed triangle-mesh floor.
   `velocity` sets world units per second for dynamic and `kinematic_velocity`
   bodies. `impulse` acts on dynamic bodies. `move` requests a displacement
   for a solid `kinematic_position` body. Fixed bodies reject commands.
-  See the [movement script](../fixtures/physics/gate.rhai).
+  See the [movement code](../fixtures/physics/gameplay/src/lib.rs).
 - The script reads the last completed physics tick. The runtime validates
   the entire command map before applying it in ID order, then steps at 60 Hz.
   Commands need an active step, and cannot accompany a transition. Asset retries and command errors leave the
@@ -2220,7 +2220,7 @@ keys only from their own table, because all players share one keyboard.
 | `pointers` | Contacts and mouse events of this tick in the order they happened |
 
 A script reads `event.input.players` for play and the global fields for menus.
-[`fixtures/players`](../fixtures/players/court.rhai) does both.
+[`fixtures/players`](../fixtures/players/gameplay/src/lib.rs) does both.
 
 | Join | Rule |
 | --- | --- |

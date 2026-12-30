@@ -10,7 +10,7 @@ after a fall. Jump on a beetle to flip it away.
 
 | Part | How it works |
 | --- | --- |
-| Ground | [isles.rhai](scripts/isles.rhai) checks the flat tops listed in the scene's `data.ground`. The same numbers place the island meshes |
+| Ground | [lib.rs](gameplay/src/lib.rs) checks the flat tops listed in the scene's `data.ground`. The same numbers place the island meshes |
 | Jump | A press counts shortly before landing and shortly after leaving an edge. A shadow marks the landing spot |
 | Cat | Twenty [mesh frames](../../../../docs/architecture.md#mesh-frames) for standing, running, jumping, falling, landing and cheering |
 | Map | A second camera looks down on the same scene. Its [view style](../../../../docs/architecture.md#view-styles) is pixel-perfect at 64 by 64, beside the realistic main view |

@@ -549,7 +549,7 @@ Physical controllers and joysticks were not tested on any platform.
 ## Match state and view
 
 `two_screens_of_one_match_reach_the_same_shared_state` runs the
-[arena fixture](../fixtures/players/arena.rhai) in two sessions for 240 ticks.
+[arena fixture](../fixtures/players/gameplay/src/lib.rs) in two sessions for 240 ticks.
 Both receive the same player input. One session has a shared landscape screen.
 The other has a portrait screen that follows player 2, another locale and
 clock, its own taps and a rotation during the match. The shared state is equal
@@ -955,7 +955,7 @@ On 2026-12-24 the replays of the gallery and of the instance grid, light puzzle 
 
 ## Object outlines
 
-`tools/test-outline.mjs` draws the [outline fixture](../fixtures/outline/stage.rhai) in Chrome on WebGPU and WebGL2. It checks the line around a static box and a moving mesh, that the image returns to its first state when the highlight ends, and that the mask is allocated once. The ignored `outline::` tests of `rgine-render` check exact line positions for static, movable, skinned and cutout meshes, an entity half behind another, the default look, fill, view volumes, a pixel-perfect camera and two cameras. The runtime contract tests cover rejected lists and settings.
+`tools/test-outline.mjs` draws the [outline fixture](../fixtures/outline/stage.json) in Chrome on WebGPU and WebGL2. It checks the line around a static box and a moving mesh, that the image returns to its first state when the highlight ends, and that the mask is allocated once. The ignored `outline::` tests of `rgine-render` check exact line positions for static, movable, skinned and cutout meshes, an entity half behind another, the default look, fill, view volumes, a pixel-perfect camera and two cameras. The runtime contract tests cover rejected lists and settings.
 
 On 2026-12-23 these checks passed on Linux with the lavapipe software adapter, through Vulkan and through Chrome's WebGPU and WebGL2. They also passed at `353e96c` on macOS 27.2.1 with an Apple M3 Max, on Metal and in Chrome 159 on WebGPU and WebGL2. Windows and mobile have not been run.
 
@@ -989,7 +989,7 @@ On 2026-12-25 these checks passed on Linux, on Vulkan with the lavapipe software
 
 ## Memory soak
 
-The [memory fixture](../fixtures/memory/room.rhai) changes scenes every half second without input. Its three rooms preload each other's assets, retain a banner for one scene change and keep a map until its space is needed. The [asset budget](architecture.md#memory-rules) is tight enough that every round evicts something.
+The [memory fixture](../fixtures/memory/gameplay/src/lib.rs) changes scenes every half second without input. Its three rooms preload each other's assets, retain a banner for one scene change and keep a map until its space is needed. The [asset budget](architecture.md#memory-rules) is tight enough that every round evicts something.
 
 ```sh
 target/release/rgine --project fixtures/memory soak --scenario cycle --minutes 30 --render --fault knot
@@ -1221,7 +1221,7 @@ is one whole simulation tick.
 | `grove` | 644 us | 502 us | 706 us | 547 us |
 
 Most of the time went into copies inside the interpreter, not into the conversion
-between ticks. Arrays and maps now [share their content](../vendor/rhai/PATCHES.md)
+between ticks. Arrays and maps now share their content
 until a copy changes, and the state that a script returns goes back to it in the
 next tick without a conversion. Snapshots, saves and the HUD still read JSON, so
 the conversion of the result remains, as does the one of the event.

@@ -17,7 +17,7 @@ to aim with one thumb and tap the **Fire** button on the other side.
 | Brute, from the fourth wave | 50 | 3 |
 | Bullseye on a plank, once a wave | 25 | 1 |
 
-[range.rhai](scripts/range.rhai) follows the view ray in `event.aim`. It meets
+[lib.rs](gameplay/src/lib.rs) follows the view ray in `event.aim`. It meets
 each rail in turn, first the wood and then the monsters behind it. Monsters come
 from a fixed set of entities, and each walks, flinches and falls over with
 [mesh frames](../../../../docs/architecture.md#mesh-frames). The waves are listed in

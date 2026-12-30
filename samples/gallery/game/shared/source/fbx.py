@@ -13,16 +13,13 @@ def texture(path):
     return np.where(values > .04045, ((values + .055) / 1.055) ** 2.4, values / 12.92)
 
 
-def load(model, picture, triangles, only=()):
-    """Open a model, or only some objects of it, with fewer triangles and return its texture."""
+def load(model, picture, triangles):
+    """Open a model with fewer triangles and return its texture."""
     if model.suffix == ".blend":
         bpy.ops.wm.open_mainfile(filepath=str(model), use_scripts=False)
     else:
         bpy.ops.wm.read_factory_settings(use_empty=True)
         {".fbx": bpy.ops.import_scene.fbx, ".glb": bpy.ops.import_scene.gltf, ".obj": bpy.ops.wm.obj_import}[model.suffix](filepath=str(model))
-    for o in list(bpy.data.objects):
-        if o.type == "MESH" and only and o.name not in only:
-            bpy.data.objects.remove(o)
     meshes = [o for o in bpy.data.objects if o.type == "MESH"]
     total = sum(len(p.vertices) - 2 for o in meshes for p in o.data.polygons)
     for o in meshes:
@@ -39,15 +36,6 @@ def pose(name, frame):
     rig.animation_data.action = action
     rig.animation_data.action_slot = action.slots[0]
     bpy.context.scene.frame_set(round(frame))
-
-
-def materials():
-    """The colour of every material, for a model without a texture."""
-    paints = {}
-    for m in bpy.data.materials:
-        node = next((n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None) if m.node_tree else None
-        paints[m.name] = tuple(node.inputs["Base Color"].default_value if node else m.diffuse_color)[:3]
-    return paints
 
 
 def shape(picture, paints=None):
