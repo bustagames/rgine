@@ -14,6 +14,17 @@
  },
  "required": ["ui-kart", "pop", "clear", "oops", "coin-sound", "count-in", "race-start", "suspension", "rev", "skid", "lap"],
  "fixed_camera": true,
+ "graphics": {
+  "surfaces": {
+   "coin": {
+    "base_color_texture": "coin-face",
+    "roughness": 0.4,
+    "metallic": 0.2,
+    "emissive_texture": "coin-face",
+    "emissive": [0.3, 0.3, 0.3]
+   }
+  }
+ },
  "min_horizontal_fov": 74,
  "ambient": [0.95, 0.5, 0.36],
  "sky": [[0.16, 0.2, 0.5], [0.95, 0.56, 0.42]],
@@ -142,7 +153,10 @@
    "movable": true,
    "position": [0, 0, 0],
    "components": {
-    "asset": "race-coin"
+    "asset": "race-coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {
@@ -150,7 +164,10 @@
    "movable": true,
    "position": [0, 0, 0],
    "components": {
-    "asset": "race-coin"
+    "asset": "race-coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {
@@ -158,7 +175,10 @@
    "movable": true,
    "position": [0, 0, 0],
    "components": {
-    "asset": "race-coin"
+    "asset": "race-coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {
@@ -166,7 +186,10 @@
    "movable": true,
    "position": [0, 0, 0],
    "components": {
-    "asset": "race-coin"
+    "asset": "race-coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {
@@ -174,7 +197,10 @@
    "movable": true,
    "position": [0, 0, 0],
    "components": {
-    "asset": "race-coin"
+    "asset": "race-coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {
@@ -182,7 +208,10 @@
    "movable": true,
    "position": [0, 0, 0],
    "components": {
-    "asset": "race-coin"
+    "asset": "race-coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {
@@ -190,7 +219,10 @@
    "movable": true,
    "position": [0, 0, 0],
    "components": {
-    "asset": "race-coin"
+    "asset": "race-coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {
@@ -198,7 +230,10 @@
    "movable": true,
    "position": [0, 0, 0],
    "components": {
-    "asset": "race-coin"
+    "asset": "race-coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {
@@ -206,7 +241,10 @@
    "movable": true,
    "position": [0, 0, 0],
    "components": {
-    "asset": "race-coin"
+    "asset": "race-coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {
@@ -214,7 +252,10 @@
    "movable": true,
    "position": [0, 0, 0],
    "components": {
-    "asset": "race-coin"
+    "asset": "race-coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {

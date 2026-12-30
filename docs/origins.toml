@@ -105,10 +105,13 @@ files = [
   "fixtures/modules/box.rgm",
   "fixtures/outline/panel.rgm",
   "fixtures/players/box.rgm",
-  "fixtures/views/assets/cat.rgm",
-  "fixtures/views/assets/garden.rgm",
   "fixtures/views/assets/quest.png",
 ]
+
+[[asset]]
+origin = "generated"
+source = ["samples/gallery/game/shared/source/mini3d.py"]
+files = ["fixtures/views/assets/cat.rgm", "fixtures/views/assets/garden.rgm"]
 
 [[asset]]
 origin = "generated"
@@ -118,14 +121,12 @@ files = ["samples/gallery/game/crosswalk-city/assets/models/*.rgm"]
 [[asset]]
 origin = "generated"
 source = ["samples/gallery/game/ember-depths/source/level.py", "samples/gallery/game/ember-depths/source/placeholders.py"]
-note = "Doors and walls use the pieces in samples/gallery/game/ember-depths/source/models"
+note = "Doors, columns and screens use the pieces in samples/gallery/game/ember-depths/source/models"
 files = [
   "samples/gallery/game/ember-depths/assets/models/blood-*.rgm",
   "samples/gallery/game/ember-depths/assets/models/boom-*.rgm",
   "samples/gallery/game/ember-depths/assets/models/depths-*.rgm",
   "samples/gallery/game/ember-depths/assets/models/gun-flash.rgm",
-  "samples/gallery/game/ember-depths/assets/models/item-armor.rgm",
-  "samples/gallery/game/ember-depths/assets/models/item-health.rgm",
   "samples/gallery/game/ember-depths/assets/models/shot-*.rgm",
 ]
 
@@ -167,7 +168,21 @@ files = ["samples/gallery/game/mesa-karts/assets/models/*.rgm"]
 
 [[asset]]
 origin = "generated"
-source = ["samples/gallery/game/grove-quest/source/grove.py", "samples/gallery/game/shared/source/cats.py", "samples/gallery/game/shared/source/mini3d.py", "samples/gallery/game/shared/source/shapes.py", "samples/gallery/game/shared/source/tracks.py"]
+source = ["samples/gallery/game/shared/source/coin.py"]
+note = "The Rgine coin. Its R is the engine's own logo."
+files = [
+  "samples/gallery/game/pocket-orchard/assets/textures/fruit-coin.png",
+  "samples/gallery/game/shared/assets/textures/coin-face.png",
+  "samples/gallery/game/shared/assets/textures/coin-icon.png",
+  "samples/gallery/game/shared/assets/textures/coin-pixel-16.png",
+  "samples/gallery/game/shared/assets/textures/coin-pixel-32.png",
+  "samples/gallery/game/shared/assets/textures/coin-pixel-64.png",
+  "samples/gallery/game/shared/assets/textures/coin-studio.png",
+]
+
+[[asset]]
+origin = "generated"
+source = ["samples/gallery/game/grove-quest/source/grove.py", "samples/gallery/game/shared/source/cats.py", "samples/gallery/game/shared/source/coin.py", "samples/gallery/game/shared/source/mini3d.py", "samples/gallery/game/shared/source/shapes.py", "samples/gallery/game/shared/source/tracks.py"]
 files = ["samples/gallery/game/shared/assets/models/*.rgm"]
 
 [[asset]]
@@ -205,8 +220,11 @@ files = ["samples/gallery/game/cargo-cove/assets/textures/push.png"]
 
 [[asset]]
 origin = "generated"
-source = ["samples/gallery/game/cloudstep/source/cloudstep.py"]
-note = "Built from the packs in samples/gallery/game/shared/source/packs"
+source = [
+  "samples/gallery/game/cloudstep/source/cloudstep.py",
+  "samples/gallery/game/cloudstep/source/hero.py",
+]
+note = "Built from the packs in samples/gallery/game/shared/source/packs. The cat and the water are drawn by the generator, and the cat takes her poses from the fox of the Sunny Land pack, CC0"
 files = ["samples/gallery/game/cloudstep/assets/textures/jump.png"]
 
 [[asset]]
@@ -227,7 +245,6 @@ source = ["samples/gallery/game/pocket-orchard/source/level.py", "samples/galler
 files = [
   "samples/gallery/game/pocket-orchard/assets/textures/fruit-apple.png",
   "samples/gallery/game/pocket-orchard/assets/textures/fruit-cherry.png",
-  "samples/gallery/game/pocket-orchard/assets/textures/fruit-coin.png",
   "samples/gallery/game/pocket-orchard/assets/textures/fruit-orange.png",
   "samples/gallery/game/pocket-orchard/assets/textures/fruit-pear.png",
   "samples/gallery/game/pocket-orchard/assets/textures/fruit-water.png",
@@ -454,31 +471,109 @@ files = [
 ]
 
 [[asset]]
-origin = "generated"
-source = ["samples/gallery/game/verdant-walk/source/audio.py"]
+origin = "third-party"
+author = "IMadeIt"
+url = "https://opengameart.org/content/single-bee-sound"
+license = "CC-BY-3.0"
+checked = "2026-12-30"
+note = "Cut, filtered and levelled by shared/source/sounds.py"
 files = [
   "samples/gallery/game/verdant-walk/assets/audio/bees-loop.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "isaiah658"
+url = "https://opengameart.org/content/ambient-bird-sounds"
+license = "CC0-1.0"
+checked = "2026-12-30"
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
   "samples/gallery/game/verdant-walk/assets/audio/bird-alarm.wav",
   "samples/gallery/game/verdant-walk/assets/audio/bird-thrush.wav",
-  "samples/gallery/game/verdant-walk/assets/audio/bird-tit.wav",
   "samples/gallery/game/verdant-walk/assets/audio/bird-warbler.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "syncopika"
+url = "https://opengameart.org/content/bird-chirping-sounds"
+license = "CC0-1.0"
+checked = "2026-12-30"
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/verdant-walk/assets/audio/bird-tit.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "AntumDeluge"
+url = "https://opengameart.org/content/large-wings-flap"
+license = "CC0-1.0"
+checked = "2026-12-30"
+note = "Cut, filtered and levelled by shared/source/sounds.py; based on fast simple chop 5 by dave.des, https://freesound.org/s/127197/, CC0"
+files = [
   "samples/gallery/game/verdant-walk/assets/audio/bird-wings.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "RandomMind"
+url = "https://opengameart.org/content/sea-and-river-wave-sounds"
+license = "CC0-1.0"
+checked = "2026-12-30"
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
   "samples/gallery/game/verdant-walk/assets/audio/shore-lap.wav",
 ]
 
 [[asset]]
-origin = "generated"
-source = ["samples/gallery/game/monster-match/source/audio.py"]
+origin = "third-party"
+author = "cogitollc and Versilian Studios"
+url = "https://opengameart.org/content/pop-sounds"
+license = "CC0-1.0"
+checked = "2026-12-30"
+note = "Cut, filtered and levelled by shared/source/sounds.py, with marimba notes from https://github.com/sgossner/VSCO-2-CE, CC0"
 files = [
-  "samples/gallery/game/monster-match/assets/audio/monster-lose.wav",
   "samples/gallery/game/monster-match/assets/audio/monster-match-1.wav",
   "samples/gallery/game/monster-match/assets/audio/monster-match-2.wav",
   "samples/gallery/game/monster-match/assets/audio/monster-match-3.wav",
   "samples/gallery/game/monster-match/assets/audio/monster-match-4.wav",
   "samples/gallery/game/monster-match/assets/audio/monster-match-5.wav",
-  "samples/gallery/game/monster-match/assets/audio/monster-nope.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "cogitollc"
+url = "https://opengameart.org/content/pop-sounds"
+license = "CC0-1.0"
+checked = "2026-12-30"
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
   "samples/gallery/game/monster-match/assets/audio/monster-swap.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Versilian Studios"
+url = "https://github.com/sgossner/VSCO-2-CE"
+license = "CC0-1.0"
+checked = "2026-12-30"
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/monster-match/assets/audio/monster-lose.wav",
+  "samples/gallery/game/monster-match/assets/audio/monster-nope.wav",
   "samples/gallery/game/monster-match/assets/audio/monster-win.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Kevin MacLeod"
+url = "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1900001"
+license = "CC-BY-4.0"
+checked = "2026-12-30"
+note = "Glitter Blast. Cut to a loop, with the level adjusted"
+files = [
   "samples/gallery/game/monster-match/assets/audio/music-monsters.wav",
 ]
 
@@ -497,24 +592,23 @@ files = [
 [[asset]]
 origin = "third-party"
 author = "rubberduck"
-url = "https://opengameart.org/content/100-cc0-metal-and-wood-sfx"
-license = "CC0-1.0"
-checked = 2026-12-30
-note = "Cut, filtered and levelled by shared/source/sounds.py. Also uses https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx"
-files = [
-  "samples/gallery/game/shared/assets/audio/suspension.wav",
-]
-
-[[asset]]
-origin = "third-party"
-author = "rubberduck"
 url = "https://opengameart.org/content/100-cc0-sfx"
 license = "CC0-1.0"
 checked = 2026-12-30
 note = "Cut, filtered and levelled by shared/source/sounds.py"
 files = [
-  "samples/gallery/game/shared/assets/audio/boing.wav",
   "samples/gallery/game/shared/assets/audio/lap.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "StarNinjas and Versilian Studios"
+url = "https://opengameart.org/content/12-coin-sound-effects"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py. Also uses https://github.com/sgossner/VSCO-2-CE"
+files = [
+  "samples/gallery/game/shared/assets/audio/coin.wav",
 ]
 
 [[asset]]
@@ -528,41 +622,6 @@ files = [
   "samples/gallery/game/pocket-orchard/assets/audio/orchard-pick-a.wav",
   "samples/gallery/game/pocket-orchard/assets/audio/orchard-pick-b.wav",
   "samples/gallery/game/pocket-orchard/assets/audio/orchard-pick-c.wav",
-]
-
-[[asset]]
-origin = "third-party"
-author = "rubberduck"
-url = "https://opengameart.org/content/25-cc0-bang-firework-sfx"
-license = "CC0-1.0"
-checked = 2026-12-30
-note = "Cut, filtered and levelled by shared/source/sounds.py"
-files = [
-  "samples/gallery/game/shared/assets/audio/blast.wav",
-  "samples/gallery/game/shared/assets/audio/shot.wav",
-]
-
-[[asset]]
-origin = "third-party"
-author = "rubberduck"
-url = "https://opengameart.org/content/30-cc0-sfx-loops"
-license = "CC0-1.0"
-checked = 2026-12-30
-note = "Cut, filtered and levelled by shared/source/sounds.py"
-files = [
-  "samples/gallery/game/pocket-orchard/assets/audio/water-short.wav",
-  "samples/gallery/game/shared/assets/audio/water.wav",
-]
-
-[[asset]]
-origin = "third-party"
-author = "StarNinjas"
-url = "https://opengameart.org/content/4-metal-dingsrings"
-license = "CC0-1.0"
-checked = 2026-12-30
-note = "Cut, filtered and levelled by shared/source/sounds.py"
-files = [
-  "samples/gallery/game/shared/assets/audio/light.wav",
 ]
 
 [[asset]]
@@ -586,7 +645,6 @@ checked = 2026-12-30
 note = "Cut, filtered and levelled by shared/source/sounds.py"
 files = [
   "samples/gallery/game/pocket-orchard/assets/audio/sale.wav",
-  "samples/gallery/game/shared/assets/audio/hop.wav",
 ]
 
 [[asset]]
@@ -603,28 +661,25 @@ files = [
 
 [[asset]]
 origin = "third-party"
+author = "Kenney and BMacZero"
+url = "https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py. Also uses https://opengameart.org/content/mechanical-sounds"
+files = [
+  "samples/gallery/game/shared/assets/audio/turn.wav",
+]
+
+[[asset]]
+origin = "third-party"
 author = "rubberduck"
 url = "https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx"
 license = "CC0-1.0"
 checked = 2026-12-30
 note = "Cut, filtered and levelled by shared/source/sounds.py"
 files = [
-  "samples/gallery/game/ember-depths/assets/audio/bolt-hit.wav",
   "samples/gallery/game/shared/assets/audio/crumble.wav",
   "samples/gallery/game/shared/assets/audio/shatter.wav",
-]
-
-[[asset]]
-origin = "third-party"
-author = "rubberduck and StarNinjas"
-url = "https://opengameart.org/content/80-cc0-rpg-sfx"
-license = "CC0-1.0"
-checked = 2026-12-30
-note = "Cut, filtered and levelled by shared/source/sounds.py. Also uses https://opengameart.org/content/4-metal-dingsrings"
-files = [
-  "samples/gallery/game/lantern-isles/assets/audio/wick-one.wav",
-  "samples/gallery/game/lantern-isles/assets/audio/wick-three.wav",
-  "samples/gallery/game/lantern-isles/assets/audio/wick-two.wav",
 ]
 
 [[asset]]
@@ -635,15 +690,24 @@ license = "CC0-1.0"
 checked = 2026-12-30
 note = "Cut, filtered and levelled by shared/source/sounds.py"
 files = [
-  "samples/gallery/game/shared/assets/audio/clear.wav",
   "samples/gallery/game/sunwake/assets/audio/awaken.wav",
-  "samples/gallery/game/sunwake/assets/audio/chime.wav",
 ]
 
 [[asset]]
 origin = "third-party"
-author = "pyranostudios"
-url = "https://opengameart.org/content/air-whoosh"
+author = "Thimras and rubberduck"
+url = "https://opengameart.org/content/battle-at-sea"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py. Also uses https://opengameart.org/content/80-cc0-rpg-sfx"
+files = [
+  "samples/gallery/game/ember-depths/assets/audio/hand-cannon.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "artisticdude"
+url = "https://opengameart.org/content/battle-sound-effects"
 license = "CC0-1.0"
 checked = 2026-12-30
 note = "Cut, filtered and levelled by shared/source/sounds.py"
@@ -654,13 +718,46 @@ files = [
 
 [[asset]]
 origin = "third-party"
-author = "looneybits"
-url = "https://opengameart.org/content/car-engine-start-up-02"
+author = "looneybits and domasx2"
+url = "https://opengameart.org/content/car-engine-start-01"
 license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py. Also uses https://opengameart.org/content/racing-car-engine-sound-loops"
+files = [
+  "samples/gallery/game/shared/assets/audio/race-start.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "audible-edge (Tom Haigh)"
+url = "https://opengameart.org/content/car-tire-squeal-skid-loop"
+license = "CC-BY-3.0"
 checked = 2026-12-30
 note = "Cut, filtered and levelled by shared/source/sounds.py"
 files = [
-  "samples/gallery/game/shared/assets/audio/race-start.wav",
+  "samples/gallery/game/shared/assets/audio/skid.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Joth and Thimras"
+url = "https://opengameart.org/content/chunky-explosion"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py. Also uses https://opengameart.org/content/battle-at-sea"
+files = [
+  "samples/gallery/game/shared/assets/audio/boom.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "HolgiB"
+url = "https://opengameart.org/content/crossbow-sounds"
+license = "CC-BY-3.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/shared/assets/audio/crossbow.wav",
 ]
 
 [[asset]]
@@ -676,6 +773,17 @@ files = [
 
 [[asset]]
 origin = "third-party"
+author = "cfork (Boing Raw, copyright 2005) and Iwan Gabovitch, qubodup (Boing Jump, copyright 2012)"
+url = "https://opengameart.org/content/cute-cartoon-jump-sound-effect"
+license = "CC-BY-3.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/shared/assets/audio/boing.wav",
+]
+
+[[asset]]
+origin = "third-party"
 author = "Vehicle"
 url = "https://opengameart.org/content/fantasy-accessory-sfx-library"
 license = "CC0-1.0"
@@ -685,9 +793,184 @@ files = [
   "samples/gallery/game/menu/assets/audio/menu-back.wav",
   "samples/gallery/game/shared/assets/audio/key-ring.wav",
   "samples/gallery/game/shared/assets/audio/pop.wav",
-  "samples/gallery/game/shared/assets/audio/turn.wav",
   "samples/gallery/game/target-run/assets/audio/range-miss-a.wav",
   "samples/gallery/game/target-run/assets/audio/range-miss-b.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Vehicle"
+url = "https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/pocket-orchard/assets/audio/plant-seed.wav",
+  "samples/gallery/game/shared/assets/audio/crate-slide.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "qubodup"
+url = "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/shared/assets/audio/march.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "swuing and congusbongus"
+url = "https://opengameart.org/content/footsteps-on-different-surfaces"
+license = "CC-BY-3.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/shared/assets/audio/hop.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "swuing, congusbongus and qubodup"
+url = "https://opengameart.org/content/footsteps-on-different-surfaces"
+license = "CC-BY-3.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py. Also uses https://opengameart.org/content/20-rustles-dry-leaves (CC0-1.0)"
+files = [
+  "samples/gallery/game/shared/assets/audio/grass-a.wav",
+  "samples/gallery/game/shared/assets/audio/grass-b.wav",
+  "samples/gallery/game/shared/assets/audio/grass-c.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Roars Games"
+url = "https://opengameart.org/content/nhfea-sound"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/verdant-walk/assets/audio/falls-loop.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "sinny"
+url = "https://opengameart.org/content/old-elevator-door"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/shared/assets/audio/door.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "domasx2"
+url = "https://opengameart.org/content/racing-car-engine-sound-loops"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/shared/assets/audio/rev.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Kenney"
+url = "https://opengameart.org/content/sci-fi-sounds"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/shared/assets/audio/zap.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Sparklin Labs"
+url = "https://opengameart.org/content/superpowers-assets-sound-effects"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/ember-depths/assets/audio/bullet-hit.wav",
+  "samples/gallery/game/ember-depths/assets/audio/revolver-a.wav",
+  "samples/gallery/game/ember-depths/assets/audio/revolver-b.wav",
+  "samples/gallery/game/shared/assets/audio/throw.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Sparklin Labs and Thimras"
+url = "https://opengameart.org/content/superpowers-assets-sound-effects"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py. Also uses https://opengameart.org/content/battle-at-sea"
+files = [
+  "samples/gallery/game/shared/assets/audio/blast.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Spring Spring"
+url = "https://opengameart.org/content/various-sound-effects-0"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/ember-depths/assets/audio/lift.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Versilian Studios"
+url = "https://github.com/sgossner/VSCO-2-CE"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/shared/assets/audio/clear.wav",
+  "samples/gallery/game/shared/assets/audio/light.wav",
+  "samples/gallery/game/sunwake/assets/audio/chime.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "erxer1"
+url = "https://opengameart.org/content/water-flowing-sound"
+license = "CC-BY-3.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py"
+files = [
+  "samples/gallery/game/pocket-orchard/assets/audio/water-short.wav",
+  "samples/gallery/game/shared/assets/audio/water.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "rubberduck"
+url = "https://opengameart.org/content/100-cc0-metal-and-wood-sfx"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py. Also uses https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx"
+files = [
+  "samples/gallery/game/shared/assets/audio/suspension.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "rubberduck and StarNinjas"
+url = "https://opengameart.org/content/80-cc0-rpg-sfx"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Cut, filtered and levelled by shared/source/sounds.py. Also uses https://opengameart.org/content/4-metal-dingsrings"
+files = [
+  "samples/gallery/game/lantern-isles/assets/audio/wick-one.wav",
+  "samples/gallery/game/lantern-isles/assets/audio/wick-three.wav",
+  "samples/gallery/game/lantern-isles/assets/audio/wick-two.wav",
 ]
 
 [[asset]]
@@ -738,113 +1021,6 @@ files = [
 
 [[asset]]
 origin = "third-party"
-author = "Vehicle"
-url = "https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx"
-license = "CC0-1.0"
-checked = 2026-12-30
-note = "Cut, filtered and levelled by shared/source/sounds.py"
-files = [
-  "samples/gallery/game/pocket-orchard/assets/audio/plant-seed.wav",
-  "samples/gallery/game/shared/assets/audio/crate-slide.wav",
-]
-
-[[asset]]
-origin = "third-party"
-author = "qubodup"
-url = "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone"
-license = "CC0-1.0"
-checked = 2026-12-30
-note = "Cut, filtered and levelled by shared/source/sounds.py"
-files = [
-  "samples/gallery/game/shared/assets/audio/grass-a.wav",
-  "samples/gallery/game/shared/assets/audio/grass-b.wav",
-  "samples/gallery/game/shared/assets/audio/grass-c.wav",
-  "samples/gallery/game/shared/assets/audio/march.wav",
-]
-
-[[asset]]
-origin = "third-party"
-author = "Roars Games"
-url = "https://opengameart.org/content/nhfea-sound"
-license = "CC0-1.0"
-checked = 2026-12-30
-note = "Cut, filtered and levelled by shared/source/sounds.py"
-files = [
-  "samples/gallery/game/verdant-walk/assets/audio/falls-loop.wav",
-  "samples/gallery/game/verdant-walk/source/falls.wav",
-]
-
-[[asset]]
-origin = "third-party"
-author = "sinny"
-url = "https://opengameart.org/content/old-elevator-door"
-license = "CC0-1.0"
-checked = 2026-12-30
-note = "Cut, filtered and levelled by shared/source/sounds.py"
-files = [
-  "samples/gallery/game/shared/assets/audio/door.wav",
-]
-
-[[asset]]
-origin = "third-party"
-author = "artisticdude"
-url = "https://opengameart.org/content/rpg-sound-pack"
-license = "CC0-1.0"
-checked = 2026-12-30
-note = "Cut, filtered and levelled by shared/source/sounds.py"
-files = [
-  "samples/gallery/game/shared/assets/audio/coin.wav",
-]
-
-[[asset]]
-origin = "third-party"
-author = "Kenney"
-url = "https://opengameart.org/content/sci-fi-sounds"
-license = "CC0-1.0"
-checked = 2026-12-30
-note = "Cut, filtered and levelled by shared/source/sounds.py"
-files = [
-  "samples/gallery/game/ember-depths/assets/audio/bolt-a.wav",
-  "samples/gallery/game/ember-depths/assets/audio/bolt-b.wav",
-  "samples/gallery/game/shared/assets/audio/boom.wav",
-  "samples/gallery/game/shared/assets/audio/zap.wav",
-]
-
-[[asset]]
-origin = "third-party"
-author = "Ziph"
-url = "https://opengameart.org/content/some-sounds-0"
-license = "CC0-1.0"
-checked = 2026-12-30
-note = "Cut, filtered and levelled by shared/source/sounds.py"
-files = [
-  "samples/gallery/game/shared/assets/audio/rev.wav",
-]
-
-[[asset]]
-origin = "third-party"
-author = "Scribe"
-url = "https://opengameart.org/content/supertuxkart-sound-effects"
-license = "CC0-1.0"
-checked = 2026-12-30
-note = "Cut, filtered and levelled by shared/source/sounds.py"
-files = [
-  "samples/gallery/game/shared/assets/audio/skid.wav",
-]
-
-[[asset]]
-origin = "third-party"
-author = "Spring Spring"
-url = "https://opengameart.org/content/various-sound-effects-0"
-license = "CC0-1.0"
-checked = 2026-12-30
-note = "Cut, filtered and levelled by shared/source/sounds.py"
-files = [
-  "samples/gallery/game/ember-depths/assets/audio/lift.wav",
-]
-
-[[asset]]
-origin = "third-party"
 author = "Kevin MacLeod"
 url = "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600054"
 license = "CC-BY-4.0"
@@ -855,10 +1031,10 @@ files = ["samples/gallery/game/menu/assets/audio/music-menu.wav"]
 [[asset]]
 origin = "third-party"
 author = "Kevin MacLeod"
-url = "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100799"
+url = "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100591"
 license = "CC-BY-4.0"
 checked = 2026-12-30
-note = "Enchanted Journey. Cut to a loop, with the level adjusted"
+note = "Willow and the Light. Cut to a loop, with the level adjusted"
 files = ["samples/gallery/game/sunwake/assets/audio/music-sunwake.wav"]
 
 [[asset]]
@@ -873,10 +1049,10 @@ files = ["samples/gallery/game/target-run/assets/audio/music-range.wav"]
 [[asset]]
 origin = "third-party"
 author = "Kevin MacLeod"
-url = "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600023"
+url = "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN2000004"
 license = "CC-BY-4.0"
 checked = 2026-12-30
-note = "Carpe Diem. Cut to a loop, with the level adjusted"
+note = "Island Meet and Greet. Cut to a loop, with the level adjusted"
 files = ["samples/gallery/game/lantern-isles/assets/audio/music-isles.wav"]
 
 [[asset]]
@@ -891,10 +1067,10 @@ files = ["samples/gallery/game/pocket-orchard/assets/audio/music-orchard.wav"]
 [[asset]]
 origin = "third-party"
 author = "Kevin MacLeod"
-url = "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500009"
+url = "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1700023"
 license = "CC-BY-4.0"
 checked = 2026-12-30
-note = "Urban Gauntlet. Cut to a loop, with the level adjusted"
+note = "Metalmania. Cut to a loop, with the level adjusted"
 files = ["samples/gallery/game/ember-depths/assets/audio/music-depths.wav"]
 
 [[asset]]
@@ -1017,7 +1193,6 @@ license = "CC0-1.0"
 checked = 2026-12-29
 note = "Four pieces cut from the sheet, with a clear background"
 files = [
-  "samples/gallery/game/shared/source/packs/kenney/platformer/coin.png",
   "samples/gallery/game/shared/source/packs/kenney/platformer/flag_green_1.png",
   "samples/gallery/game/shared/source/packs/kenney/platformer/flag_green_2.png",
   "samples/gallery/game/shared/source/packs/kenney/platformer/heart.png",
@@ -1150,108 +1325,6 @@ license = "CC0-1.0"
 checked = 2026-12-29
 files = [
   "samples/gallery/game/shared/source/packs/aroachifoundonmypillow/key1.png",
-]
-
-[[asset]]
-origin = "third-party"
-author = "Quaternius"
-url = "https://opengameart.org/content/animated-mech-pack"
-license = "CC0-1.0"
-checked = 2026-12-29
-note = "Converted by import_models.py"
-files = [
-  "samples/gallery/game/ember-depths/assets/models/brute-attack-0.rgm",
-  "samples/gallery/game/ember-depths/assets/models/brute-attack-1.rgm",
-  "samples/gallery/game/ember-depths/assets/models/brute-die-0.rgm",
-  "samples/gallery/game/ember-depths/assets/models/brute-die-1.rgm",
-  "samples/gallery/game/ember-depths/assets/models/brute-die-2.rgm",
-  "samples/gallery/game/ember-depths/assets/models/brute-die-3.rgm",
-  "samples/gallery/game/ember-depths/assets/models/brute-hurt-0.rgm",
-  "samples/gallery/game/ember-depths/assets/models/brute-walk-0.rgm",
-  "samples/gallery/game/ember-depths/assets/models/brute-walk-1.rgm",
-  "samples/gallery/game/ember-depths/assets/models/brute-walk-2.rgm",
-  "samples/gallery/game/ember-depths/assets/models/brute-walk-3.rgm",
-  "samples/gallery/game/ember-depths/assets/models/brute-walk-4.rgm",
-  "samples/gallery/game/ember-depths/assets/models/brute-walk-5.rgm",
-  "samples/gallery/game/ember-depths/assets/models/brute-walk-6.rgm",
-  "samples/gallery/game/ember-depths/assets/models/brute-walk-7.rgm",
-  "samples/gallery/game/ember-depths/assets/models/gunner-attack-0.rgm",
-  "samples/gallery/game/ember-depths/assets/models/gunner-attack-1.rgm",
-  "samples/gallery/game/ember-depths/assets/models/gunner-die-0.rgm",
-  "samples/gallery/game/ember-depths/assets/models/gunner-die-1.rgm",
-  "samples/gallery/game/ember-depths/assets/models/gunner-die-2.rgm",
-  "samples/gallery/game/ember-depths/assets/models/gunner-die-3.rgm",
-  "samples/gallery/game/ember-depths/assets/models/gunner-hurt-0.rgm",
-  "samples/gallery/game/ember-depths/assets/models/gunner-walk-0.rgm",
-  "samples/gallery/game/ember-depths/assets/models/gunner-walk-1.rgm",
-  "samples/gallery/game/ember-depths/assets/models/gunner-walk-2.rgm",
-  "samples/gallery/game/ember-depths/assets/models/gunner-walk-3.rgm",
-  "samples/gallery/game/ember-depths/assets/models/gunner-walk-4.rgm",
-  "samples/gallery/game/ember-depths/assets/models/gunner-walk-5.rgm",
-  "samples/gallery/game/ember-depths/assets/models/gunner-walk-6.rgm",
-  "samples/gallery/game/ember-depths/assets/models/gunner-walk-7.rgm",
-]
-
-[[asset]]
-origin = "third-party"
-author = "Quaternius"
-url = "https://opengameart.org/content/sci-fi-essentials-kit"
-license = "CC0-1.0"
-checked = 2026-12-29
-note = "Converted by import_models.py"
-files = [
-  "samples/gallery/game/ember-depths/assets/models/hound-attack-0.rgm",
-  "samples/gallery/game/ember-depths/assets/models/hound-attack-1.rgm",
-  "samples/gallery/game/ember-depths/assets/models/hound-die-0.rgm",
-  "samples/gallery/game/ember-depths/assets/models/hound-die-1.rgm",
-  "samples/gallery/game/ember-depths/assets/models/hound-die-2.rgm",
-  "samples/gallery/game/ember-depths/assets/models/hound-die-3.rgm",
-  "samples/gallery/game/ember-depths/assets/models/hound-hurt-0.rgm",
-  "samples/gallery/game/ember-depths/assets/models/hound-walk-0.rgm",
-  "samples/gallery/game/ember-depths/assets/models/hound-walk-1.rgm",
-  "samples/gallery/game/ember-depths/assets/models/hound-walk-2.rgm",
-  "samples/gallery/game/ember-depths/assets/models/hound-walk-3.rgm",
-  "samples/gallery/game/ember-depths/assets/models/hound-walk-4.rgm",
-  "samples/gallery/game/ember-depths/assets/models/hound-walk-5.rgm",
-  "samples/gallery/game/ember-depths/assets/models/hound-walk-6.rgm",
-  "samples/gallery/game/ember-depths/assets/models/hound-walk-7.rgm",
-  "samples/gallery/game/ember-depths/assets/models/item-bolts.rgm",
-  "samples/gallery/game/ember-depths/assets/models/item-cells.rgm",
-  "samples/gallery/game/ember-depths/assets/models/item-key-blue.rgm",
-  "samples/gallery/game/ember-depths/assets/models/item-key-gold.rgm",
-  "samples/gallery/game/ember-depths/assets/models/item-key-red.rgm",
-  "samples/gallery/game/ember-depths/assets/models/item-shells.rgm",
-]
-
-[[asset]]
-origin = "third-party"
-author = "Kenney"
-url = "https://opengameart.org/content/blaster-kit"
-license = "CC0-1.0"
-checked = 2026-12-29
-note = "Converted by import_models.py"
-files = [
-  "samples/gallery/game/ember-depths/assets/models/gun-bolt.rgm",
-  "samples/gallery/game/ember-depths/assets/models/gun-plasma.rgm",
-  "samples/gallery/game/ember-depths/assets/models/gun-scatter.rgm",
-  "samples/gallery/game/ember-depths/assets/models/item-plasma.rgm",
-  "samples/gallery/game/ember-depths/assets/models/item-scatter.rgm",
-]
-
-[[asset]]
-origin = "third-party"
-author = "Quaternius"
-url = "https://opengameart.org/content/lowpoly-modular-sci-fi-environments"
-license = "CC0-1.0"
-checked = 2026-12-29
-note = "Reduced by slim_pieces.py"
-files = [
-  "samples/gallery/game/ember-depths/source/models/Door_Double.obj",
-  "samples/gallery/game/ember-depths/source/models/Wall_1.obj",
-  "samples/gallery/game/ember-depths/source/models/Wall_2.obj",
-  "samples/gallery/game/ember-depths/source/models/Wall_4.obj",
-  "samples/gallery/game/ember-depths/source/models/Wall_5.obj",
-  "samples/gallery/game/ember-depths/source/models/Wall_Empty.obj",
 ]
 
 [[asset]]
@@ -1466,10 +1539,13 @@ files = [
 ]
 
 [[asset]]
-origin = "generated"
-source = ["samples/gallery/game/parallel-parking/source/audio.py"]
+origin = "third-party"
+author = "domasx2"
+url = "https://opengameart.org/content/racing-car-engine-sound-loops"
+license = "CC0-1.0"
+checked = "2026-12-30"
+note = "Cut, filtered and levelled by shared/source/sounds.py"
 files = [
-  "samples/gallery/game/parallel-parking/assets/audio/parking-crash.wav",
   "samples/gallery/game/parallel-parking/assets/audio/parking-engine-0.wav",
   "samples/gallery/game/parallel-parking/assets/audio/parking-engine-1.wav",
   "samples/gallery/game/parallel-parking/assets/audio/parking-engine-2.wav",
@@ -1478,7 +1554,18 @@ files = [
   "samples/gallery/game/parallel-parking/assets/audio/parking-engine-5.wav",
   "samples/gallery/game/parallel-parking/assets/audio/parking-engine-6.wav",
   "samples/gallery/game/parallel-parking/assets/audio/parking-engine-7.wav",
-  "samples/gallery/game/parallel-parking/assets/audio/parking-engine-8.wav"
+  "samples/gallery/game/parallel-parking/assets/audio/parking-engine-8.wav",
+]
+
+[[asset]]
+origin = "third-party"
+author = "qubodup and rubberduck"
+url = "https://opengameart.org/content/crash-collision"
+license = "CC0-1.0"
+checked = "2026-12-30"
+note = "Cut, filtered and levelled by shared/source/sounds.py, with sounds of https://opengameart.org/content/100-cc0-metal-and-wood-sfx and https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx, CC0"
+files = [
+  "samples/gallery/game/parallel-parking/assets/audio/parking-crash.wav",
 ]
 
 [[asset]]
@@ -1685,6 +1772,137 @@ files = [
   "samples/gallery/game/shared/source/kits/platformer-kit/star.glb",
   "samples/gallery/game/shared/source/kits/platformer-kit/stones.glb",
   "samples/gallery/game/shared/source/kits/platformer-kit/tree-pine-small.glb",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Quaternius"
+url = "https://opengameart.org/content/animated-mech-pack"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Converted by import_models.py"
+files = [
+  "samples/gallery/game/ember-depths/assets/models/gunner-attack-0.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gunner-attack-1.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gunner-die-0.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gunner-die-1.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gunner-die-2.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gunner-die-3.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gunner-hurt-0.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gunner-walk-0.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gunner-walk-1.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gunner-walk-2.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gunner-walk-3.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gunner-walk-4.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gunner-walk-5.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gunner-walk-6.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gunner-walk-7.rgm",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Quaternius and Lucian Pavel"
+url = "https://opengameart.org/content/animated-mech-pack"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Converted by import_models.py. The horns are from https://opengameart.org/content/fat-demon"
+files = [
+  "samples/gallery/game/ember-depths/assets/models/brute-attack-0.rgm",
+  "samples/gallery/game/ember-depths/assets/models/brute-attack-1.rgm",
+  "samples/gallery/game/ember-depths/assets/models/brute-die-0.rgm",
+  "samples/gallery/game/ember-depths/assets/models/brute-die-1.rgm",
+  "samples/gallery/game/ember-depths/assets/models/brute-die-2.rgm",
+  "samples/gallery/game/ember-depths/assets/models/brute-die-3.rgm",
+  "samples/gallery/game/ember-depths/assets/models/brute-hurt-0.rgm",
+  "samples/gallery/game/ember-depths/assets/models/brute-walk-0.rgm",
+  "samples/gallery/game/ember-depths/assets/models/brute-walk-1.rgm",
+  "samples/gallery/game/ember-depths/assets/models/brute-walk-2.rgm",
+  "samples/gallery/game/ember-depths/assets/models/brute-walk-3.rgm",
+  "samples/gallery/game/ember-depths/assets/models/brute-walk-4.rgm",
+  "samples/gallery/game/ember-depths/assets/models/brute-walk-5.rgm",
+  "samples/gallery/game/ember-depths/assets/models/brute-walk-6.rgm",
+  "samples/gallery/game/ember-depths/assets/models/brute-walk-7.rgm",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Quaternius"
+url = "https://opengameart.org/content/sci-fi-essentials-kit"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Converted by import_models.py"
+files = [
+  "samples/gallery/game/ember-depths/assets/models/hound-attack-0.rgm",
+  "samples/gallery/game/ember-depths/assets/models/hound-attack-1.rgm",
+  "samples/gallery/game/ember-depths/assets/models/hound-die-0.rgm",
+  "samples/gallery/game/ember-depths/assets/models/hound-die-1.rgm",
+  "samples/gallery/game/ember-depths/assets/models/hound-die-2.rgm",
+  "samples/gallery/game/ember-depths/assets/models/hound-die-3.rgm",
+  "samples/gallery/game/ember-depths/assets/models/hound-hurt-0.rgm",
+  "samples/gallery/game/ember-depths/assets/models/hound-walk-0.rgm",
+  "samples/gallery/game/ember-depths/assets/models/hound-walk-1.rgm",
+  "samples/gallery/game/ember-depths/assets/models/hound-walk-2.rgm",
+  "samples/gallery/game/ember-depths/assets/models/hound-walk-3.rgm",
+  "samples/gallery/game/ember-depths/assets/models/hound-walk-4.rgm",
+  "samples/gallery/game/ember-depths/assets/models/hound-walk-5.rgm",
+  "samples/gallery/game/ember-depths/assets/models/hound-walk-6.rgm",
+  "samples/gallery/game/ember-depths/assets/models/hound-walk-7.rgm",
+  "samples/gallery/game/ember-depths/assets/models/item-armor.rgm",
+  "samples/gallery/game/ember-depths/assets/models/item-bullets.rgm",
+  "samples/gallery/game/ember-depths/assets/models/item-health.rgm",
+  "samples/gallery/game/ember-depths/assets/models/item-key-blue.rgm",
+  "samples/gallery/game/ember-depths/assets/models/item-key-gold.rgm",
+  "samples/gallery/game/ember-depths/assets/models/item-key-red.rgm",
+  "samples/gallery/game/ember-depths/assets/models/item-cells.rgm",
+  "samples/gallery/game/ember-depths/assets/models/item-shells.rgm",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Quaternius"
+url = "https://opengameart.org/content/lowpoly-modular-sci-fi-environments"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Reduced by slim_pieces.py"
+files = [
+  "samples/gallery/game/ember-depths/source/models/Column_2.obj",
+  "samples/gallery/game/ember-depths/source/models/Props_Computer.obj",
+]
+
+[[asset]]
+origin = "third-party"
+author = "rubberduck and Quaternius"
+url = "https://opengameart.org/content/40-free-metal-textures-from-mtc-sets"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Joined by surfaces.py. The door is from https://opengameart.org/content/modular-sci-fi-megakit, and the recoloured enemy textures are from https://opengameart.org/content/animated-mech-pack and https://opengameart.org/content/sci-fi-essentials-kit"
+files = ["samples/gallery/game/ember-depths/assets/textures/depths-surfaces.png"]
+
+[[asset]]
+origin = "third-party"
+author = "Kenney"
+url = "https://opengameart.org/content/blaster-kit"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Converted by import_models.py"
+files = [
+  "samples/gallery/game/ember-depths/assets/models/gun-pistol.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gun-plasma.rgm",
+  "samples/gallery/game/ember-depths/assets/models/gun-scatter.rgm",
+  "samples/gallery/game/ember-depths/assets/models/item-plasma.rgm",
+  "samples/gallery/game/ember-depths/assets/models/item-scatter.rgm",
+]
+
+[[asset]]
+origin = "third-party"
+author = "Quaternius"
+url = "https://opengameart.org/content/modular-sci-fi-megakit"
+license = "CC0-1.0"
+checked = 2026-12-30
+note = "Joined and pictured by import_doors.py"
+files = [
+  "samples/gallery/game/ember-depths/source/models/door.obj",
+  "samples/gallery/game/ember-depths/source/models/door.png",
 ]
 
 [[name]]

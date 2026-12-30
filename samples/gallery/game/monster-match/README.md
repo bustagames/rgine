@@ -39,5 +39,6 @@ target/debug/rgine --project samples/gallery test --scenario monsters
 target/debug/rgine --project samples/gallery test --scenario monsters_loop
 ```
 
-[art.mjs](source/art.mjs) draws the textures and the cover. [audio.py](source/audio.py) makes the
-music and the effects.
+[art.mjs](source/art.mjs) draws the textures and the cover. The
+music is Glitter Blast by Kevin MacLeod, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/),
+and the effects are cuts of [free recordings](../../sounds.md#recordings).

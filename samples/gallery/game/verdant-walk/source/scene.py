@@ -7,6 +7,8 @@ import json
 SCENES = Path(__file__).resolve().parents[1] / "scenes"
 rng = Random(73)
 KINDS = ("oak", "ash", "maple")
+# Metres from the camera at which trees use their simpler meshes.
+FAR = 18
 SMOOTH = {"0": "plain", "1": "grass", "2": "path", "3": "bed", "4": "rock", "5": "bark", "6": "planks", "7": "plain"}
 
 # Trees close to the trail. The first one carries the hive.
@@ -27,15 +29,19 @@ def part(name, asset, used="", **extra):
 
 
 def tree(name, x, y, z, kind):
-    """Trees are movable only so that equal ones share one mesh and its LOD."""
+    """Trees are movable only so that equal ones share one mesh and its LOD.
+
+    Wood and leaves change level together at one distance. Their height on screen
+    differs and depends on where the camera looks, so it made them blink.
+    """
     place = {"movable": True, "position": [round(x, 2), round(y, 2), round(z, 2)]}
     return [
         {"id": name, **place, "components": {
-            "asset": kind, "mesh_materials": {"5": "bark"}, "lod_radius": 5,
-            "lod": [{"screen_height": .62, "asset": f"{kind}-far"}]}},
+            "asset": kind, "mesh_materials": {"5": "bark"},
+            "lod": [{"distance": FAR, "asset": f"{kind}-far"}]}},
         {"id": f"{name}-leaves", **place, "components": {
-            "asset": f"{kind}-leaves", "material": "foliage", "lod_radius": 5,
-            "lod": [{"screen_height": .62, "asset": f"{kind}-leaves-far"}]}},
+            "asset": f"{kind}-leaves", "material": "foliage",
+            "lod": [{"distance": FAR, "asset": f"{kind}-leaves-far"}]}},
     ]
 
 

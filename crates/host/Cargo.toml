@@ -32,6 +32,7 @@ taffy = { version = "0.17", default-features = false, features = ["std", "taffy_
 unicode-bidi = "0.3"
 
 [dev-dependencies]
+png = "0.18"
 tempfile = "3"
 toml = "0.9"
 rgine-module-api.workspace = true

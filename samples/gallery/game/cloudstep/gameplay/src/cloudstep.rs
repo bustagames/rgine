@@ -4,6 +4,18 @@ use rgine_module_api::{
 
 use gallery_sample_common::{array, cell, number, texts, win};
 
+/// The controls work in 256ths of a pixel per tick. The cat reaches her full speed
+/// at once and stops at once, on the ground and in the air.
+const RUN: i64 = 546;
+const JUMP: i64 = -1570;
+const SPRING: i64 = -2100;
+const GRAVITY: i64 = 56;
+const FALL: i64 = 3400;
+/// Half of her width, her height, and the step that she climbs without a jump.
+const HALF: i64 = 6;
+const TALL: i64 = 21;
+const STEP: i64 = 8;
+
 fn sprite(draw: &mut Vec<[i32; 6]>, a: i64, b: i64, c: i64, d: i64, x: i64, y: i64) {
     draw.push([a as i32, b as i32, c as i32, d as i32, x as i32, y as i32]);
 }
@@ -18,6 +30,37 @@ fn mask(level: &Value, key: &str, col: i64, row: i64) -> bool {
 
 fn solid(level: &Value, col: i64, row: i64) -> bool {
     col < 0 || col >= number(&level["wide"]) || mask(level, "solid", col, row)
+}
+
+/// One pixel of the ground. A tile of a slope is solid between two rows in each column.
+fn filled(level: &Value, x: i64, y: i64) -> bool {
+    let (col, row) = (x.div_euclid(16), y.div_euclid(16));
+    solid(level, col, row)
+        || array(&level["slopes"][col as usize]).iter().any(|slope| {
+            let form = &level["forms"][number(&slope[1]) as usize];
+            let (dx, dy) = (x.rem_euclid(16) as usize, y.rem_euclid(16));
+            number(&slope[0]) == row && dy >= number(&form[0][dx]) && dy < number(&form[1][dx])
+        })
+}
+
+/// The surface at `x`, from `up` pixels above `y` to `down` pixels below it.
+fn surface(level: &Value, x: i64, y: i64, up: i64, down: i64) -> Option<i64> {
+    if filled(level, x, y - up) {
+        return None;
+    }
+    (y - up + 1..=y + down).find(|&at| filled(level, x, at))
+}
+
+/// The same way for every flying enemy: wait, rise, wait, fall. Each part lasts a second.
+fn hover(clock: i64) -> i64 {
+    let t = clock.rem_euclid(240);
+    let ease = |t: i64| 48 * (3600 - (60 - t) * (60 - t)) / 3600;
+    match t / 60 {
+        0 => 0,
+        1 => ease(t - 60),
+        2 => 48,
+        _ => 48 - ease(t - 180),
+    }
 }
 
 fn near(a: i64, b: i64, x: i64, y: i64, w: i64, h: i64) -> bool {
@@ -44,16 +87,14 @@ fn spark(state: &mut Value, x: i64, y: i64) {
     }
 }
 
-fn hurt(state: &mut Value, push: i64) -> bool {
+fn hurt(state: &mut Value) -> bool {
     if number(&state["safe"]) > 0 || state["won"] == true {
         return false;
     }
     state["life"] = json!(number(&state["life"]) - 1);
     state["safe"] = json!(90);
-    state["vx"] = json!(push);
-    state["vy"] = json!(-900);
+    state["vy"] = json!(JUMP);
     state["ground"] = json!(false);
-    state["jumping"] = json!(false);
     if number(&state["life"]) <= 0 {
         state["lost"] = json!(true);
         state["reason"] = json!("Out of hearts");
@@ -83,10 +124,9 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
             ("life", json!(3)),
             ("safe", json!(0)),
             ("ground", json!(true)),
-            ("jumping", json!(false)),
+            ("ready", json!(true)),
             ("left", json!(false)),
             ("air", json!(0)),
-            ("buffer", json!(0)),
             ("stride", json!(0)),
             ("ride", json!(-1)),
             ("look", json!(0)),
@@ -97,6 +137,8 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
             ("got", json!(0)),
             ("slimes", level["slimes"].clone()),
             ("bats", level["bats"].clone()),
+            ("frogs", level["frogs"].clone()),
+            ("eagles", level["eagles"].clone()),
             ("falls", json!({})),
             ("sparks", json!([])),
             ("bounce", json!(-99)),
@@ -139,49 +181,30 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
         state["time"] = json!(number(&state["time"]) + 1);
         state["safe"] = json!((number(&state["safe"]) - 1).max(0));
         let mx = input.controls.movement[0];
-        let want = if mx > 0.3 {
-            540
+        let vx = if mx > 0.3 {
+            RUN
         } else if mx < -0.3 {
-            -540
+            -RUN
         } else {
             0
         };
-        if want != 0 {
-            state["left"] = json!(want < 0);
+        if vx != 0 {
+            state["left"] = json!(vx < 0);
         }
-        let vx = number(&state["vx"]);
-        let grip = if state["ground"] != true {
-            34
-        } else if want == 0 || (want > 0) != (vx > 0) {
-            72
-        } else {
-            44
-        };
-        state["vx"] = json!(if vx < want {
-            (vx + grip).min(want)
-        } else {
-            (vx - grip).max(want)
-        });
-        state["buffer"] = json!(if state["pressed"] == true {
-            8
-        } else {
-            (number(&state["buffer"]) - 1).max(0)
-        });
+        state["vx"] = json!(vx);
         state["air"] = json!(if state["ground"] == true {
             0
         } else {
             number(&state["air"]) + 1
         });
-        if number(&state["buffer"]) > 0 && number(&state["air"]) < 7 && state["jumping"] != true {
-            state["vy"] = json!(-1640);
-            state["buffer"] = json!(0);
+        // A jump stays ready after a step off an edge, until it is used. Up jumps too.
+        let up = state["holding"] == true || input.controls.movement[1] > 0.6;
+        if up && state["ready"] == true {
+            state["vy"] = json!(JUMP);
             state["ground"] = json!(false);
-            state["jumping"] = json!(true);
+            state["ready"] = json!(false);
             state["ride"] = json!(-1);
             sound = Some("hop");
-        }
-        if state["jumping"] == true && number(&state["vy"]) < -500 && state["holding"] != true {
-            state["vy"] = json!(-500);
         }
         let ride = number(&state["ride"]);
         if ride >= 0 && (ride as usize) < movers {
@@ -189,51 +212,84 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
             state["x"] = json!(number(&state["x"]) + (plates[ride as usize][0] - old[0]) * 256);
             state["y"] = json!(plates[ride as usize][1] * 256);
         }
-        state["x"] = json!(number(&state["x"]) + number(&state["vx"]));
-        let head = (number(&state["y"]) / 256 - 13) / 16;
-        let foot = (number(&state["y"]) / 256 - 1) / 16;
-        let mut px = number(&state["x"]) / 256;
-        let side = if number(&state["vx"]) > 0 {
-            px + 5
-        } else {
-            px - 5
-        };
-        let col = if side < 0 { -1 } else { side / 16 };
-        if number(&state["vx"]) != 0 && (solid(&level, col, foot) || solid(&level, col, head)) {
-            state["x"] = json!(if number(&state["vx"]) > 0 {
-                (col * 16 - 6) * 256
+        // Sideways, one pixel at a time. The feet climb slopes, so they do not stop her.
+        let (mut x, mut y) = (number(&state["x"]), number(&state["y"]));
+        let goal = x + vx;
+        let on_ground = state["ground"] == true;
+        while x != goal {
+            let next = if vx > 0 {
+                (x + 256).min(goal)
             } else {
-                (col * 16 + 21) * 256 + 255
-            });
-            state["vx"] = json!(0);
+                (x - 256).max(goal)
+            };
+            let side = next.div_euclid(256) + HALF * vx.signum();
+            let feet = y.div_euclid(256);
+            if [STEP, 14, TALL - 1]
+                .iter()
+                .any(|high| filled(&level, side, feet - high))
+            {
+                state["vx"] = json!(0);
+                break;
+            }
+            x = next;
+            if on_ground && let Some(top) = surface(&level, x.div_euclid(256), feet, STEP, 4) {
+                y = top * 256;
+            }
         }
-        px = number(&state["x"]) / 256;
-        let was = number(&state["y"]) / 256;
-        state["vy"] = json!((number(&state["vy"]) + 88).min(1500));
-        state["y"] = json!(number(&state["y"]) + number(&state["vy"]));
-        let mut py = number(&state["y"]) / 256;
-        let a = (px - 4) / 16;
-        let b = (px + 4) / 16;
+        state["x"] = json!(x);
+        let px = x.div_euclid(256);
+        let mut vy = (number(&state["vy"]) + GRAVITY).min(FALL);
+        let was = y.div_euclid(256);
         state["ground"] = json!(false);
         state["ride"] = json!(-1);
-        if number(&state["vy"]) >= 0 {
-            let row = py / 16;
-            let top = row * 16;
-            if py >= 0
-                && (solid(&level, a, row)
-                    || solid(&level, b, row)
-                    || was <= top && (mask(&level, "thin", a, row) || mask(&level, "thin", b, row)))
-            {
-                state["y"] = json!(top * 256);
-                state["ground"] = json!(true);
+        let mut left = vy;
+        while left != 0 {
+            let part = left.clamp(-1024, 1024);
+            left -= part;
+            let from = y.div_euclid(256);
+            y += part;
+            let feet = y.div_euclid(256);
+            if part < 0 {
+                let head = feet - TALL;
+                let low = [px, px - 4, px + 4]
+                    .into_iter()
+                    .filter_map(|x| (head..head + STEP).rev().find(|&at| filled(&level, x, at)));
+                if let Some(low) = low.max() {
+                    // Never push her into the ground below a low ceiling.
+                    y = (low + 1 + TALL).min(was) * 256;
+                    vy = 0;
+                    break;
+                }
+                continue;
             }
+            // The middle of her feet follows a slope. Their sides hold her at an edge.
+            let hold = if on_ground { 4 } else { 0 };
+            let edge = |x: i64| {
+                surface(&level, x, feet, STEP, 0)
+                    .filter(|at| at % 16 == 0 && solid(&level, x.div_euclid(16), at / 16))
+            };
+            let thin = |x: i64| {
+                let top = feet.div_euclid(16) * 16;
+                (from <= top && mask(&level, "thin", x.div_euclid(16), top / 16)).then_some(top)
+            };
+            let top = surface(&level, px, feet, STEP, hold)
+                .or_else(|| [px - 4, px + 4].iter().filter_map(|&x| edge(x)).min())
+                .or_else(|| [px, px - 4, px + 4].iter().find_map(|&x| thin(x)));
+            if let Some(top) = top {
+                y = top * 256;
+                state["ground"] = json!(true);
+                break;
+            }
+        }
+        let mut py = y.div_euclid(256);
+        if vy >= 0 {
             for (index, plate) in plates.iter().enumerate() {
                 if (px - plate[0]).abs() <= plate[2] + 3
                     && py >= plate[1]
                     && was <= plate[1] + 3
-                    && (state["ground"] != true || plate[1] * 256 < number(&state["y"]))
+                    && (state["ground"] != true || plate[1] * 256 < y)
                 {
-                    state["y"] = json!(plate[1] * 256);
+                    y = plate[1] * 256;
                     state["ground"] = json!(true);
                     state["ride"] = json!(index);
                     if index >= movers {
@@ -244,23 +300,20 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
                     }
                 }
             }
-            if state["ground"] == true {
-                state["vy"] = json!(0);
-                state["jumping"] = json!(false);
-            }
-        } else if py > 14 && (solid(&level, a, (py - 14) / 16) || solid(&level, b, (py - 14) / 16))
-        {
-            state["y"] = json!((((py - 14) / 16) * 16 + 30) * 256);
-            state["vy"] = json!(0);
         }
-        py = number(&state["y"]) / 256;
+        if state["ground"] == true {
+            vy = 0;
+            state["ready"] = json!(true);
+        }
+        state["y"] = json!(y);
+        state["vy"] = json!(vy);
+        py = y.div_euclid(256);
         for (index, spring) in array(&level["springs"]).iter().enumerate() {
             let t = cell(spring);
             if number(&state["vy"]) >= 0 && near(px, py, t[0], t[1] - 4, 11, 8) {
-                state["vy"] = json!(-2150);
+                state["vy"] = json!(SPRING);
                 state["ground"] = json!(false);
-                state["jumping"] = json!(false);
-                state["air"] = json!(9);
+                state["ready"] = json!(false);
                 state["bounce"] = state["clock"].clone();
                 state["sprung"] = json!(index);
                 sound = Some("boing");
@@ -268,7 +321,7 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
         }
         for index in 0..array(&state["coins"]).len() {
             let t = cell(&state["coins"][index]);
-            if near(px, py, t[0], t[1], 12, 15) {
+            if near(px, py - 2, t[0], t[1], 14, 18) {
                 state["coins"].as_array_mut().expect("coins").remove(index);
                 state["got"] = json!(number(&state["got"]) + 1);
                 spark(&mut state, t[0], t[1] - 8);
@@ -278,12 +331,12 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
         }
         for index in 0..array(&state["stars"]).len() {
             let t = cell(&state["stars"][index]);
-            if near(px, py, t[0], t[1], 13, 16) {
+            if near(px, py - 2, t[0], t[1], 14, 18) {
                 state["stars"].as_array_mut().expect("stars").remove(index);
                 spark(&mut state, t[0], t[1] - 8);
                 sound = Some("light-sound");
                 let message = if array(&state["stars"]).is_empty() {
-                    "All three stars!"
+                    "All stars found!"
                 } else {
                     "Star found"
                 };
@@ -293,7 +346,7 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
         }
         for index in 0..array(&state["hearts"]).len() {
             let t = cell(&state["hearts"][index]);
-            if number(&state["life"]) < 3 && near(px, py, t[0], t[1], 12, 15) {
+            if number(&state["life"]) < 3 && near(px, py - 2, t[0], t[1], 14, 18) {
                 state["hearts"]
                     .as_array_mut()
                     .expect("hearts")
@@ -330,30 +383,31 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
                 12,
             ]);
         }
+        for frog in array(&state["frogs"]) {
+            foes.push([number(&frog[0]), number(&frog[1]), 12]);
+        }
+        for eagle in array(&state["eagles"]) {
+            let high = hover(number(&state["clock"]));
+            foes.push([number(&eagle[0]), number(&eagle[1]) + 14 - high, 12]);
+        }
         for (index, foe) in foes.iter().enumerate() {
-            if near(px, py - 6, foe[0], foe[1] - 6, 12, 12) {
-                if number(&state["vy"]) > 0 && was <= foe[1] - 5 {
-                    let slimes = array(&state["slimes"]).len();
-                    if index < slimes {
-                        state["slimes"]
-                            .as_array_mut()
-                            .expect("slimes")
-                            .remove(index);
-                    } else {
-                        state["bats"]
-                            .as_array_mut()
-                            .expect("bats")
-                            .remove(index - slimes);
+            // She lands on an enemy with her feet above its middle.
+            if near(px, py - TALL / 2, foe[0], foe[1] - 9, 18, 19) {
+                if vy > 0 && was <= foe[1] - 7 {
+                    let mut at = index;
+                    for kind in ["slimes", "bats", "frogs", "eagles"] {
+                        let list = state[kind].as_array_mut().expect("enemies");
+                        if at < list.len() {
+                            list.remove(at);
+                            break;
+                        }
+                        at -= list.len();
                     }
-                    state["vy"] = json!(if state["holding"] == true {
-                        -1640
-                    } else {
-                        -1100
-                    });
-                    state["air"] = json!(9);
+                    state["vy"] = json!(JUMP);
+                    state["ground"] = json!(false);
                     spark(&mut state, foe[0], foe[1] - 6);
                     sound = Some("splat");
-                } else if hurt(&mut state, if px < foe[0] { -500 } else { 500 }) {
+                } else if hurt(&mut state) {
                     sound = Some("oops");
                 }
                 break;
@@ -368,7 +422,7 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
             && py % 16 > 7;
         if sharp || py > number(&level["tall"]) * 16 + 60 {
             state["safe"] = json!(0);
-            hurt(&mut state, 0);
+            hurt(&mut state);
             sound = Some("oops");
             if state["lost"] != true {
                 let home = cell(&state["home"]);
@@ -386,8 +440,9 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
             checkpoint = Some(win(&mut state, time));
             sound = Some("clear");
             state["summary"] = json!(format!(
-                "Stars {} / 3 · Coins {} / {} · Time {}, best {}",
-                3 - array(&state["stars"]).len(),
+                "Stars {} / {} · Coins {} / {} · Time {}, best {}",
+                array(&level["stars"]).len() - array(&state["stars"]).len(),
+                array(&level["stars"]).len(),
                 number(&state["got"]),
                 array(&level["coins"]).len(),
                 clock_text(time),
@@ -443,10 +498,14 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
     let wide = [384, 508, 384][theme];
     for x in 0..(vw / wide + 2) {
         let a = x * wide - cx / 6 % wide;
-        let mut y = far - 40;
-        while y > -40 {
-            sprite(&mut draw, 0, sky, wide, 40, a, y);
-            y -= 40;
+        let step = if theme == 0 { 64 } else { 40 };
+        let mut y = far;
+        let mut flipped = theme == 0;
+        while y > 0 {
+            y -= step;
+            let from = if flipped { 1680 } else { sky };
+            sprite(&mut draw, 0, from, wide, step, a, y);
+            flipped = theme == 0 && !flipped;
         }
         sprite(&mut draw, 0, sky, wide, 240, a, far);
     }
@@ -461,6 +520,17 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
         }
     }
     let seen = |x: i64| x > cx - 56 && x < cx + vw + 56;
+    macro_rules! scenery {
+        ($list:expr) => {
+            for piece in array(&level[$list]) {
+                let [a, b, w, h, x, y] = [0, 1, 2, 3, 4, 5].map(|at| number(&piece[at]));
+                if x + w > cx && x < cx + vw && y + h > cy && y < cy + vh {
+                    sprite(&mut draw, a, b, w, h, x - cx, y - cy);
+                }
+            }
+        };
+    }
+    scenery!("behind");
     for tree in array(&level["trees"]) {
         let t = cell(tree);
         if seen(t[0]) {
@@ -515,7 +585,7 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
             t[1],
         );
     }
-    let spin = [8, 9, 10, 11][(clock / 8 % 4) as usize];
+    let spin = [8, 9, 10, 11, 14, 15, 16, 17][(clock / 6 % 8) as usize];
     for coin in array(&state["coins"]) {
         let t = cell(coin);
         if seen(t[0]) {
@@ -599,13 +669,54 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
             );
         }
     }
-    if number(&state["vx"]).abs() > 60 && state["ground"] == true {
+    for frog in array(&state["frogs"]) {
+        let t = cell(frog);
+        if seen(t[0]) {
+            let puff = [0, 0, 0, 1, 2, 1][(clock / 8 % 6) as usize];
+            sprite(
+                &mut draw,
+                puff * 35,
+                1648,
+                35,
+                32,
+                t[0] - 18 - cx,
+                t[1] - 32 - cy,
+            );
+        }
+    }
+    for eagle in array(&state["eagles"]) {
+        let t = cell(eagle);
+        if seen(t[0]) {
+            let frame = if clock.rem_euclid(120) < 60 {
+                clock / 9 % 4
+            } else {
+                clock / 5 % 4
+            };
+            sprite(
+                &mut draw,
+                216 + frame * 40,
+                1344,
+                40,
+                41,
+                t[0] - 20 - cx,
+                t[1] - 20 - hover(clock) - cy,
+            );
+        }
+    }
+    if number(&state["vx"]) != 0 && state["ground"] == true {
         state["stride"] = json!(number(&state["stride"]) + 1);
     }
-    let pose = if state["ground"] != true && state["won"] != true {
-        if number(&state["vy"]) < 0 { 2 } else { 3 }
+    // Frames of the cat: 0-2 at rest, 3-8 running, 9 up, 10 down, 11-12 hurt.
+    let pose = if number(&state["safe"]) > 60 {
+        11 + clock / 5 % 2
+    } else if state["won"] == true {
+        if clock / 10 % 2 == 0 { 9 } else { 0 }
+    } else if state["ground"] != true && number(&state["air"]) > 1 {
+        if number(&state["vy"]) < 0 { 9 } else { 10 }
+    } else if number(&state["vx"]) != 0 {
+        3 + number(&state["stride"]) / 5 % 6
     } else {
-        number(&state["stride"]) / 6 % 2
+        [0, 1, 2, 1][(clock / 10 % 4) as usize]
     };
     let lift = if state["won"] == true && clock / 10 % 2 == 0 {
         3
@@ -613,11 +724,32 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
         0
     };
     if number(&state["safe"]) / 4 % 2 == 0 {
-        put!(
-            pose + if state["left"] == true { 4 } else { 0 },
-            number(&state["x"]) / 256,
-            number(&state["y"]) / 256 - lift,
+        sprite(
+            &mut draw,
+            pose * 32,
+            if state["left"] == true { 1504 } else { 1472 },
+            32,
+            32,
+            number(&state["x"]) / 256 - 16 - cx,
+            number(&state["y"]) / 256 - 32 - lift - cy,
         );
+    }
+    scenery!("before");
+    for fall in array(&level["water"]) {
+        let [x, y, wide, tall] = [0, 1, 2, 3].map(|at| number(&fall[at]) * 16);
+        for at in (0..tall).step_by(32) {
+            if x + wide > cx && x < cx + vw && y + at + 32 > cy && y + at < cy + vh {
+                sprite(
+                    &mut draw,
+                    400,
+                    1568 - clock * 2 % 32,
+                    wide,
+                    32.min(tall - at),
+                    x - cx,
+                    y + at - cy,
+                );
+            }
+        }
     }
     for spark in array(&state["sparks"]) {
         let age = clock - number(&spark[2]);
@@ -626,8 +758,9 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
         }
     }
     state["counter"] = json!(format!(
-        "Stars {}/3   Coins {}",
-        3 - array(&state["stars"]).len(),
+        "Stars {}/{}   Coins {}",
+        array(&level["stars"]).len() - array(&state["stars"]).len(),
+        array(&level["stars"]).len(),
         number(&state["got"])
     ));
     texts(&mut state);

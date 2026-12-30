@@ -9,12 +9,12 @@ changes = "Cut to a loop, with the level adjusted"
 
 [[credit]]
 kind = "Sounds"
-author = "rubberduck"
+author = "erxer1"
 source = "OpenGameArt"
 url = "https://opengameart.org"
-license = "CC0-1.0"
+license = "CC-BY-3.0"
 works = [
-  { title = "30 CC0 SFX loops", url = "https://opengameart.org/content/30-cc0-sfx-loops" },
+  { title = "Water flowing sound", url = "https://opengameart.org/content/water-flowing-sound" },
 ]
 changes = "Cut to length, filtered and levelled"
 

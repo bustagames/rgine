@@ -136,6 +136,7 @@ quick m2_39_rejects_invalid_frames_and_crowds
 gpu m2_39_crowds_share_draw_calls
 quick m2_39_crowds_accept_bounded_avoidance
 gpu m2_37_capture_draws_arabic_and_japanese
+gpu m2_37_texts_show_icons
 quick m2_32_soak_changes_scenes_and_survives_cyclic_scripts
 quick m2_33_sprite_contract
 gpu m2_33_sprite_capture

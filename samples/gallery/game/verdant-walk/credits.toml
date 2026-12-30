@@ -1,4 +1,5 @@
 # ASSETS.md says where each file is used.
+
 [[credit]]
 kind = "Textures"
 author = "Rob Tuytel"
@@ -56,5 +57,60 @@ url = "https://opengameart.org"
 license = "CC0-1.0"
 works = [
   { title = "NHFEA: Sound", url = "https://opengameart.org/content/nhfea-sound" },
+]
+changes = "Cut to length, filtered and levelled"
+
+[[credit]]
+kind = "Sounds"
+author = "IMadeIt"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC-BY-3.0"
+works = [
+  { title = "Single Bee sound", url = "https://opengameart.org/content/single-bee-sound" },
+]
+changes = "Cut to length, filtered and levelled"
+
+[[credit]]
+kind = "Sounds"
+author = "isaiah658"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "Ambient Bird Sounds", url = "https://opengameart.org/content/ambient-bird-sounds" },
+]
+changes = "Cut to length, filtered and levelled"
+
+[[credit]]
+kind = "Sounds"
+author = "syncopika"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "Bird chirping sounds", url = "https://opengameart.org/content/bird-chirping-sounds" },
+]
+changes = "Cut to length, filtered and levelled"
+
+[[credit]]
+kind = "Sounds"
+author = "AntumDeluge"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "Large Wings Flap", url = "https://opengameart.org/content/large-wings-flap" },
+]
+changes = "Cut to length, filtered and levelled"
+
+[[credit]]
+kind = "Sounds"
+author = "RandomMind"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "Sea and river wave sounds", url = "https://opengameart.org/content/sea-and-river-wave-sounds" },
 ]
 changes = "Cut to length, filtered and levelled"

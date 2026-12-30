@@ -104,8 +104,10 @@ pub(crate) fn artifact_engine(engine: &Value) -> Value {
     json!({
         "pinned":engine.get("pinned").cloned().unwrap_or(Value::Bool(false)),
         "repository":engine.get("repository").cloned(),
+        "version":engine.get("version").cloned(),
         "commit":engine.get("commit").cloned(),
         "lockedRepository":engine.get("lockedRepository").cloned(),
+        "lockedVersion":engine.get("lockedVersion").cloned(),
         "lockedCommit":engine.get("lockedCommit").cloned(),
         "dirty":engine.get("dirty").cloned().unwrap_or(Value::Bool(false)),
         "dirtyDiffHash":engine.get("dirtyDiffHash").cloned(),
@@ -233,6 +235,7 @@ impl WebBuild<'_> {
             root.join("ui-scale.js"),
             include_bytes!("../../../web/ui-scale.js"),
         )?;
+        fs::write(root.join("text.js"), include_bytes!("../../../web/text.js"))?;
         fs::write(
             root.join("turn-hint.js"),
             include_bytes!("../../../web/turn-hint.js"),
@@ -324,7 +327,7 @@ impl WebBuild<'_> {
         "target":package_target,"revision":project.revision,"name":manifest.name,"files":files,"stream":stream,
         "sizes":sizes,"playerBytes":fs::metadata(root.join("rgine_render_bg.wasm"))?.len(),
         "assets":manifest.assets,"actions":manifest.actions,"parameters":manifest.parameters,"engine":artifact_engine,"saveId":manifest.save_id,
-        "localization":manifest.localization,"reportEmail":manifest.report_email,
+        "localization":manifest.localization,"icons":crate::cook::page_icons(project)?,"reportEmail":manifest.report_email,
         "buildProfile":if development {"development"} else {"release"}});
         crate::asset_packs::add_index(&mut index, packs, None);
         if let Some(distribution) = &project.manifest.distribution {

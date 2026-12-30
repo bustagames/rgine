@@ -23,7 +23,7 @@ const server = createServer(async (request, response) => {
 await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 const base = "http://127.0.0.1:" + server.address().port;
 const {versionLabel} = JSON.parse(await readFile(join(site, "play/project.json")));
-const latestTag = "v0.9.1+abc1234";
+const latestTag = "v0.9.1";
 let browser;
 
 async function checkLanguages() {
@@ -93,9 +93,8 @@ try {
         await page.waitForFunction(({engine, gallery}) =>
             document.querySelector("#engine-release")?.textContent === engine &&
             document.querySelector("#samples-build")?.textContent === gallery,
-            {engine:latestTag.slice(1).split("+")[0], gallery:versionLabel.replace(/^RGine /, "")}, {timeout:5000});
+            {engine:latestTag.slice(1), gallery:versionLabel.replace(/^RGine /, "")}, {timeout:5000});
         assert.equal(await release.getAttribute("href"), `https://github.com/bustagames/rgine/releases/tag/${encodeURIComponent(latestTag)}`);
-        assert.equal(await release.getAttribute("title"), latestTag.slice(1));
         const changelog = page.locator(".hero-release").getByRole("link", {name:"What’s new", exact:true});
         const changelogUrl = await changelog.getAttribute("href");
         assert.equal(changelogUrl, "site/changelog.html");
@@ -108,7 +107,7 @@ try {
         await roadmap.click();
         await page.waitForURL(`${base}${mount}site/roadmap.html`);
         assert.deepEqual(await page.locator('.release-number').allTextContents(),
-            ['0.4','1.0']);
+            ['0.5','0.6','1.0']);
         for (const version of versions) {
             assert.equal(await page.locator('.release-number', {hasText:version}).count(), 1, `${version} is not on the roadmap`);
         }

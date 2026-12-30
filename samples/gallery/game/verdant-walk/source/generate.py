@@ -382,7 +382,8 @@ def shore():
 # ---------------------------------------------------------------- plants
 
 def tube(mesh, path, radii, sides, section=BARK, around=1, along=.8, tint=(1, 1, 1)):
-    """Bark along a bent path. Texture repeats end on whole rings."""
+    """Bark along a bent path. Texture repeats end on whole rings and sides."""
+    assert sides % around == 0, "a side that crosses a repeat leaves the 0 to 1 range"
     path, radii = np.asarray(path, float), np.asarray(radii, float)
     axis = unit(np.gradient(path, axis=0))
     side = unit(np.cross(axis, [.31, .12, .94]))
@@ -431,7 +432,7 @@ def tree(name, seed, tall, wide):
     base = tall * .034
     radii = base * (1 - np.linspace(0, .86, 10)) + np.array([base * .75, base * .22] + [0] * 8)
     tube(near, trunk, radii, 12, around=2, along=1.1)
-    tube(far, trunk[::3], radii[::3], 5, around=1, along=2)
+    tube(far, trunk[::3], radii[::3], 8, around=2, along=2)
     twigs = []
     for i in range(11):
         t = .44 + .54 * i / 10
@@ -444,8 +445,7 @@ def tree(name, seed, tall, wide):
         limb, heading = bent(at, (cos(a), lean, sin(a)), length, 5, .16, .03, local)
         r = base * (.5 - .3 * t)
         tube(near, limb, np.linspace(r, r * .28, 6), 6, along=.7)
-        if i % 2 == 0:
-            tube(far, limb[[0, 5]], [r, r * .4], 3, along=4)
+        tube(far, limb[[0, 3, 5]], [r, r * .57, r * .28], 3, along=4)
         for j in range(6):
             s = .32 + .68 * j / 5
             k = s * 5
@@ -459,7 +459,7 @@ def tree(name, seed, tall, wide):
     center = crown.mean(0) - [0, tall * .06, 0]
     extent = np.percentile(np.linalg.norm(crown - center, axis=1), 92)
 
-    def leaves(mesh, count, size):
+    def leaves(count, size):
         pick = local.integers(0, len(twigs), count)
         roots = crown[pick] + local.normal(size=(count, 3)) * size * .2
         heading = np.array([twigs[i][1] for i in pick])
@@ -474,10 +474,13 @@ def tree(name, seed, tall, wide):
         light = np.clip(.34 + .62 * reach**1.6 + .16 * unit(middle - center)[:, 1], .3, 1.12)
         hue = local.normal(size=(count, 1)) * [.07, .035, .03]
         color = (light[:, None] * [.72, .74, .66] * (1 + hue) * local.uniform(.86, 1.12, (count, 1)))[:, None]
-        mesh.cards(cards, normal, LEAVES, np.repeat(color, 4, 1))
+        near_leaves.cards(cards, normal, LEAVES, np.repeat(color, 4, 1))
+        # Far crowns keep every third spray in its place with its light, enlarged
+        # to cover the same area, so the outline holds when the level changes.
+        kept, middle = cards[::3], cards[::3].mean(1, keepdims=True)
+        far_leaves.cards(middle + (kept - middle) * 3**.5, normal[::3], LEAVES, np.repeat(color[::3], 4, 1))
 
-    leaves(near_leaves, 2100, wide * .235)
-    leaves(far_leaves, 240, wide * .62)
+    leaves(2100, wide * .235)
     near.save(name)
     far.save(name + "-far")
     near_leaves.save(name + "-leaves")

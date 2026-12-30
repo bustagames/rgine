@@ -117,8 +117,7 @@ try {
         await page.mouse.click(640,360);
         await page.mouse.move(700,360);
         await page.waitForTimeout(250);
-        assert.equal(await page.locator(".title").textContent(),"Verdant Reach");
-        assert((await page.locator(".notice").textContent()).includes("waterfall"));
+        assert.equal(await page.locator(".reticle").count(),1);
         assert.deepEqual(errors,[]);
         console.log(backend,"1280x720, clouds, trail shadow, textured foliage, animated water, positioned water, hive and wing sounds and input passed");
         await page.close();

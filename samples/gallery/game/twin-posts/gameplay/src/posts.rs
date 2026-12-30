@@ -351,7 +351,7 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
                             clock
                         ]));
                         squads[k].men -= 1;
-                        sound = Some("shot");
+                        sound = Some("crossbow");
                         break;
                     }
                 }

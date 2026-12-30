@@ -412,7 +412,7 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
             }
             if number(&foe[1]) <= 0 {
                 foe[1] = json!(105);
-                sound = Some("shot");
+                sound = Some("throw");
                 throw_orb(
                     &mut state,
                     [
@@ -442,7 +442,7 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
                 state["fight"] = json!(fight);
                 let beat = if number(&state["great"]) <= 8 { 75 } else { 95 };
                 if fight % beat == beat - 1 {
-                    sound = Some("shot");
+                    sound = Some("throw");
                     if fight / beat % 2 == 0 {
                         for k in [-0.32_f64, 0., 0.32] {
                             let a = dx / far * math::cos(k) - dz / far * math::sin(k);

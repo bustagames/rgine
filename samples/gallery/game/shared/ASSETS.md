@@ -16,7 +16,7 @@ pieces into one atlas.
 | `kenney/tiny-town.png` | [Tiny Town](https://opengameart.org/content/tiny-town) | Kenney | CC0 1.0 | Foxglove, tower in Cloudstep |
 | `kenney/tiny-dungeon.png` | [Tiny Dungeon](https://opengameart.org/content/tiny-dungeon) | Kenney | CC0 1.0 | Foxglove, tower in Cloudstep |
 | `kenney/roguelike.png` | [Roguelike/RPG pack](https://opengameart.org/content/roguelikerpg-pack-1700-tiles) | Kenney | CC0 1.0 | Cargo Cove |
-| `kenney/platformer/` | [Platformer Art: Pixel Redux](https://opengameart.org/content/platformer-art-pixel-redux), four pieces cut from its sheet with a clear background | Kenney | CC0 1.0 | Coin, heart and flag |
+| `kenney/platformer/` | [Platformer Art: Pixel Redux](https://opengameart.org/content/platformer-art-pixel-redux), three pieces cut from its sheet with a clear background | Kenney | CC0 1.0 | Heart and flag |
 | `kenney/foliagePack_*` | [Foliage Pack](https://opengameart.org/content/foliage-pack-100x) | Kenney | CC0 1.0 | Pine Circuit |
 | Other files in `kenney/` | [Racing Pack](https://opengameart.org/content/racing-pack) | Kenney | CC0 1.0 | Pine Circuit |
 | `shade/` | [MiniWorld Sprites](https://opengameart.org/content/miniworld-sprites) | Shade | CC0 1.0 | Twin Posts, ships and island in Cargo Cove |
@@ -27,8 +27,12 @@ pieces into one atlas.
 
 ## Made for these samples
 
-The generators still draw the cat, the gulls, the bridges, water glints and foam,
+The [Rgine coin](source/README.md#the-rgine-coin) comes from [coin.py](source/coin.py).
+The first level of Cloudstep is a design of the owner of Rgine, from an earlier
+platform game of theirs. Only its layout came from there, and the pictures come from the
+pack above. The generators still draw the cat, the gulls, the bridges, falling water, water glints and foam,
 the race track and its lights, the sword stroke, the night sky and small effects.
+The poses of the cat are redrawn from those of the fox in the same pack.
 
 ## Adding a pack
 

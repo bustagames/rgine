@@ -1,6 +1,6 @@
 # Rgine
 
-<img src="assets/mascot/cat.png" align="right" width="150" alt="The Rgine mascot, a white and gray cat with a blue collar, waving">
+<img src="assets/mascot/cat-walk.png" align="right" width="150" alt="The Rgine mascot, a white and gray cat with a blue collar, walking">
 
 [![Engine checks](https://github.com/ricardobusta/rgine/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/ricardobusta/rgine/actions/workflows/check.yml)
 
@@ -95,9 +95,9 @@ Press **F3** in a live preview or add `?stats=1` to see frame timing, GPU pass t
 
 ## Using an engine checkout with a game project
 
-Keep the game and engine in separate repositories. For local development, sibling checkouts work: configure Codex's MCP server to run the CLI from the engine checkout and pass the game directory as `--project`. The project lockfile pins the canonical engine repository and full Git commit ID; local filesystem paths are ignored. The engine tools operate on that game project without moving its files into the engine repo. See [the MCP connection setup](docs/mcp.md#connection-and-discovery) and [version resolution design](docs/architecture.md#engine-and-project-repositories).
+Keep the game and engine in separate repositories. For local development, sibling checkouts work: configure Codex's MCP server to run the CLI from the engine checkout and pass the game directory as `--project`. The project lockfile pins the canonical engine repository and an official version, or a full Git commit ID for engine development; local filesystem paths are ignored. The engine tools operate on that game project without moving its files into the engine repo. See [the MCP connection setup](docs/mcp.md#connection-and-discovery) and [version resolution design](docs/architecture.md#engine-and-project-repositories).
 
-From the engine checkout, `rgine --project ../game link --engine-path .` creates the pin and local Codex MCP configuration. Use `--update-pin` only when intentionally upgrading the engine commit. A dirty checkout needs the explicit `--allow-engine-override` flag for development work. Mark local browser playtests with `export --development`; release exports require the exact clean commit in `rgine.lock`.
+`rgine engines install VERSION` downloads and builds an official version. `rgine --project ../game link` with the program that it reports pins that version and creates the local Codex MCP configuration. To change or test the engine itself, run `rgine --project ../game link --commit --engine-path .` from its checkout, which pins the commit. Use `--update-pin` only when intentionally changing the engine of the game. A dirty checkout needs the explicit `--allow-engine-override` flag for development work. Mark local browser playtests with `export --development`; release exports require the exact clean version or commit in `rgine.lock`.
 
 `rgine engines list` shows every engine version on this computer, its size and the projects that use it. `rgine engines clean --apply` frees the space of old builds without breaking those games, and `rgine engines prune --apply` removes the versions that no project uses. See [installed engines](docs/architecture.md#installed-engines).
 

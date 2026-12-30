@@ -1,5 +1,6 @@
 //! Engine checkouts on this computer: what each one uses, which games need it,
 //! and removal of what no game needs.
+mod install;
 mod installed;
 
 use anyhow::{Context, Result, bail, ensure};
@@ -12,7 +13,10 @@ use std::{
     time::Instant,
 };
 
-use crate::toolchain::{git_text, local_engine_path, project_pin, source_checkout_default};
+use crate::toolchain::{
+    Pin, git_text, local_engine_path, manifest_version, project_pin, release,
+    source_checkout_default,
+};
 pub use installed::remember;
 
 /// Folders below a search root that can hold a game or an engine.
@@ -36,6 +40,12 @@ pub struct Options {
 
 #[derive(Subcommand)]
 enum Request {
+    /// Download the source of an official version from its release tag and build it in the
+    /// Rgine data folder. Repeat the command to continue after a failed build.
+    Install {
+        /// The number of the version, such as 1.2.3.
+        version: String,
+    },
     /// List the engines with their size and the projects that use each one, and update the
     /// installed engines file.
     List,
@@ -80,7 +90,7 @@ struct Found {
 
 struct Game {
     path: PathBuf,
-    pin: Option<String>,
+    pin: Option<Pin>,
     linked: Option<PathBuf>,
     /// The engine that last ran in the game, when it links none.
     ran: Option<PathBuf>,
@@ -113,6 +123,9 @@ pub fn run(options: Options) -> Result<Value> {
 }
 
 fn run_from(options: Options, running: &Path, file: &Path) -> Result<Value> {
+    if let Request::Install { version } = &options.command {
+        return install::run(version, file);
+    }
     if let Request::Forget { game } = &options.command {
         let game = game.canonicalize().unwrap_or_else(|_| game.clone());
         installed::update(file, |installed| {
@@ -164,7 +177,7 @@ fn run_from(options: Options, running: &Path, file: &Path) -> Result<Value> {
             // It could be on a disk that is not connected, so it only becomes inactive.
             games.push(Game {
                 path: project.path.clone(),
-                pin: project.commit.clone(),
+                pin: project.pin(),
                 linked: None,
                 ran: project.engine.clone(),
                 problem: None,
@@ -228,7 +241,9 @@ fn run_from(options: Options, running: &Path, file: &Path) -> Result<Value> {
         }
         Request::Prune { apply, .. } => prune(&engines, &survey, apply),
         Request::Remove { engine, apply, .. } => remove(&checkout(&engine)?, &survey, apply),
-        Request::Forget { .. } => unreachable!("handled before the search"),
+        Request::Forget { .. } | Request::Install { .. } => {
+            unreachable!("handled before the search")
+        }
     }?;
     installed::update(file, |installed| {
         installed.replace(&engines, &games);
@@ -352,6 +367,7 @@ fn commit(engine: &Path) -> Option<String> {
 
 /// Why each game uses the engine.
 fn used_by(engine: &Path, commit: Option<&str>, games: &[Game]) -> BTreeMap<PathBuf, &'static str> {
+    let release = commit.and_then(|commit| release(engine, commit));
     games
         .iter()
         .filter_map(|game| {
@@ -361,10 +377,14 @@ fn used_by(engine: &Path, commit: Option<&str>, games: &[Game]) -> BTreeMap<Path
                 "linked"
             } else if game.linked.is_none() && game.ran.as_deref() == Some(engine) {
                 "last ran in it"
-            } else if game.pin.is_some() && game.pin.as_deref() == commit {
-                "pinned commit"
             } else {
-                return None;
+                match &game.pin {
+                    Some(pin) if pin.matches(commit, release.as_deref()) => match pin {
+                        Pin::Version(_) => "pinned version",
+                        Pin::Commit(_) => "pinned commit",
+                    },
+                    _ => return None,
+                }
             };
             Some((game.path.clone(), reason))
         })
@@ -372,7 +392,7 @@ fn used_by(engine: &Path, commit: Option<&str>, games: &[Game]) -> BTreeMap<Path
 }
 
 fn list(engines: &BTreeSet<PathBuf>, survey: &Survey) -> Result<Value> {
-    let mut commits = BTreeSet::new();
+    let mut sources = Vec::new();
     let mut total = 0;
     let mut reclaimable = 0;
     let mut rows = Vec::new();
@@ -404,7 +424,8 @@ fn list(engines: &BTreeSet<PathBuf>, survey: &Survey) -> Result<Value> {
                 "usedBy":used.iter().map(|(game, reason)| json!({"game":game,"reason":reason})).collect::<Vec<_>>(),
             }),
         ));
-        commits.extend(commit);
+        let release = commit.as_deref().and_then(|commit| release(engine, commit));
+        sources.push((commit, release));
     }
     rows.sort_by_key(|(bytes, _)| std::cmp::Reverse(*bytes));
     let games = survey
@@ -413,8 +434,12 @@ fn list(engines: &BTreeSet<PathBuf>, survey: &Survey) -> Result<Value> {
         .map(|game| {
             json!({
                 "path":game.path,
-                "pinnedCommit":game.pin,
-                "pinInstalled":game.pin.as_ref().map(|pin| commits.contains(pin)),
+                "pinnedVersion":game.pin.as_ref().and_then(Pin::version),
+                "pinnedCommit":game.pin.as_ref().and_then(Pin::commit),
+                "pinInstalled":game.pin.as_ref().map(|pin| {
+                    let mut sources = sources.iter();
+                    sources.any(|(commit, release)| pin.matches(commit.as_deref(), release.as_deref()))
+                }),
                 "engine":game.linked.as_ref().or(game.ran.as_ref()),
                 "problem":game.problem,
                 "lastUsed":game.last_used,
@@ -430,17 +455,14 @@ fn list(engines: &BTreeSet<PathBuf>, survey: &Survey) -> Result<Value> {
     }))
 }
 
+/// The plain number of an official version. Other checkouts add their commit.
 fn version(engine: &Path, commit: Option<&str>) -> Option<String> {
-    let manifest: toml::Value =
-        toml::from_str(&fs::read_to_string(engine.join("Cargo.toml")).ok()?).ok()?;
-    let number = manifest
-        .get("workspace")?
-        .get("package")?
-        .get("version")?
-        .as_str()?;
+    let number = manifest_version(engine)?;
     Some(match commit {
-        Some(commit) => format!("{number}+{}", &commit[..7]),
-        None => number.to_owned(),
+        Some(commit) if release(engine, commit).is_none() => {
+            format!("{number}+{}", &commit[..7])
+        }
+        _ => number,
     })
 }
 
@@ -953,6 +975,32 @@ mod tests {
                 .unwrap()
                 .contains("/old\"")
         );
+    }
+
+    #[test]
+    fn a_game_needs_the_engine_with_its_version() {
+        let fixture = fixture();
+        let game = fixture.root.join("game");
+        write(game.join("game.toml"), "");
+        write(
+            game.join("rgine.lock"),
+            "format = 2\nrepository = \"https://example.invalid/rgine.git\"\nversion = \"0.1.0\"\n",
+        );
+        // Both checkouts have the number, but neither is the official version yet.
+        assert_eq!(fixture.used("old"), json!([]));
+        assert_eq!(fixture.used("engine"), json!([]));
+        git(&fixture.root.join("old"), &["tag", "v0.1.0"]);
+        assert_eq!(fixture.used("old")[0]["reason"], "pinned version");
+        assert_eq!(fixture.used("engine"), json!([]));
+        fixture.rejects("old", "pinned version");
+
+        let report = fixture.run(Request::List).unwrap();
+        assert_eq!(report["games"][0]["pinnedVersion"], "0.1.0");
+        assert_eq!(report["games"][0]["pinInstalled"], true);
+        for row in report["engines"].as_array().unwrap() {
+            let official = row["path"] == json!(fixture.root.join("old"));
+            assert_eq!(row["version"] == "0.1.0", official, "{row}");
+        }
     }
 
     #[test]

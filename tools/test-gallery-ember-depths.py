@@ -36,8 +36,7 @@ depths = "game/ember-depths/scenes/depths.json"''')
 fallen = "game/ember-depths/tests/fallen.json"
 jump_rise = "game/ember-depths/tests/jump-rise.json"
 jump_land = "game/ember-depths/tests/jump-land.json"''')
-        manifest += '''
-[[modules]]
+        manifest = manifest[:manifest.index("[[modules]]")] + '''[[modules]]
 id = "gallery-menu"
 crate = "game/menu/gameplay"
 interface = "v1"
@@ -54,13 +53,6 @@ scenes = ["depths"]
 capabilities = ["checkpoint", "presentation", "scene-state"]
 '''
         (game / "game.toml").write_text(manifest)
-        for folder_name, scene, owner in (("menu", "menu", "gallery-menu"),
-                                          ("ember-depths", "depths", "gallery-ember-depths")):
-            source = game / "game" / folder_name / "scenes" / f"{scene}.json"
-            value = json.loads(source.read_text())
-            value.pop("script")
-            value["gameplay"] = owner
-            source.write_text(json.dumps(value))
         run(game, "modules", "build")
         for route in ("fallen", "escape"):
             report = run(game, "test", "--scenario", route)

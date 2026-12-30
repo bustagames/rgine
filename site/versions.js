@@ -8,9 +8,8 @@ async function readJson(url) {
 }
 
 readJson("https://api.github.com/repos/bustagames/rgine/releases/latest").then(({tag_name: tag}) => {
-  if (typeof tag === "string" && /^v\d+\.\d+\.\d+(?:\+[a-f0-9]+)?$/.test(tag)) {
-    release.textContent = tag.slice(1).split("+")[0];
-    release.title = tag.slice(1);
+  if (typeof tag === "string" && /^v\d+\.\d+\.\d+$/.test(tag)) {
+    release.textContent = tag.slice(1);
     release.href = `https://github.com/bustagames/rgine/releases/tag/${encodeURIComponent(tag)}`;
   }
 }).catch(() => {}); // The page shows the last documented release while offline.

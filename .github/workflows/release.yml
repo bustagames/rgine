@@ -12,6 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6.0.3
+      - run: python3 tools/release-version.py
       - run: python3 tools/build-times.py check
       - run: rustup component add rustfmt clippy
       - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev mesa-vulkan-drivers
@@ -34,6 +35,9 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev
       - run: python3 tools/check-tree.py --staged
+        shell: bash
+      # The local tag makes this an official build, with a plain version number.
+      - run: python3 tools/release-version.py
         shell: bash
       - run: tools/cargo build --release --locked -p rgine
         shell: bash
@@ -61,6 +65,7 @@ jobs:
       - run: rustup target add wasm32-unknown-unknown
       - run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
       - run: npm install --prefix .toolchain --no-save playwright-core@1.66.0
+      - run: python3 tools/release-version.py
       - run: python3 tools/publish-gallery.py
       - run: node tools/test-pages.mjs
       - uses: actions/upload-pages-artifact@v5.0.1
@@ -79,12 +84,12 @@ jobs:
           pattern: engine-*
           path: target/release-assets
           merge-multiple: true
-      - name: Create commit-specific release
+      - name: Create the release of this version
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
-          tag="v${version}+${GITHUB_SHA:0:7}"
+          version=$(python3 tools/release-version.py)
+          tag="v${version}"
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" target/release-assets/*.zip --clobber
           else

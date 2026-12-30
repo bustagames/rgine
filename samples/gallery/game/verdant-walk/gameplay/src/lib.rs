@@ -32,16 +32,8 @@ impl GameModuleV1 for Meadow {
             .get("visited")
             .and_then(Value::as_bool)
             .unwrap_or(false);
-        let mut notice = state
-            .get("notice")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_owned();
         if input.phase == PhaseV1::Enter {
             visited = false;
-            notice = "Follow the meadow path to the waterfall overlook".into();
-        } else if input.phase == PhaseV1::Reload {
-            notice = "The afternoon light settles over the water".into();
         }
         let here = input.view_origin.map(f64::from);
         let mut distance = state.number("distance").unwrap_or(0.);
@@ -60,10 +52,7 @@ impl GameModuleV1 for Meadow {
             }
         }
         let at_overlook = input.target.as_deref() == Some("overlook");
-        if at_overlook && !visited {
-            visited = true;
-            notice = "Water moves through the whole valley".into();
-        }
+        visited |= at_overlook;
 
         let fresh = input.phase != PhaseV1::Step
             || state.get("wildlife").is_none()
@@ -74,7 +63,7 @@ impl GameModuleV1 for Meadow {
         let mut life = wildlife::Wildlife::load(old);
         let scene = life.advance(input.tick, here, step, fresh, &mut input.random.clone());
 
-        let shown = json!({"saves":saves,"visited":visited,"notice":notice,
+        let shown = json!({"saves":saves,"visited":visited,
             "distance":distance,"last":here,"atOverlook":at_overlook});
         let mut kept = shown.clone();
         kept["wildlife"] = life.save();

@@ -21,8 +21,8 @@ Source: `https://github.com/notofonts/symbols`
 SHA-256: `a6b9c9a7e3ebb1dd73365665d12e564d03fda3bcae32fc8f77bb2e121776ca6e`
 
 `NotoSansArabic-Regular.ttf` is an unmodified static Noto Sans Arabic font. An
-exported native game contains it only when one of its texts has Arabic letters,
-and then whole, because the rules that join the letters need every form.
+exported native game contains the letters of its texts, with all their forms
+and the rules that join them.
 
 Source: `https://github.com/notofonts/notofonts.github.io/blob/main/fonts/NotoSansArabic/unhinted/ttf/NotoSansArabic-Regular.ttf`
 
@@ -41,7 +41,7 @@ Copyright 2014-2021 Adobe (http://www.adobe.com/)
 
 `NotoSansSC-Regular.otf` is the unmodified Simplified Chinese font of Noto Sans
 CJK 2.004. An exported native game contains only the characters that its texts
-use and that the Japanese font lacks.
+use. Chinese texts use this font first, and others the Japanese one.
 
 Source: `https://github.com/notofonts/noto-cjk/blob/main/Sans/SubsetOTF/SC/NotoSansSC-Regular.otf`
 

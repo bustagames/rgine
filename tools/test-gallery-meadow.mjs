@@ -17,8 +17,7 @@ try {
         assert.equal(await canvas.getAttribute("data-backend"),
             backend === "webgpu" ? "BrowserWebGpu" : "Gl");
         await openSample(page, 5);
-        await page.locator(".notice").getByText("Follow the meadow path").waitFor();
-        assert.equal(await page.locator(".title").textContent(), "Verdant Reach");
+        await page.locator(".reticle").waitFor();
         if (process.env.RGINE_GALLERY_SCREENSHOTS === "1") {
             await mkdir("target/gallery-feedback", {recursive:true});
             await page.screenshot({path:`target/gallery-feedback/meadow-${backend}.png`});

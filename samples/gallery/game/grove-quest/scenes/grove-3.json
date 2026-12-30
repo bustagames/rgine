@@ -12,7 +12,7 @@
   "asset": "music-grove",
   "gain": 0.17
  },
- "required": ["ui-grove-3", "pop", "clear", "splat", "oops", "coin-sound", "light-sound", "door", "shot", "boom", "awaken", "spin", "swing", "key-ring"],
+ "required": ["ui-grove-3", "pop", "clear", "splat", "oops", "coin-sound", "light-sound", "door", "throw", "boom", "awaken", "spin", "swing", "key-ring"],
  "fixed_camera": true,
  "min_horizontal_fov": 58,
  "ambient": [0.42, 0.3, 0.46],

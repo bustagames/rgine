@@ -29,8 +29,8 @@ records = tool["merge"](records, record("0.10.0", "Other CPU"))
 assert len(records) == 3
 table = tool["document"](records)
 assert table.count("| Version |") == 2
-assert "| 0.10.0+0123456 | 2026-01-02 | 1.2.3 | 1 min 20 s / 9.5 s |" in table
-assert "| 0.9.0+0123456* |" in table and "not measured" in table
+assert "| 0.10.0 | 2026-01-02 | 1.2.3 | 1 min 20 s / 9.5 s |" in table
+assert "| 0.9.0* |" in table and "not measured" in table
 
 # The release check needs the exact version and a current table.
 problem = tool["problem"]
@@ -38,7 +38,7 @@ assert problem(records, "0.10.0", table) is None
 assert "no recorded build time" in problem(records, "0.10.1", table)
 assert "does not match" in problem(records, "0.10.0", table + "edited")
 notes = tool["notes_for"](records, "0.9.0")
-assert "0.9.0+" in notes and "0.10.0+" not in notes and "busy" in notes
+assert "| 0.9.0* |" in notes and "0.10.0" not in notes and "busy" in notes
 
 # Wrappers and flags cannot reach a measured build, and their values are not recorded.
 environment, removed = tool["build_environment"](

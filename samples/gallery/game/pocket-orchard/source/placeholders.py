@@ -225,8 +225,6 @@ def build():
         x, z = rng.uniform(-.8, .8), rng.uniform(-.8, .8)
         drop.ball(x, rng.uniform(0, 1.3), z, .05, .1, .05, shade(linear("8fd8ff"), 1.3), 5, 4)
     drop.save(SAMPLE, "orchard-drops")
-    coin = Mesh().round(0, -.05, 0, [(0, .24), (.09, .24)], "ffc93c", 14).turned((0, 0, 0), x=90)
-    coin.box(0, -.12, 0, .06, .24, .12, "c98a2b").save(SAMPLE, "orchard-fly-coin")
     # The harvest fair: tents, flags and a balloon.
     fair = Mesh()
     for x, tint in ((-6.5, "e2574c"), (-3.2, "f2b63c"), (3.4, "4f9d94"), (6.6, "8c6bb8")):
@@ -321,7 +319,6 @@ def icons():
         return at
     for kind in FRUIT:
         picture("fruit-" + kind, paint(kind))
-    picture("fruit-coin", lambda x, y: ball(x, y, 0, 0, .86, "c98a2b" if math.hypot(x, y) > .7 or abs(x) < .1 and abs(y) < .38 else "ffc93c"))
 
     def drop(x, y):
         half = .56 if y > .25 else .56 * max(0, (y + .9) / 1.15) ** .8

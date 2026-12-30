@@ -6,7 +6,7 @@ The [test plan](test-plan.md) maps every item to current checks, pending
 acceptance tests and external verification. Run `python3 tools/test-next.py --list`
 to find the executable cases for a planned change.
 The [public version roadmap](../site/roadmap.html) groups this work into
-the 0.4 release package and the 1.0 release gate. Close each item after its
+the 0.5 and 0.6 release packages and the 1.0 release gate. Close each item after its
 acceptance checks pass.
 
 ## 0.3 · Gameplay scheduling and iteration
@@ -53,6 +53,38 @@ acceptance checks pass.
 - [x] Compress packs that ship with a game and build [packs that download separately](architecture.md#packs-that-download-separately). See the [measured sizes and loading times](verification.md#asset-pack-compression).
 - [ ] Record representative desktop installs, physical Android and iOS installs, browser runs, checkpoint upgrades, and player diagnostics. Run the identical audited ZIP inside an itch.io draft. The first [phone sessions](verification.md#full-games-on-physical-phones) found Android layout and orientation problems, which 0.4.16 changes.
 - [ ] Record matching release profiles for the portable sample and Verdant Reach, compare them with reviewed baselines, and close remaining acceptance items against the exact candidate revision.
+
+## 0.5 · Free assets, languages and pinned versions
+
+No other features enter 0.5. The open device checks of 0.4 above stay open as
+gates for 1.0, and 0.5 needs only the short device run listed here.
+
+- [x] Compressed asset packs, and packs that download separately.
+- [x] Ten languages in the gallery settings and on the home page.
+- [x] Credits screen, asset origins, and samples without generated audio.
+- [x] Games pin an official engine version by its number.
+- [x] SDF fonts, fonts loaded for the chosen language, and icons in text. Entered `main` in 0.5.10. The full checks and the runs on macOS, Windows and phones are still open.
+- [x] One Rgine coin, in 3D and pixel art, shared by the samples that use coins. Entered `main` in 0.5.11. The replays and the look in each game still need a check.
+- [x] In Verdant Reach, stop the trees from blinking as their detail changes, lower the bird sounds and remove the on-screen texts. Entered `main` in 0.5.12. The replays, the browser probes and a walk on a real screen are still open.
+- [ ] Fix or explain the failures of the hosted checks on Windows and in the browser.
+- [ ] Open the gallery with the new packs on one Android phone, one iPhone and Windows.
+- [ ] Measure build times in the release workflow on Linux without blocking the release.
+- [x] Describe 0.5 in the changelog, marked as not released.
+- [ ] When 0.5 is published, add its date and download link to the changelog and take it off the roadmap.
+
+## 0.6 · Cameras, in-world interfaces and characters
+
+The camera comes first. The other four can proceed in parallel.
+
+- [ ] **Smart cameras.** Virtual cameras with blends, damped follow and aim, group framing, wall avoidance, rails and shake. A 2D and a 3D sample use them without their own movement code.
+- [ ] **Interfaces in the world.** The HTML and CSS of a HUD drawn on a plane in the scene, with working clicks. The same screen works as a HUD and in the world, in browsers and natively.
+- [ ] **Animated characters.** Import glTF skeletons and skins, and skin on the GPU. An imported character walks and blends clips, and the gain with many on screen is measured.
+- [ ] **Phone textures.** ASTC and ETC2 with a PNG fallback. The gallery uses less GPU memory on an Android phone and an iPhone.
+- [ ] **Compressed music.** Stream it instead of keeping whole WAV files in memory. The gallery gets smaller and loops stay seamless.
+- [ ] **Samples.** Finish the Verdant Reach feedback on the waterfall, mist, grass and map limits, and keep replacing generated art.
+
+Navigation, advanced physics, cutscenes, interface accessibility and in-game
+downloads of content come after 0.6.
 
 ## Milestone 0 · Set the first target and retire platform risks
 
@@ -142,7 +174,7 @@ Recommended order for the open engine work in M2.20–M2.34 and M3:
 - [x] **M2.35** [Project layout](architecture.md#recommended-project-layout). `rgine new` starts a project in the recommended folders. [CLI commands and MCP batch changes](architecture.md#creating-and-moving-files) create scenes, scripts, prefabs and HUDs, and move registered files with their references while IDs stay the same. Interrupted moves recover. Scene import writes to a chosen folder and [refreshes a scene](migration.md#godot-text-scenes-adapter-version-1) after its files or the original move, for Godot, Unity and Unreal sources. HUDs show project PNGs on the engine canvas and in the browser, and validation rejects linked stylesheets and other addresses in every scene. The generated guide describes the layout and version-control hygiene. New projects ignore common generated outputs; validation warns about generated files that Git would add or already tracks, and exports warn about visible output paths. The [Rgine Gallery](../samples/gallery/README.md) uses it and runs in the replay, browser, live preview and Linux export lanes. A development macOS export of the gallery passed package signing and a two-tick launch at dirty revision `4de5bea6`; Windows, iOS and Android exports were not run for this item.
 - [x] **M2.36** [Object outlines](architecture.md#object-outlines). Scripts outline and tint chosen static, movable and skinned entities in screen space, in every camera that shows the world. The [checks](verification.md#object-outlines) pass on Vulkan, Metal, WebGPU and WebGL2.
 - [ ] **M2.37** [Native document layout](architecture.md#native-document-layout). Native players and captures draw HUDs with normal flow, flex, grid, media queries, gradients, borders, shadows and mixed text from the same HTML and CSS as the browser. All 14 sample HUDs match Chrome in [layout and look](verification.md#native-document-layout) at three screen sizes. `rgine validate` lists CSS that native players ignore. Arabic, Japanese, sticks, held buttons and language buttons [work as in the browser](verification.md#native-languages-and-controls), and an exported Linux player confirms it. The unified gallery grid and tag filters pass an authored replay and the Chrome WebGPU/WebGL2 arcade checks; the native HUD capture case passes on Metal. Runs on macOS, Windows and mobile remain open.
-- [x] **M2.38** [Engine versions](architecture.md#engine-versions) and the [gallery on GitHub Pages](architecture.md#gallery-on-github-pages). `rgine --version` and an optional page label show the version and source commit. `tools/publish-gallery.py` builds the gallery for the [home page](../index.html). The home page shows the published engine release, the samples build, and a link to the [changelog](../site/changelog.html). `tools/test-pages.mjs` verifies the version labels, navigation, gallery startup, and default gallery favicon under a subpath. The first published build was 0.1.1.
+- [x] **M2.38** [Engine versions](architecture.md#engine-versions) and the [gallery on GitHub Pages](architecture.md#gallery-on-github-pages). `rgine --version` and an optional page label show the version, and development builds add the source commit. Games pin an official version that `rgine engines install` builds, or a commit for engine development. `tools/publish-gallery.py` builds the gallery for the [home page](../index.html). The home page shows the published engine release, the samples build, and a link to the [changelog](../site/changelog.html). `tools/test-pages.mjs` verifies the version labels, navigation, gallery startup, and default gallery favicon under a subpath. The first published build was 0.1.1.
 - [x] **M2.39** [Mesh frames](architecture.md#mesh-frames) and [crowds](architecture.md#crowds). Scripts show one of several meshes per entity, and a scene draws thousands of figures that walk along paths without script work per figure. Unit tests check the lanes, corners and repeatability, and the `m2_39` cases check rejections, draw calls and triangles. A Rust module can also place each figure of a crowd, which `placed_figures_move_and_turn_between_two_ticks` and `wrong_figures_are_rejected` check. macOS, Windows, mobile and the browser have not been run.
 
 - [ ] **M2.40** [Rust-only gameplay](rust-gameplay.md). The runtime, new-project path, Rust scene binding, and dependency removal are implemented. All 29 gallery scenes and the engine gameplay fixtures have Rust owners. [The macOS verification](verification.md#rust-migration-verification-on-macos) covers all 32 gallery replays, migrated fixture replays, Metal and the packaged gallery on WebGPU and WebGL2. Isolated meadow packages passed [Android](verification.md#android-rust-sample-device-smoke) and [iPhone](verification.md#iphone-rust-sample-device-smoke) playtests. The release target matrix remains open. Rust gameplay edits require a rebuild and restart. See the [acceptance gates](rust-gameplay.md#completion-gates).

@@ -5,7 +5,7 @@ try the engine and check features together, including scene changes, saves and
 asset release from one game to the next. Work by other
 authors is listed in the [credits](#credits).
 
-Browse the [20 music loops](audio.md) and [86 sound effects](sounds.md)
+Browse the [20 music loops](audio.md) and [88 sound effects](sounds.md)
 to listen, replace a WAV or reuse a cue. In the browser, press an arrow
 key to hear the menu theme or select a game to start its music.
 
@@ -159,7 +159,7 @@ game/
 
 This is the [layout for several small games](../../docs/architecture.md#recommended-project-layout).
 
-The meshes in Ember Depths, Lantern Isles, Pocket Orchard, Target Run and the new parts
+The meshes in Lantern Isles, Pocket Orchard, Target Run and the new parts
 of Sunwake come from each game's `source/placeholders.py` and the shared
 [mesh builder](game/shared/source/shapes.py). The city simulator converts
 [public-domain kits](game/crosswalk-city/source/kenney/README.md). Most covers are captures of the games.

@@ -60,7 +60,7 @@ def prepare(engine, game, committed):
     run("tools/build-web")
     assert run("git", "status", "--porcelain") == ""
     cli = engine / "target/debug/rgine"
-    link = json.loads(run(cli, "--project", ".", "link", cwd=game))
+    link = json.loads(run(cli, "--project", ".", "link", "--commit", cwd=game))
     assert tomllib.loads((game / "rgine.lock").read_text())["commit"] == commit
     assert link["engine"]["commit"] == commit
     assert "rgine.lock" in run("git", "-C", game, "ls-files", "--others", "--exclude-standard").splitlines()

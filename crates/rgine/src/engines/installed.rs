@@ -10,7 +10,7 @@ use std::{
 
 use super::{Game, builds_exceed, commit, is_engine, version};
 use crate::{
-    toolchain::{local_engine_path, project_pin, source_checkout_default},
+    toolchain::{Pin, local_engine_path, project_pin, release, source_checkout_default},
     workspace::atomic_write,
 };
 
@@ -55,13 +55,23 @@ pub struct Engine {
 #[serde(rename_all = "camelCase")]
 pub struct Project {
     pub path: PathBuf,
-    /// The commit in `rgine.lock`.
+    /// The commit in `rgine.lock`, when it names one.
     pub commit: Option<String>,
+    /// The official version in `rgine.lock`, when it names one.
+    #[serde(default)]
+    pub version: Option<String>,
     /// The linked engine, or the one that last ran in the project.
     pub engine: Option<PathBuf>,
     pub last_used: String,
     #[serde(default)]
     active: bool,
+}
+
+impl Project {
+    pub fn pin(&self) -> Option<Pin> {
+        let version = self.version.clone().map(Pin::Version);
+        version.or_else(|| self.commit.clone().map(Pin::Commit))
+    }
 }
 
 impl Installed {
@@ -74,7 +84,8 @@ impl Installed {
             self.projects.retain(|project| project.path != game.path);
             self.projects.push(Project {
                 path: game.path.clone(),
-                commit: game.pin.clone(),
+                commit: game.pin.as_ref().and_then(Pin::commit).map(str::to_owned),
+                version: game.pin.as_ref().and_then(Pin::version).map(str::to_owned),
                 engine: game.linked.clone().or_else(|| game.ran.clone()),
                 last_used: game.last_used.clone(),
                 active: false,
@@ -82,7 +93,7 @@ impl Installed {
         }
     }
 
-    fn add_engine(&mut self, path: &Path) {
+    pub fn add_engine(&mut self, path: &Path) {
         if !self.engines.iter().any(|engine| engine.path == path) {
             self.engines.push(Engine {
                 path: path.to_path_buf(),
@@ -121,10 +132,14 @@ impl Installed {
         for engine in &mut self.engines {
             engine.commit = commit(&engine.path);
             engine.version = version(&engine.path, engine.commit.as_deref());
+            let commit = engine.commit.as_deref();
+            let release = commit.and_then(|commit| release(&engine.path, commit));
             let users = self.projects.iter().filter(|project| {
                 engine.path.starts_with(&project.path)
                     || project.engine.as_ref() == Some(&engine.path)
-                    || project.commit.is_some() && project.commit == engine.commit
+                    || project
+                        .pin()
+                        .is_some_and(|pin| pin.matches(commit, release.as_deref()))
             });
             let users = users.collect::<Vec<_>>();
             engine.usage = if users.iter().any(|project| project.active) {
@@ -280,8 +295,10 @@ pub fn record(file: &Path, project: &Path, engine: &Path) -> Result<Vec<PathBuf>
     let path = project.canonicalize()?;
     let running = engine.canonicalize()?;
     let linked = local_engine_path(&path)?.map(|path| path.canonicalize().unwrap_or(path));
+    let pin = project_pin(&path)?;
     let new = Project {
-        commit: project_pin(&path)?,
+        commit: pin.as_ref().and_then(Pin::commit).map(str::to_owned),
+        version: pin.as_ref().and_then(Pin::version).map(str::to_owned),
         engine: Some(linked.unwrap_or_else(|| running.clone())),
         path,
         last_used: today(),
@@ -289,7 +306,7 @@ pub fn record(file: &Path, project: &Path, engine: &Path) -> Result<Vec<PathBuf>
     };
     let known = read(file)?;
     let old = known.projects.iter().find(|old| old.path == new.path);
-    let same = old.is_some_and(|old| old.commit == new.commit && old.engine == new.engine);
+    let same = old.is_some_and(|old| old.pin() == new.pin() && old.engine == new.engine);
     let listed = known.engines.iter().any(|engine| engine.path == running);
     let noted = !build_notes(file).is_empty();
     if same && listed && !noted && old.is_some_and(|old| old.last_used == new.last_used) {

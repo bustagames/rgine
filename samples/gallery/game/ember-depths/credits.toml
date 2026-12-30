@@ -8,6 +8,29 @@ works = [
   { title = "Animated Mech Pack", url = "https://opengameart.org/content/animated-mech-pack" },
   { title = "Sci-Fi Essentials Kit", url = "https://opengameart.org/content/sci-fi-essentials-kit" },
   { title = "LowPoly Modular Sci-Fi Environments", url = "https://opengameart.org/content/lowpoly-modular-sci-fi-environments" },
+  { title = "Modular Sci-Fi MegaKit", url = "https://opengameart.org/content/modular-sci-fi-megakit" },
+]
+changes = "Fewer triangles, new colours and one mesh per pose"
+
+[[credit]]
+kind = "Textures"
+author = "rubberduck"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "40 free metal textures from mtc-sets", url = "https://opengameart.org/content/40-free-metal-textures-from-mtc-sets" },
+]
+changes = "Made smaller and put into one picture"
+
+[[credit]]
+kind = "Models"
+author = "Lucian Pavel"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "Fat Demon", url = "https://opengameart.org/content/fat-demon" },
 ]
 changes = "Fewer triangles, new colours and one mesh per pose"
 
@@ -28,17 +51,28 @@ author = "Kevin MacLeod"
 source = "incompetech.com"
 url = "https://incompetech.com"
 license = "CC-BY-4.0"
-works = ["Urban Gauntlet"]
+works = ["Metalmania"]
 changes = "Cut to a loop, with the level adjusted"
 
 [[credit]]
 kind = "Sounds"
-author = "Kenney"
+author = "Sparklin Labs"
 source = "OpenGameArt"
 url = "https://opengameart.org"
 license = "CC0-1.0"
 works = [
-  { title = "Sci-Fi Sounds", url = "https://opengameart.org/content/sci-fi-sounds" },
+  { title = "Superpowers assets sound effects", url = "https://opengameart.org/content/superpowers-assets-sound-effects" },
+]
+changes = "Cut to length, filtered and levelled"
+
+[[credit]]
+kind = "Sounds"
+author = "Thimras"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "Battle at sea", url = "https://opengameart.org/content/battle-at-sea" },
 ]
 changes = "Cut to length, filtered and levelled"
 
@@ -49,7 +83,7 @@ source = "OpenGameArt"
 url = "https://opengameart.org"
 license = "CC0-1.0"
 works = [
-  { title = "75 CC0 breaking / falling / hit sfx", url = "https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx" },
+  { title = "80 CC0 RPG SFX", url = "https://opengameart.org/content/80-cc0-rpg-sfx" },
 ]
 changes = "Cut to length, filtered and levelled"
 

@@ -59,18 +59,38 @@ contract before clients rely on them.
 
 ## Engine and project repositories
 
-Keep the engine and each game in separate repositories. One engine checkout can serve multiple game projects pinned to the same commit; each game stores its own lock and local path, and each MCP session targets one game root. If projects need different commits at the same time, use separate Git worktrees or a future side-by-side version launcher. For local development, a developer may check them out as sibling directories and configure Codex to launch the CLI/MCP server from the engine checkout with the game directory as `--project`. The server reads and writes only the selected project root; it does not copy game content into the engine repository. `rgine link` generates the project pin, local checkout path, and project-scoped Codex MCP configuration.
+Keep the engine and each game in separate repositories. One engine checkout can serve multiple game projects with the same pin; each game stores its own lock and local path, and each MCP session targets one game root. Installed versions sit side by side. For different commits at the same time, use separate Git worktrees. For local development, a developer may check them out as sibling directories and configure Codex to launch the CLI/MCP server from the engine checkout with the game directory as `--project`. The server reads and writes only the selected project root; it does not copy game content into the engine repository. `rgine link` generates the project pin, local checkout path, and project-scoped Codex MCP configuration.
 
-Every game commits an `rgine.lock` that records the canonical engine repository and the full Git commit object ID. The commit ID is the authoritative engine version; a semantic version or tag can be shown for readability but must not replace the commit pin. For example, the lock records `repository` and `commit` fields, with the latter containing the complete object ID rather than an abbreviated hash. Record selected module revisions and the toolchain/importer versions in this lock as they become independently versioned. Export manifests include the engine commit, selected modules, target profile, and content revision for build provenance.
+Every game commits an `rgine.lock`, which names the canonical engine repository and the engine in one of two ways:
 
-The sibling checkout path is machine-local configuration, stored in ignored `.rgine/local.toml` and `.codex/config.toml` files. These do not affect the committed pin. Before using a checkout, tooling checks that its repository and `HEAD` match `rgine.lock`. Pinned project commands reject a different commit or dirty engine checkout by default. A deliberate development override must pass `--allow-engine-override`; reports include the actual commit and a hash of uncommitted changes. Release exports require a lock and a clean matching checkout, even when development overrides are enabled elsewhere. Mark local playtests with `export --development`; a dirty engine can be used for them only with the explicit override. The engine does not have to be installed globally. A future launcher may cache multiple commit-pinned versions side by side and select the project's locked version. Exported games bundle the runtime and selected modules, so players do not need the developer CLI or engine checkout.
+| Pin | `rgine.lock` | Use it for |
+| --- | --- | --- |
+| Version, the default | `format = 2` and `version = "1.2.3"` | Making a game with an official, installed engine |
+| Commit | `format = 1` and `commit` with the full object ID | Changing the engine for a game, or testing the engine itself, with several working trees |
+
+A version means the clean source of the commit with the release tag `v1.2.3`. Later commits keep the same number in `Cargo.toml` until the next bump, and do not match that pin. A published tag never moves to another commit. Locks from before version pins have a commit and keep working unchanged. Export manifests include the engine version of an official build, the engine commit, selected modules, target profile, and content revision for build provenance.
+
+To use a version, install it once per computer and link the game with the program that the command reports:
+
+```sh
+rgine engines install 1.2.3
+~/.local/share/rgine/engines/1.2.3/target/release/rgine --project ../game link
+```
+
+`install` downloads the source of the tag, because games compile their Rust modules against it, and builds the command line tools. It needs Git and Rust, and no release binaries. The program of any engine version can install another one. The first version that games can pin by number is 0.5.9. An older engine reads only commits, so games on one keep a commit pin.
+
+To work on the engine, run `rgine --project ../game link --commit` with the program of that working tree. Commit pins and version pins never replace each other on their own: `--update-pin` changes the pin, to the version unless `--commit` is also there, and moves the project's Codex MCP entry to that engine.
+
+The sibling checkout path is machine-local configuration, stored in ignored `.rgine/local.toml` and `.codex/config.toml` files. These do not affect the committed pin. Before using a checkout, tooling checks that its repository and its version or `HEAD` match `rgine.lock`. Pinned project commands reject a different commit or dirty engine checkout by default. A deliberate development override must pass `--allow-engine-override`; reports include the actual commit and a hash of uncommitted changes. Release exports require a lock and a clean matching checkout, even when development overrides are enabled elsewhere. Mark local playtests with `export --development`; a dirty engine can be used for them only with the explicit override. Exported games bundle the runtime and selected modules, so players do not need the developer CLI or engine checkout.
 
 ### Engine versions
 
 The engine version is `version` under `[workspace.package]` in `Cargo.toml`.
-It has the form `MAJOR.MINOR.PATCH+COMMIT`, for example `0.1.0+e8dff03`. The
-build adds the short commit, so the number in `Cargo.toml` stays plain. A build
-from modified files ends in `.dirty`. `rgine --version` prints the full form.
+An official version is only the number, `MAJOR.MINOR.PATCH`, for example `1.2.3`.
+That is a build of the clean commit with the release tag `v1.2.3`. Every other
+build is for development and adds its commit, as in `1.2.3+e8dff03`, so that
+several working trees stay distinguishable. A build from modified files ends in
+`.dirty`. `rgine --version` prints the version of the build.
 
 | Part | When it goes up |
 | --- | --- |
@@ -80,8 +100,10 @@ from modified files ends in `.dirty`. `rgine --version` prints the full form.
 
 Run `tools/bump-version.py patch`, `minor` or `major` once, right before the
 change enters `main`, and include `Cargo.toml` and `Cargo.lock` in that commit.
-Bumping in a long-lived branch only causes conflicts. The `rgine.lock` of a game
-still pins the full commit, because two commits can share a number.
+Bumping in a long-lived branch only causes conflicts. Several commits of `main` can
+share a number. Only the one that is released gets the tag. The release workflow runs
+`tools/release-version.py` before each build, which fails when the number already
+belongs to another commit.
 
 `--version-label` on `rgine export`, or `version_label = true` in the web options
 of a build profile, shows the version in the bottom-left corner of the page. The
@@ -102,8 +124,8 @@ small file in `tools/builds`, and the next command that updates the list moves i
 
 A project is **active** when its folder exists and Rgine ran in it in the last 90
 days. A project found for the first time counts from that day. It uses the engine
-that it links, or else the last one that ran in it. It also uses an engine at its
-pinned commit or inside its folder. The `use` of each engine in the file is:
+that it links, or else the last one that ran in it. It also uses an engine with its
+pinned version or commit, or inside its folder. The `use` of each engine in the file is:
 
 | `use` | Meaning |
 | --- | --- |
@@ -129,6 +151,7 @@ to review the exact reclaimable amount, then `rgine engines clean --apply` to fr
 
 | Command | Result |
 | --- | --- |
+| `rgine engines install VERSION` | Downloads and builds an official version in `engines/VERSION` of the Rgine data folder. Repeat it to continue after a failed build |
 | `rgine engines list` | Version, size and projects of each engine, and whether it can be removed or why not |
 | `rgine engines prune` | Deletes the engines without projects. `--include-inactive` adds the inactive ones |
 | `rgine engines remove ENGINE` | Deletes one engine under the same rules |
@@ -163,7 +186,7 @@ be regenerated under the pinned engine when their format changes.
 
 `tools/publish-gallery.py` makes a release export of the [Rgine Gallery](../samples/gallery/README.md)
 from a clean checkout, with the version label. It pins a copy of the gallery
-to the engine commit and builds the Rust modules into its web player. The
+to the engine version, or to the commit in a development build, and builds the Rust modules into its web player. The
 result goes to the ignored `target/pages/site`. Test it under the published
 subpath with `node tools/test-pages.mjs`.
 
@@ -192,11 +215,11 @@ their favicon. Fresh gallery exports package the Small PNG as `favicon.png`.
 
 The `release` branch workflow builds the gallery from its clean source commit,
 checks it under the published subpath, and deploys the generated site to GitHub
-Pages. The label names that commit. Configure **Settings → Pages → Build and
+Pages. The label shows the version. Configure **Settings → Pages → Build and
 deployment → Source** as **GitHub Actions**, and allow the `release` branch to
 deploy to the `github-pages` environment. A push to `release` also builds the
 CLI and native player hosts on Linux, macOS and Windows, runs the quick lane,
-and creates a GitHub Release tagged `vMAJOR.MINOR.PATCH+COMMIT`. Each ZIP has
+and creates a GitHub Release tagged `vMAJOR.MINOR.PATCH`. Each ZIP has
 the CLI, one native host, its build receipt, license notices and the full source
 commit. The matching source checkout is still needed for authoring and module
 builds; follow the archive README to install its host. The workflow does not
@@ -1243,7 +1266,7 @@ not run there.
 
 ## Project, scenes, and UI
 
-Use `game.toml` for entry scene, modules, and target profiles. Commit `rgine.lock` beside it to pin the engine repository and full commit object ID. Use formatted JSON for scenes and prefabs so edits are reviewable and the schema can be validated. Keep original assets and editable scripts/UI in the project. Give entities, scenes, assets, and prefab instances stable IDs. Engine-generated metadata records version and source provenance. Field additions and changes use explicit schema versions and migrations.
+Use `game.toml` for entry scene, modules, and target profiles. Commit `rgine.lock` beside it to pin the engine repository and its version, or a full commit object ID for engine development. Use formatted JSON for scenes and prefabs so edits are reviewable and the schema can be validated. Keep original assets and editable scripts/UI in the project. Give entities, scenes, assets, and prefab instances stable IDs. Engine-generated metadata records version and source provenance. Field additions and changes use explicit schema versions and migrations.
 
 Asset import settings and platform profiles are source-controlled. The [cooker](#project-profiles) prepares PNG, optional KTX2 textures, and PCM WAV audio. ASTC/ETC2, additional BC formats and Basis transcoding remain planned.
 
@@ -1573,7 +1596,29 @@ A HUD outside the canvas subset is laid out as a document on native players and 
 
 **Scrolling.** An element with `overflow-y:auto` scrolls when its content is taller than the element. Limit its height, for example with `min-height:0` inside a flex column, and add `pointer-events:auto`, because browsers only scroll elements that take the pointer. Native players scroll it with a finger, which glides on when it lets go, or with the mouse wheel. A press that moves 8 CSS pixels becomes a scroll and no longer presses the button under it. Moving the focus to a control outside the visible part scrolls it into view. A thin bar shows the position. Content does not scroll sideways, and areas inside other scrolling areas are not supported.
 
-**Fonts.** Every native player contains Noto Sans for Latin, Greek and Cyrillic, and a small font of symbols. The engine's tools also have [Noto Sans Arabic, Noto Sans JP and Noto Sans SC](../assets/fonts/README.md). Cooking for a native target looks for characters that the player lacks in the project's documents, scripts and HUDs, and packs only the fonts that have them, under `rgine/fonts/`. A font gets reduced to the characters found, but a font of a script that joins its letters stays whole, because the joining rules need every form. The gallery's Japanese takes 5 KB and Arabic 142 KB. The cook report lists the sizes in `fonts`. Web packages contain none, because browsers bring their own fonts.
+**Fonts.** Every native player contains Noto Sans for Latin, Greek and Cyrillic, and a small font of symbols. The engine's tools also have [Noto Sans Arabic, Noto Sans JP and Noto Sans SC](../assets/fonts/README.md). Cooking for a native target finds the characters in the project's documents, scripts, HUDs and message catalogs and writes font packs under `rgine/fonts/`:
+
+| Pack | Content | In memory |
+|---|---|---|
+| `shared` | Texts outside the catalogs, digits and ASCII, and letters that several languages use | With any HUD |
+| `locale-TAG` | The catalog of one language | While that language is selected |
+| `names` | The text of the `data-locale` buttons, such as 日本語 | While a HUD has such buttons |
+| `icons` | The images inside texts, described below | With any HUD |
+
+A pack has two parts. The first is a font for each script that the player lacks, reduced to the characters found. An Arabic font keeps every form of its letters and the rules that join them. Fonts of other scripts whose letters join, such as Devanagari, stay whole. The second part is a ready signed distance field for each glyph. One field of 48 pixels per em draws its glyph at any size, in bold and in italic, so the glyph texture has one entry per glyph instead of one per size. The font of the language is searched before the shared one, and Chinese texts search the Chinese font before the Japanese one. The cook report lists the sizes in `fonts`. Web packages contain none, because browsers bring their own fonts.
+
+Text that a player types or a service returns can have characters that no file of the project has. List them as text or as ranges. Those of the catalog load in every language, and those of a locale only with it. A character that a loaded font has but that was not found while cooking still shows, and gets its field when it first appears.
+
+```toml
+[localization]
+default = "en"
+fallback = "en"
+characters = ["U+00C0-024F", "€£"]
+
+[localization.locales.ja]
+direction = "ltr"
+characters = ["U+3041-30FF"]
+```
 
 For another script, name TTF or OTF files of the project. They come before the engine's fonts and are reduced in the same way. Check that their licence allows that.
 
@@ -1584,10 +1629,26 @@ fallback = "th"
 fonts = ["fonts/NotoSansThai-Regular.ttf"]
 ```
 
+**Icons in texts.** Declare an image once, and any HUD text can show it between its letters, such as a coin after a price. Write its name between colons: `Buy for 250:coin:`. This works in the markup, in message catalogs and in text that `data-bind` shows, on the web and in native players. A name that is not declared stays as it is written, so times such as 10:30:00 are safe.
+
+```toml
+[icons.coin]
+path = "icons/coin.png"
+height = 1.0
+raise = -0.14
+before = 0.05
+after = 0.1
+character = "🪙"
+label = "Coins"
+```
+
+Lengths are in em, so an icon follows the size of its text. `height` sets the size, and the width follows from the shape of the image. `raise` moves the bottom edge above the line that the letters stand on, or below it when negative. `before` and `after` add space in reading direction and can be negative. The values above for `height` and `raise` are the defaults, which centre the icon on capital letters. `character` also replaces an emoji or another symbol wherever a text has it. `label` is what a screen reader says instead of the name. `pixelated = true` keeps pixel art sharp.
+
+Images are PNG files of up to 256 pixels per side. They keep their own colours, apart from the text and its shadow. In native players all icons are in one colour texture, separate from the glyph fields. A browser gets them with the page. An icon stays on the line of the word that it touches, and a tall one makes its line taller. A HUD that uses `data-opacity`, `data-reference` or `data-shift` cannot show icons. In a project with icons, other HUDs use the document layout, and in browsers the page draws them instead of the engine canvas.
+
 These differences from a browser remain:
 
-- Characters that Chinese and Japanese share have their Japanese form when both fonts are in the package.
-- All text uses one regular face per script, and bold and italic are derived from it. Characters that appear in no file of the project, such as those in a name that a player types or a service returns, show empty boxes unless the player's own fonts have them. Letters do not join across two elements, and Thai needs authored spaces to wrap.
+- All text uses one regular face per script, and bold and italic are derived from it. Characters that appear in no file of the project and in no `characters` list show empty boxes unless the player's own fonts have them. Letters do not join across two elements, and Thai needs authored spaces to wrap.
 - Opacity applies to each part of an element instead of to the whole group.
 - `data-opacity`, `data-reference` and `data-shift` need a canvas HUD, as on the web.
 

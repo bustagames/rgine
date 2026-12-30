@@ -1,4 +1,4 @@
-"""Rebuild the doors, effects and drawn items of Ember Depths.
+"""Rebuild the doors and effects of Ember Depths.
 
 level.py writes the level, and import_models.py the robots, guns and other items."""
 import math
@@ -6,11 +6,11 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "shared/source"))
-from parts import part  # noqa: E402
+from parts import normal, part  # noqa: E402
 from shapes import Mesh, linear, shade  # noqa: E402
+from surfaces import PLAIN, save as save_textured, spot  # noqa: E402
 
 SAMPLE = "ember-depths"
-METAL, DARK, BONE = "6c7078", "2b2a30", "e8dcc0"
 KEYS = {"blue": "4a9dff", "gold": "ffc83d", "red": "ff4b3a"}
 
 
@@ -29,17 +29,18 @@ def lit(mesh, glow=()):
     return mesh
 
 
+METAL = "6c7078"
 EYE = linear("fff04a")
 
 
 def boom(step):
     mesh = Mesh()
     size = (.35, .8, 1.15, 1.35)[step]
-    mesh.ball(0, 0, 0, size * .6, size * .6, size * .6, ("fffbd0", "bff6ff", "5cc8ff", "2a5a9a")[step], 9, 6)
+    mesh.ball(0, 0, 0, size * .6, size * .6, size * .6, ("fffbd0", "ffd24a", "ff7a2a", "5a2a24")[step], 9, 6)
     for i in range(14):
         a, b = i * 2.4, math.sin(i * 1.9)
         r = (.13, .16, .13, .07)[step]
-        mesh.ball(math.cos(a) * size, b * size, math.sin(a) * size, r, r, r, ("ffffff", "9beaff", "4aa8ff")[i % 3], 5, 3)
+        mesh.ball(math.cos(a) * size, b * size, math.sin(a) * size, r, r, r, ("fff2a0", "ffb03a", "e5401f")[i % 3], 5, 3)
     return mesh
 
 
@@ -65,22 +66,21 @@ def build():
     for i in range(3):
         save(blood(i), f"blood-{i}", True)
     for color, code in KEYS.items():
-        # Two free double doors side by side fill the opening. Their trim shows the key's colour.
-        door, paint = Mesh(), {"Main": linear("8a8c96"), "DarkGrey": linear("5c5d66"), "Black": linear(DARK), "Accent": linear(code), "DarkAccent": shade(linear(code), .55)}
-        for x in (-1.5, 1.5):
-            for face, material in part("Door_Double"):
-                door.vertices += [((x + p[0] * 1.5 / 1.33, p[1] * 4 / 2.79, p[2] + .415), paint[material]) for p in face]
-        save(door, "depths-door-" + color)
+        # The picture covers half of the front, and the back is the front turned around.
+        # The bevel around the leaves glows in the key's colour.
+        door, glow = [], linear(code)
+        for face, material in part("door"):
+            nx, ny, nz = normal(face)
+            rim = material == "Frame" and .15 < abs(nz) < .97 and all(abs(p[0]) < 2.2 for p in face)
+            for turn in (1, -1) if material != "Frame" else (1,):
+                for x, y, z in face:
+                    light = 1.5 * (.62 + .3 * ny + .3 * abs(nz))
+                    door.append(((x * turn, y, z * turn), glow if rim else (light,) * 3, PLAIN if rim else spot("door-" + color, abs(x) / 3, 1 - y / 4)))
+        save_textured("depths-door-" + color, door)
     gate = Mesh()
     for i in range(13):
         gate.box(i * .48 - 2.88, 0, 0, .1, 4, .1, METAL)
     save(gate.box(0, 1, 0, 6, .14, .14, "ffb03a").box(0, 2.6, 0, 6, .14, .14, "ffb03a"), "depths-lift-gate")
-    # A heart. A red cross on white is the protected emblem of the Red Cross.
-    health = Mesh().box(0, .3, 0, .56, .5, .4, "e9e9ea")
-    for x, y, w in ((-.085, .61, .11), (.085, .61, .11), (0, .55, .34), (0, .49, .28), (0, .43, .18), (0, .38, .08)):
-        health.box(x, y, -.21, w, .06 if y > .4 else .05, .03, "e53a35")
-    save(health.box(0, .8, 0, .3, .02, .1, "e53a35", "e53a35"), "item-health")
-    save(Mesh().box(0, .3, 0, .62, .66, .3, "4fae5c").box(0, .42, -.17, .4, .4, .06, "7fe08a").box(-.4, .74, 0, .24, .18, .34, "3d8a49").box(.4, .74, 0, .24, .18, .34, "3d8a49"), "item-armor")
     flash = Mesh()
     for i in range(5):
         flash.add(Mesh().round(0, 0, 0, [(0, .035), (.2, 0)], "fff2a0" if i % 2 else "ffb03a", 4).turned((0, 0, 0), z=i * 72))

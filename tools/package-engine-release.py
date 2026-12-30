@@ -38,7 +38,7 @@ def main():
 
     commit = output("git", "rev-parse", "HEAD")
     version = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
-    label = f"{version}+{commit[:7]}"
+    label = version
     executable = ".exe" if args.platform == "windows" else ""
     cli = ROOT / f"target/release/rgine{executable}"
     host = ROOT / f"target/{args.platform}-host"
@@ -49,7 +49,7 @@ def main():
         if not path.is_file():
             parser.error(f"missing {path.relative_to(ROOT)}; build the CLI and native host first")
     if output(str(cli), "--version") != f"rgine {label}":
-        parser.error("CLI version does not match the checked-out commit")
+        parser.error("the CLI is not an official build; run tools/release-version.py, then build it again")
     expected = [commit, "", output("git", "hash-object", "--no-filters", "--", str(player)),
                 output("git", "hash-object", "--no-filters", "--", str(notices))]
     if receipt.read_text().splitlines() != expected:

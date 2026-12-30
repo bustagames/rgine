@@ -1,6 +1,10 @@
 """Write the scene of Pocket Orchard: the island, its rules and the orders of the guests."""
 import json
 from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "shared/source"))
+from shapes import COIN_GRAPHICS, COIN_MATERIALS  # noqa: E402
 
 SCENE = Path(__file__).resolve().parents[1] / "scenes/orchard.json"
 # Name, seconds for each fruit, price of a fruit, price of a seed, orders until it is known.
@@ -48,6 +52,7 @@ def main():
     flying = [f"orchard-fly-{name}" for name, *_ in FRUITS] + ["orchard-fly-coin"]
     for i in range(9):
         add(f"fly-{i}", flying[0], (0, 0, 0), flying[1:])
+        entities[-1]["components"]["mesh_materials"] = COIN_MATERIALS
     add("flags", "orchard-flags", (0, 0, 0))
     add("fair", "orchard-fair", (0, 0, 0))
     add("balloon", "orchard-balloon", (11.5, -3.5, -15))
@@ -67,6 +72,7 @@ def main():
         "ambient": [.85, .92, 1], "sky": [[.3, .62, .92], [.66, .87, .96]], "fog": [40, 130],
         "lighting": {"ambient": [.55, .57, .62], "sunlight": [1, .88, .66], "direction": [-.55, .8, .45],
                      "shadows": {"center": [0, 0, -.5], "radius": 13, "resolution": 2048, "strength": .6}},
+        "graphics": COIN_GRAPHICS,
         "data": {"fruits": [{"time": time, "price": price, "seed": seed, "orders": known} for _, time, price, seed, known in FRUITS],
                  "plots": [[float(x), float(z)] for x, z in PLOTS], "clear": CLEAR, "hives": HIVES, "orders": orders, "fakeReward": 40},
         "entities": entities}

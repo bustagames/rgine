@@ -9,14 +9,109 @@ use std::{
 
 use crate::workspace::{atomic_write, ignore::add_rules};
 
-pub(crate) const LOCK_FORMAT: u32 = 1;
+/// Format 1 has a commit and format 2 has a version. Engines before version pins read
+/// only format 1.
+const COMMIT_LOCK: u32 = 1;
+const VERSION_LOCK: u32 = 2;
+pub(crate) const LOCK_FORMAT: u32 = VERSION_LOCK;
+
+/// How a game names its engine.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Pin {
+    /// An official version, such as `1.2.3`.
+    Version(String),
+    /// A full Git commit, for work on the engine itself.
+    Commit(String),
+}
+
+impl Pin {
+    pub(crate) fn matches(&self, commit: Option<&str>, release: Option<&str>) -> bool {
+        match self {
+            Self::Version(version) => release == Some(version),
+            Self::Commit(pinned) => commit == Some(pinned),
+        }
+    }
+
+    pub(crate) fn version(&self) -> Option<&str> {
+        match self {
+            Self::Version(version) => Some(version),
+            Self::Commit(_) => None,
+        }
+    }
+
+    pub(crate) fn commit(&self) -> Option<&str> {
+        match self {
+            Self::Version(_) => None,
+            Self::Commit(commit) => Some(commit),
+        }
+    }
+}
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 struct EngineLock {
     format: u32,
     repository: String,
-    commit: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    commit: Option<String>,
+}
+
+impl EngineLock {
+    fn new(repository: String, pin: Pin) -> Self {
+        let (format, version, commit) = match pin {
+            Pin::Version(version) => (VERSION_LOCK, Some(version), None),
+            Pin::Commit(commit) => (COMMIT_LOCK, None, Some(commit)),
+        };
+        Self {
+            format,
+            repository,
+            version,
+            commit,
+        }
+    }
+
+    fn pin(&self) -> Result<Pin> {
+        match (self.format, &self.version, &self.commit) {
+            (VERSION_LOCK, Some(version), None) => {
+                ensure!(
+                    version_number(version).is_some(),
+                    "rgine.lock must contain a version such as 1.2.3"
+                );
+                Ok(Pin::Version(version.clone()))
+            }
+            (COMMIT_LOCK, None, Some(commit)) => {
+                ensure!(
+                    valid_commit(commit),
+                    "rgine.lock must contain a full Git commit object ID"
+                );
+                Ok(Pin::Commit(commit.clone()))
+            }
+            (COMMIT_LOCK | VERSION_LOCK, ..) => {
+                bail!("rgine.lock needs a commit in format 1 or a version in format 2")
+            }
+            (format, ..) => bail!("unsupported rgine.lock format {format}"),
+        }
+    }
+
+    fn matches(&self, engine: &EngineIdentity) -> bool {
+        self.repository == engine.repository
+            && self
+                .pin()
+                .is_ok_and(|pin| pin.matches(Some(&engine.commit), engine.release.as_deref()))
+    }
+}
+
+/// The three numbers of a version without build metadata.
+pub(crate) fn version_number(version: &str) -> Option<[u64; 3]> {
+    let parts = version
+        .split('.')
+        .map(|part| part.parse().ok())
+        .collect::<Option<Vec<u64>>>()?;
+    let numbers: [u64; 3] = parts.try_into().ok()?;
+    let plain = format!("{}.{}.{}", numbers[0], numbers[1], numbers[2]);
+    (plain == version).then_some(numbers)
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -30,26 +125,43 @@ struct EngineIdentity {
     repository: String,
     commit: String,
     dirty_diff_hash: Option<String>,
+    /// The number of an official version: clean source at the version's release tag.
+    release: Option<String>,
 }
 
 impl EngineIdentity {
+    /// A tag that arrived after the build does not change the source.
+    fn same_source(&self, other: &Self) -> bool {
+        self.repository == other.repository
+            && self.commit == other.commit
+            && self.dirty_diff_hash == other.dirty_diff_hash
+    }
+
     fn is_dirty(&self) -> bool {
         self.dirty_diff_hash.is_some()
     }
 
     fn report(&self, pinned: Option<&EngineLock>, override_allowed: bool) -> Value {
-        let mismatch = pinned
-            .is_some_and(|pin| pin.repository != self.repository || pin.commit != self.commit);
+        let matches = pinned.is_some_and(|lock| lock.matches(self));
+        let mismatch = pinned.is_some() && !matches;
+        // A version names one commit. It is known when this engine is that version.
+        let locked_commit = pinned.and_then(|lock| {
+            lock.commit
+                .as_deref()
+                .or(matches.then_some(self.commit.as_str()))
+        });
         json!({
             "pinned":pinned.is_some(),
             "repository":self.repository,
+            "version":self.release,
             "commit":self.commit,
             "dirty":self.is_dirty(),
             "dirtyDiffHash":self.dirty_diff_hash,
             "override":mismatch || self.is_dirty(),
             "overrideAllowed":override_allowed,
             "lockedRepository":pinned.map(|pin|pin.repository.as_str()),
-            "lockedCommit":pinned.map(|pin|pin.commit.as_str())
+            "lockedVersion":pinned.and_then(|lock|lock.version.as_deref()),
+            "lockedCommit":locked_commit
         })
     }
 }
@@ -140,12 +252,14 @@ fn inspect_engine(directory: &Path) -> Result<(PathBuf, EngineIdentity)> {
         &["status", "--porcelain=v1", "--untracked-files=all"],
     )?;
     if status.stdout.is_empty() {
+        let release = release(&root, &commit);
         return Ok((
             root,
             EngineIdentity {
                 repository,
                 commit,
                 dirty_diff_hash: None,
+                release,
             },
         ));
     }
@@ -184,8 +298,26 @@ fn inspect_engine(directory: &Path) -> Result<(PathBuf, EngineIdentity)> {
             repository,
             commit,
             dirty_diff_hash: Some(hash.finalize().to_hex().to_string()),
+            release: None,
         },
     ))
+}
+
+/// `version` in the engine's `Cargo.toml`.
+pub(crate) fn manifest_version(engine: &Path) -> Option<String> {
+    let manifest: toml::Value =
+        toml::from_str(&fs::read_to_string(engine.join("Cargo.toml")).ok()?).ok()?;
+    let version = manifest.get("workspace")?.get("package")?.get("version")?;
+    Some(version.as_str()?.to_owned())
+}
+
+/// The version of a checkout whose commit has that version's release tag. `build.rs`
+/// uses the same rule for `rgine --version`.
+pub(crate) fn release(engine: &Path, commit: &str) -> Option<String> {
+    let version = manifest_version(engine)?;
+    let tag = format!("refs/tags/v{version}^{{commit}}");
+    let tagged = git_text(engine, &["rev-parse", "--verify", "--quiet", &tag]).ok()?;
+    (tagged == commit).then_some(version)
 }
 
 pub(crate) fn source_checkout_default() -> PathBuf {
@@ -205,11 +337,7 @@ fn read_lock(project: &Path) -> Result<EngineLock> {
     );
     let lock: EngineLock = toml::from_str(&fs::read_to_string(&path).context("read rgine.lock")?)
         .context("parse rgine.lock")?;
-    ensure!(
-        lock.format == LOCK_FORMAT,
-        "unsupported rgine.lock format {}",
-        lock.format
-    );
+    lock.pin()?;
     ensure!(
         !lock.repository.trim().is_empty(),
         "rgine.lock repository is empty"
@@ -218,19 +346,15 @@ fn read_lock(project: &Path) -> Result<EngineLock> {
         safe_repository(&lock.repository)? == lock.repository,
         "rgine.lock repository must use a credential-free canonical URL"
     );
-    ensure!(
-        valid_commit(&lock.commit),
-        "rgine.lock must contain a full Git commit object ID"
-    );
     Ok(lock)
 }
 
-/// The commit in `rgine.lock`, when the project has one.
-pub(crate) fn project_pin(project: &Path) -> Result<Option<String>> {
+/// The engine in `rgine.lock`, when the project has one.
+pub(crate) fn project_pin(project: &Path) -> Result<Option<Pin>> {
     if fs::symlink_metadata(project.join("rgine.lock")).is_err() {
         return Ok(None);
     }
-    Ok(Some(read_lock(project)?.commit))
+    Ok(Some(read_lock(project)?.pin()?))
 }
 
 pub(crate) fn local_engine_path(project: &Path) -> Result<Option<PathBuf>> {
@@ -261,7 +385,7 @@ pub fn verify_project(project: &Path, allow_override: bool, require_pin: bool) -
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             ensure!(
                 !require_pin,
-                "release export requires rgine.lock; run `rgine link` to pin an engine commit"
+                "release export requires rgine.lock; run `rgine link` to pin an engine version"
             );
             return Ok(json!({"pinned":false,"override":false}));
         }
@@ -281,12 +405,10 @@ pub fn verify_project(project: &Path, allow_override: bool, require_pin: bool) -
         !require_pin || running.is_some(),
         "release export requires a CLI built from a versioned engine checkout"
     );
-    let running_mismatch = running.as_ref().is_none_or(|identity| {
-        identity.repository != lock.repository
-            || identity.commit != lock.commit
-            || identity.dirty_diff_hash != selected.dirty_diff_hash
-    });
-    let linked_mismatch = selected.repository != lock.repository || selected.commit != lock.commit;
+    let running_mismatch = running
+        .as_ref()
+        .is_none_or(|identity| !identity.same_source(&selected));
+    let linked_mismatch = !lock.matches(&selected);
     let dirty = selected.is_dirty() || running.as_ref().is_some_and(EngineIdentity::is_dirty);
     let mismatch = linked_mismatch || running_mismatch || dirty;
 
@@ -295,10 +417,22 @@ pub fn verify_project(project: &Path, allow_override: bool, require_pin: bool) -
             || "unavailable".to_string(),
             |identity| format!("{}@{}", identity.repository, identity.commit),
         );
+        let (locked, help) = match lock.pin()? {
+            Pin::Version(version) => {
+                let help = format!(
+                    "Run `rgine engines install {version}` and link the project with the program that it reports, or pass --allow-engine-override for development"
+                );
+                (version, help)
+            }
+            Pin::Commit(commit) => (
+                commit,
+                "pass --allow-engine-override for development".to_owned(),
+            ),
+        };
         bail!(
-            "engine checkout does not match rgine.lock (locked {}@{}, linked {}@{}, running source {}{}); pass --allow-engine-override for development",
+            "engine checkout does not match rgine.lock (locked {}@{}, linked {}@{}, running source {}{}). {help}",
             lock.repository,
-            lock.commit,
+            locked,
             selected.repository,
             selected.commit,
             running_text,
@@ -322,6 +456,7 @@ pub fn verify_project(project: &Path, allow_override: bool, require_pin: bool) -
 pub fn link_project(
     project: &Path,
     engine_path: Option<&Path>,
+    by_commit: bool,
     update_pin: bool,
     allow_dirty: bool,
     cli: &Path,
@@ -329,6 +464,7 @@ pub fn link_project(
     link_checkout(
         project,
         engine_path,
+        by_commit,
         update_pin,
         allow_dirty,
         cli,
@@ -339,6 +475,7 @@ pub fn link_project(
 fn link_checkout(
     project: &Path,
     engine_path: Option<&Path>,
+    by_commit: bool,
     update_pin: bool,
     allow_dirty: bool,
     cli: &Path,
@@ -355,7 +492,7 @@ fn link_checkout(
     let compiled =
         compiled.context("rebuild the CLI in the versioned engine checkout before linking")?;
     ensure!(
-        compiled == identity,
+        compiled.same_source(&identity),
         "this rgine executable was built from a different engine revision or working tree"
     );
     ensure!(
@@ -364,19 +501,27 @@ fn link_checkout(
         identity.dirty_diff_hash.as_deref().unwrap_or_default()
     );
 
-    let lock = EngineLock {
-        format: LOCK_FORMAT,
-        repository: identity.repository.clone(),
-        commit: identity.commit.clone(),
-    };
     let lock_path = project.join("rgine.lock");
-    if fs::symlink_metadata(&lock_path).is_ok() {
-        let existing = read_lock(&project)?;
-        ensure!(
-            existing == lock || update_pin,
-            "engine commit differs from rgine.lock; pass --update-pin to change the project pin"
-        );
-    }
+    let existing = if fs::symlink_metadata(&lock_path).is_ok() {
+        Some(read_lock(&project)?)
+    } else {
+        None
+    };
+    // Linking again keeps the kind of pin that the game already has.
+    let by_commit =
+        by_commit || !update_pin && existing.as_ref().is_some_and(|lock| lock.commit.is_some());
+    let pin = if by_commit {
+        Pin::Commit(identity.commit.clone())
+    } else {
+        Pin::Version(identity.release.clone().context(
+            "this engine is not an official version, because its commit has no release tag. Install one with `rgine engines install VERSION`, or pass --commit to pin this commit for engine development",
+        )?)
+    };
+    let lock = EngineLock::new(identity.repository.clone(), pin);
+    ensure!(
+        update_pin || existing.is_none_or(|existing| existing == lock),
+        "this engine differs from rgine.lock; pass --update-pin to change the project pin"
+    );
 
     let local_dir = project.join(".rgine");
     ensure!(
@@ -408,7 +553,8 @@ fn link_checkout(
     args.push("mcp".to_owned());
     let cli_path = cli.canonicalize().context("rgine executable")?;
     ensure!(cli_path.is_file(), "rgine executable does not exist");
-    let (codex_content, codex_changed) = codex_config(&codex_path, &server, &cli_path, &args)?;
+    let (codex_content, codex_changed) =
+        codex_config(&codex_path, &server, &cli_path, &args, update_pin)?;
 
     add_rules(&project, &[("", &["/.rgine/", "/.codex/config.toml"])])?;
     atomic_write(&lock_path, toml::to_string(&lock)?.as_bytes())?;
@@ -451,6 +597,7 @@ fn compiled_engine_identity() -> Option<EngineIdentity> {
         repository: repository.to_owned(),
         commit: commit.to_owned(),
         dirty_diff_hash,
+        release: version_number(env!("RGINE_VERSION")).map(|_| env!("RGINE_VERSION").to_owned()),
     })
 }
 
@@ -480,7 +627,14 @@ fn server_name(project: &Path) -> String {
     )
 }
 
-fn codex_config(path: &Path, server: &str, cli: &Path, args: &[String]) -> Result<(String, bool)> {
+/// With `update`, the server moves to the program of another engine.
+fn codex_config(
+    path: &Path,
+    server: &str,
+    cli: &Path,
+    args: &[String],
+    update: bool,
+) -> Result<(String, bool)> {
     let old = if path.exists() {
         fs::read_to_string(path).context("read Codex project configuration")?
     } else {
@@ -528,16 +682,17 @@ fn codex_config(path: &Path, server: &str, cli: &Path, args: &[String]) -> Resul
             "duplicate engine override flag"
         );
         ensure!(
-            command_matches && normalized_actual == normalized_expected,
-            "Codex server {server} already exists with different settings; remove its table before relinking"
+            (command_matches || update) && normalized_actual == normalized_expected,
+            "Codex server {server} already exists with different settings; pass --update-pin to use this engine, or remove its table if its arguments changed"
         );
-        if actual_override == expected_override {
+        if command_matches && actual_override == expected_override {
             return Ok((old, false));
         }
         let replacement = format_args(args);
         let mut updated = String::new();
         let mut in_table = false;
         let mut replaced = false;
+        let mut moved = false;
         for line in old.split_inclusive('\n') {
             let trimmed = line.trim();
             if trimmed.starts_with('[') && trimmed.ends_with(']') {
@@ -550,13 +705,21 @@ fn codex_config(path: &Path, server: &str, cli: &Path, args: &[String]) -> Resul
                 );
                 updated.push_str(&format!("args = {replacement}\n"));
                 replaced = true;
+            } else if in_table && trimmed.starts_with("command =") {
+                ensure!(
+                    !moved,
+                    "Codex server {server} has multiple command assignments"
+                );
+                let command = toml::Value::String(cli.display().to_string());
+                updated.push_str(&format!("command = {command}\n"));
+                moved = true;
             } else {
                 updated.push_str(line);
             }
         }
         ensure!(
-            replaced,
-            "Codex server {server} has no editable args assignment"
+            replaced && moved,
+            "Codex server {server} has no editable command and args"
         );
         let _: toml::Value =
             toml::from_str(&updated).context("updated Codex MCP config is invalid")?;
@@ -652,7 +815,15 @@ mod tests {
     // where the test runner was compiled.
     fn link_fixture(project: &Path, engine: &Path, cli: &Path, update: bool) -> Result<Value> {
         let (_, compiled) = inspect_engine(engine)?;
-        link_checkout(project, Some(engine), update, false, cli, Some(compiled))
+        link_checkout(
+            project,
+            Some(engine),
+            true,
+            update,
+            false,
+            cli,
+            Some(compiled),
+        )
     }
 
     #[test]
@@ -666,7 +837,9 @@ mod tests {
         let (_, compiled) = inspect_engine(&engine).unwrap();
         fs::write(engine.join("README.md"), "changed").unwrap();
         for source in [None, Some(compiled)] {
-            assert!(link_checkout(&project, Some(&engine), false, true, &cli, source).is_err());
+            assert!(
+                link_checkout(&project, Some(&engine), true, false, true, &cli, source).is_err()
+            );
             assert!(!project.join("rgine.lock").exists());
             assert!(!project.join(".codex/config.toml").exists());
         }
@@ -690,7 +863,7 @@ mod tests {
         fs::write(&cli, "fixture executable").unwrap();
         fs::write(&config, "[other]\nvalue = true\n").unwrap();
         let args = vec!["--project".into(), "/tmp/game".into(), "mcp".into()];
-        let (normal, changed) = codex_config(&config, "rgine_game", &cli, &args).unwrap();
+        let (normal, changed) = codex_config(&config, "rgine_game", &cli, &args, false).unwrap();
         assert!(changed);
         assert!(normal.contains("[other]\nvalue = true"));
         fs::write(&config, &normal).unwrap();
@@ -698,15 +871,25 @@ mod tests {
         let mut development_args = args.clone();
         development_args.insert(2, "--allow-engine-override".into());
         let (development, changed) =
-            codex_config(&config, "rgine_game", &cli, &development_args).unwrap();
+            codex_config(&config, "rgine_game", &cli, &development_args, false).unwrap();
         assert!(changed);
         assert!(development.contains("--allow-engine-override"));
         assert!(development.contains("[other]\nvalue = true"));
         fs::write(&config, &development).unwrap();
 
-        let (normal_again, changed) = codex_config(&config, "rgine_game", &cli, &args).unwrap();
+        let (normal_again, changed) =
+            codex_config(&config, "rgine_game", &cli, &args, false).unwrap();
         assert!(changed);
         assert!(!normal_again.contains("--allow-engine-override"));
+
+        // Another engine takes over the server only with the explicit update.
+        fs::write(&config, &normal).unwrap();
+        let other = temp.path().join("other-rgine");
+        assert!(codex_config(&config, "rgine_game", &other, &args, false).is_err());
+        let (moved, changed) = codex_config(&config, "rgine_game", &other, &args, true).unwrap();
+        assert!(changed);
+        assert!(moved.contains("other-rgine") && moved.contains("[other]\nvalue = true"));
+        assert_eq!(moved.matches("command =").count(), 1);
     }
 
     #[test]
@@ -728,10 +911,12 @@ mod tests {
 
         let result = link_fixture(&project, &engine, &cli, false).unwrap();
         let lock = read_lock(&project).unwrap();
-        assert_eq!(lock.commit, git(&engine, &["rev-parse", "HEAD"]));
-        assert!(valid_commit(&lock.commit));
+        let commit = lock.commit.unwrap();
+        assert_eq!(lock.format, COMMIT_LOCK);
+        assert_eq!(commit, git(&engine, &["rev-parse", "HEAD"]));
+        assert!(valid_commit(&commit));
         assert_eq!(lock.repository, "https://example.invalid/rgine.git");
-        assert_eq!(result["engine"]["commit"], lock.commit);
+        assert_eq!(result["engine"]["commit"], commit);
         assert_eq!(
             local_engine_path(&project).unwrap().unwrap(),
             engine.canonicalize().unwrap()
@@ -793,7 +978,116 @@ mod tests {
         link_fixture(&project, &engine, &cli, true).unwrap();
         assert_eq!(
             read_lock(&project).unwrap().commit,
-            git(&engine, &["rev-parse", "HEAD"])
+            Some(git(&engine, &["rev-parse", "HEAD"]))
         );
+    }
+
+    #[test]
+    fn a_version_pin_needs_the_clean_source_of_the_release_tag() {
+        let temp = tempdir().unwrap();
+        let engine = engine_repo(temp.path());
+        let project = temp.path().join("game");
+        fs::create_dir(&project).unwrap();
+        let cli = temp.path().join("rgine-cli");
+        fs::write(&cli, "fixture executable").unwrap();
+        let link = |update| {
+            let (_, compiled) = inspect_engine(&engine)?;
+            link_checkout(
+                &project,
+                Some(&engine),
+                false,
+                update,
+                false,
+                &cli,
+                Some(compiled),
+            )
+        };
+        let commit = |message: &str| {
+            git(&engine, &["add", "."]);
+            git(
+                &engine,
+                &[
+                    "-c",
+                    "commit.gpgsign=false",
+                    "commit",
+                    "-q",
+                    "--allow-empty",
+                    "-m",
+                    message,
+                ],
+            );
+        };
+        fs::write(
+            engine.join("Cargo.toml"),
+            "[workspace]\nmembers = [\"crates/rgine\"]\n[workspace.package]\nversion = \"1.2.3\"\n",
+        )
+        .unwrap();
+        commit("version fixture");
+        let error = link(false).unwrap_err().to_string();
+        assert!(error.contains("not an official version"), "{error}");
+        assert!(!project.join("rgine.lock").exists());
+
+        git(&engine, &["tag", "v1.2.3"]);
+        link(false).unwrap();
+        let text = fs::read_to_string(project.join("rgine.lock")).unwrap();
+        assert_eq!(
+            text,
+            "format = 2\nrepository = \"https://example.invalid/rgine.git\"\nversion = \"1.2.3\"\n"
+        );
+        let (_, identity) = inspect_engine(&engine).unwrap();
+        let lock = read_lock(&project).unwrap();
+        let report = identity.report(Some(&lock), false);
+        assert_eq!(report["override"], false);
+        assert_eq!(report["lockedVersion"], "1.2.3");
+        assert_eq!(report["lockedCommit"], identity.commit);
+
+        // Later work has the same number until the next bump, but it is not the version.
+        commit("later work");
+        let (_, identity) = inspect_engine(&engine).unwrap();
+        assert!(!lock.matches(&identity));
+        assert_eq!(
+            identity.report(Some(&lock), false)["lockedCommit"],
+            json!(null)
+        );
+        assert!(link(true).is_err());
+        let error = verify_project(&project, false, false).unwrap_err();
+        assert!(error.to_string().contains("rgine engines install 1.2.3"));
+
+        // A commit pin stays one until the update that asks for the version.
+        git(&engine, &["checkout", "-q", "v1.2.3"]);
+        link_fixture(&project, &engine, &cli, true).unwrap();
+        link(false).unwrap();
+        assert!(read_lock(&project).unwrap().commit.is_some());
+        link(true).unwrap();
+        assert_eq!(read_lock(&project).unwrap(), lock);
+
+        fs::write(engine.join("README.md"), "changed").unwrap();
+        assert_eq!(inspect_engine(&engine).unwrap().1.release, None);
+    }
+
+    #[test]
+    fn a_lock_names_either_a_version_or_a_commit() {
+        let temp = tempdir().unwrap();
+        let commit = "a".repeat(64);
+        for (format, fields, valid) in [
+            (1, format!("commit = \"{commit}\""), true),
+            (2, "version = \"0.5.9\"".to_owned(), true),
+            (1, "version = \"0.5.9\"".to_owned(), false),
+            (2, format!("commit = \"{commit}\""), false),
+            (
+                2,
+                format!("version = \"0.5.9\"\ncommit = \"{commit}\""),
+                false,
+            ),
+            (2, "version = \"0.5.9+abc1234\"".to_owned(), false),
+            (2, "version = \"0.5\"".to_owned(), false),
+            (3, "version = \"0.5.9\"".to_owned(), false),
+        ] {
+            let text = format!(
+                "format = {format}\nrepository = \"https://example.invalid/rgine.git\"\n{fields}\n"
+            );
+            fs::write(temp.path().join("rgine.lock"), &text).unwrap();
+            assert_eq!(project_pin(temp.path()).is_ok(), valid, "{text}");
+        }
     }
 }

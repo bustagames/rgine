@@ -24,6 +24,7 @@ REQUIRED = {
     "loading.js",
     "controls.js",
     "ui-scale.js",
+    "text.js",
     "turn-hint.js",
     "saves.js",
     "rgine_render.js",

@@ -244,6 +244,7 @@ impl Player {
             .unwrap_or_default();
         let canvas_ui = hud.as_ref().is_some_and(|hud| {
             hud.canvas_ready()
+                && !hud.shows_icons(&game.project.manifest.icons)
                 && hud.canvas_locale_ready(game.project.manifest.localization.as_ref(), &hud_locale)
         });
         let hud_scene = game.frame.scene.clone();
@@ -354,6 +355,7 @@ impl Player {
         self.sync_hud().map_err(js_error)?;
         self.canvas_ui = self.hud.as_ref().is_some_and(|hud| {
             hud.canvas_ready()
+                && !hud.shows_icons(&self.game.project.manifest.icons)
                 && hud.canvas_locale_ready(
                     self.game.project.manifest.localization.as_ref(),
                     &self.hud_locale,
@@ -997,6 +999,7 @@ impl Player {
         }
         self.canvas_ui = self.hud.as_ref().is_some_and(|hud| {
             hud.canvas_ready()
+                && !hud.shows_icons(&self.game.project.manifest.icons)
                 && hud.canvas_locale_ready(
                     self.game.project.manifest.localization.as_ref(),
                     &self.hud_locale,

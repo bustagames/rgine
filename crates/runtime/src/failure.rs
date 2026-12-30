@@ -171,7 +171,16 @@ pub fn report_email_uri(address: &str, game: &str, details: &str) -> anyhow::Res
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct EngineIdentity {
+    /// The number of an official version. Other builds have only a commit.
+    pub version: Option<String>,
     pub commit: Option<String>,
+}
+
+impl EngineIdentity {
+    pub fn name(&self) -> &str {
+        let name = self.version.as_ref().or(self.commit.as_ref());
+        name.map_or("unknown", String::as_str)
+    }
 }
 
 impl BuildIdentity {
@@ -232,7 +241,7 @@ impl fmt::Display for FailureReport<'_> {
             _ => self.build.revision.clone(),
         };
         writeln!(out, "Project: {}", or_unknown(&revision))?;
-        writeln!(out, "Engine: {}", or_unknown(&self.build.engine.commit))?;
+        writeln!(out, "Engine: {}", self.build.engine.name())?;
         writeln!(out, "Platform: {}, {}", self.platform, self.graphics)?;
         if let Some(game) = self.game {
             let frame = &game.frame;

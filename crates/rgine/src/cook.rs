@@ -163,7 +163,35 @@ pub(crate) fn pack_shaders(project: &Project, manifest: &mut Manifest, sources: 
     Project::pack_shaders(manifest, sources, shaders);
 }
 
-/// Give a native player the fonts that this game's texts need besides its own.
+/// The icons in the texts of a browser's HUD, with their images inside.
+pub(crate) fn page_icons(project: &Project) -> Result<Value> {
+    let icons = project.manifest.icons.iter().map(|(name, icon)| {
+        let image = project.sources.get(&icon.path);
+        let image = image.with_context(|| format!("icons.{name} needs a path"))?;
+        let mut entry = serde_json::to_value(icon)?;
+        entry["src"] = json!(format!("data:image/png;base64,{}", base64(image)));
+        entry.as_object_mut().unwrap().remove("path");
+        Ok((name.clone(), entry))
+    });
+    Ok(Value::Object(icons.collect::<Result<_>>()?))
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut output = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for part in bytes.chunks(3) {
+        let byte = |at: usize| u32::from(part.get(at).copied().unwrap_or(0));
+        let bits = byte(0) << 16 | byte(1) << 8 | byte(2);
+        for at in 0..4 {
+            let letter = LETTERS[(bits >> (18 - 6 * at)) as usize & 63];
+            output.push(if at <= part.len() { letter.into() } else { '=' });
+        }
+    }
+    output
+}
+
+/// Give a native player the glyphs of this game's texts and the fonts that they
+/// need besides its own.
 /// Browsers bring their own fonts.
 fn pack_fonts(
     project: &Project,
@@ -172,8 +200,8 @@ fn pack_fonts(
     sources: &mut Sources,
 ) -> Result<Value> {
     let fonts = match target {
-        CookTarget::Web => Vec::new(),
-        _ => rgine_render::fonts::needed(project, sources)?,
+        CookTarget::Web => BTreeMap::new(),
+        _ => rgine_render::fonts::packs(project, sources, true)?,
     };
     let sizes = fonts.iter().map(|(name, bytes)| (name, bytes.len()));
     let report = json!(sizes.collect::<BTreeMap<_, _>>());

@@ -49,7 +49,9 @@ def build(itch_output=None):
     project = WORK / GAME
     run("tools/cargo", "build", "--locked", "-p", "rgine")
     cli = [ROOT / "target/debug/rgine", "--project", project]
-    run(*cli, "link")
+    # Only a build of a release tag has a plain version number.
+    official = b"+" not in output(cli[0], "--version")
+    run(*cli, "link", *([] if official else ["--commit"]))
     run(*cli, "modules", "build", "--target", "web")
     # Release exports require committed game sources and resolved dependencies.
     # The pin belongs to this disposable copy, since the engine cannot pin itself.

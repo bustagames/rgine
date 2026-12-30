@@ -10,7 +10,7 @@ from cats import COLLAR, GOLD, GRAY, PINK, PUPIL, WHITE, markings
 from pixels import GAME, Sheet, base, write_scene
 from tracks import CARS, curve, gap, overlay, turning
 
-from shapes import Mesh, linear, shade  # noqa: E402
+from shapes import COIN_GRAPHICS, COIN_MATERIALS, Mesh, linear, shade  # noqa: E402
 
 STEP, HALF, EDGE, SCALE = 4, 4.2, 144, 1.22
 # Corners are x, z and height. Boosts are (sample, offset). Coins stand in rows of (first sample, offset, count).
@@ -211,7 +211,6 @@ def cars():
                 car.ball(0, 1.12, .16, .33, .32, .33, head, 8, 5)
                 car.box(0, 1.06, -.14, .46, .16, .12, "241e38")
             car.turned((0, .3, 0), x=tilt).save("mesa-karts", f"racer-{number}-{frame}")
-    Mesh().round(0, 0, -.06, [(0, .55), (.12, .55)], "ffc23a", 8).round(0, 0, -.08, [(0, .3), (.16, .3)], "fff0a0", 8).turned((0, 0, 0), x=90).moved(0, .9, 0).save("mesa-karts", "race-coin")
     for i in range(3):
         Mesh().ball(0, .3, 0, .22 + .16 * i, .2 + .12 * i, .22 + .16 * i, ("f4e0c8", "e0c8b0", "c8b0a0")[i], 6, 4).save("mesa-karts", f"dust-{i}")
 
@@ -227,9 +226,12 @@ def main():
     entities = [entity("track", "ridge-0", ["ridge-1", "ridge-2"]), entity("hero", racer(0)[0], racer(0)[1:])]
     entities += [entity(f"rival-{i}", racer(i + 1)[0], racer(i + 1)[1:]) for i in range(3)]
     entities += [entity(f"shade-{i}", "shade") for i in range(4)] + [entity(f"coin-{i}", "race-coin") for i in range(10)]
+    for item in entities:
+        if item["components"]["asset"] == "race-coin":  # built by shared/source/coin.py
+            item["components"]["mesh_materials"] = COIN_MATERIALS
     entities += [entity(f"dust-{i}", "dust-0", ["dust-1", "dust-2"]) for i in range(8)]
     scene = base("kart", "ridge", "Mesa Karts", "Finish first", "Steer • Gas", sounds=["oops", "coin-sound", "count-in", "race-start", "suspension", "rev", "skid", "lap"], levels=list(levels),
-                 scene={"min_horizontal_fov": 74, "ambient": [.95, .5, .36], "sky": [[.16, .2, .5], [.95, .56, .42]], "fog": [70, 200],
+                 scene={"graphics": COIN_GRAPHICS, "min_horizontal_fov": 74, "ambient": [.95, .5, .36], "sky": [[.16, .2, .5], [.95, .56, .42]], "fog": [70, 200],
                         "lighting": {"ambient": [.52, .46, .58], "sunlight": [.62, .5, .36], "direction": [-.6, .75, .4]}})
     scene["atlas"] = "kart-art"
     scene["entities"] = entities

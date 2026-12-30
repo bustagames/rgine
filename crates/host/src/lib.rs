@@ -1,6 +1,8 @@
 //! Everything a native player does that is not specific to one system: the
 //! simulation loop, HUD layout, controls menu, saves, sound and error window.
 //! A platform supplies the interfaces in [`platform`].
+#[cfg(not(target_arch = "wasm32"))]
+pub mod font_pack;
 #[cfg(all(not(target_arch = "wasm32"), feature = "embedded-fonts"))]
 pub mod fonts;
 #[cfg(not(target_arch = "wasm32"))]
@@ -19,9 +21,13 @@ pub mod native_host;
 pub mod platform;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod player;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod sdf;
 #[cfg(all(test, feature = "sqlite", feature = "game-modules"))]
 #[path = "../../../fixtures/contracts/gameplay/src/lib.rs"]
 mod test_contracts_game;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod text_icons;
 #[cfg(not(target_arch = "wasm32"))]
 mod turn_hint;
 #[cfg(not(target_arch = "wasm32"))]

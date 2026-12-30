@@ -395,7 +395,7 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
                 if sees && number(&foe["wait"]) <= 0 {
                     foe["wait"] = json!(95);
                     seed(&mut state, fx, fy, dx * 380 / distance, dy * 380 / distance);
-                    sound = Some("shot");
+                    sound = Some("throw");
                 }
             } else if kind_name == "bat" {
                 if sees {

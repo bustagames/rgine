@@ -129,6 +129,7 @@ def scene_source():
     scene["required"] = ["ui-meadow-pilot" if asset == "ui-meadow" else asset
                          for asset in scene["required"]]
     scene["stream_screen_lod"] = True
+    scene["stream_distance_lod"] = True
     scene["atlas"] = "pilot-mote"
     scene["particles"] = {
         "capacity": 384,

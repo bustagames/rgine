@@ -60,6 +60,12 @@ builds across targets. The gallery uses one bundle per sample and one shared
 bundle. Verify that the bundled gallery meets the itch.io file limit and
 preserves on-demand loading and release of unused assets.
 
+**Scope of 0.5 and 0.6.** Decided on 2026-12-30: close 0.5 with the work already
+in progress and no other features. 0.6 has five engine features: smart cameras,
+interfaces in the world, animated characters, phone textures and compressed
+music. Cutscenes and ragdolls depend on the cameras and characters, so they
+follow later. See the [checklist](checklist.md).
+
 **Asset pack compression.** Support packs that ship in the game, which must be
 smaller without loading much slower, and packs that players download later,
 which must be as small as possible. The first kind compresses each payload with
@@ -79,7 +85,7 @@ workflow stages artifacts for review. Publication uses the release workflow.
 | --- | --- | --- |
 | Where should the first installable build run after desktop browser, and should its first test use touch, keyboard, or both? | Keep the order open until the target audience and available devices are set. | Toolchain and device priorities, browser fallback, touch controls, signing and packaging schedule. |
 | What should a person be able to edit directly in the first version? | Use Codex/CLI and live preview first. Add a visual scene/UI editor later, sharing the same schemas and commands. | Editor scope and MCP operations. |
-| How should a game select and resolve its engine version? | Commit the engine repository and full Git commit ID in `rgine.lock`. Use a sibling source checkout for development and a local MCP path setting; add side-by-side cached versions through a launcher if needed. | Pin format, setup/link command, local override behavior, and release provenance. |
+| How should a game select and resolve its engine version? | Decided: `rgine.lock` names an official version by its number alone, and games use that installed engine by default. To change or test the engine, it names a full Git commit instead, which tells several working trees apart. The checkout path stays a local setting. | Pin format, setup/link command, local override behavior, and release provenance. |
 | Should a release build use a dirty engine checkout? | Require the exact clean commit from the project lock for release builds. Allow deliberate overrides for development preview and tests, and report the actual commit plus a hash of uncommitted changes. | Reproducibility and whether development exports need an explicit override. |
 | Which agent actions should run without review, and which should be explicitly reviewed? | Let agents inspect, plan, validate, replay and profile; require the developer's normal approval for file changes and exports. | MCP capability and trust boundaries. |
 | Which UI behaviors must HTML/CSS authoring support beyond semantic elements, text, buttons, images and responsive layout? | Begin with a portable documented subset and explicit state/action bindings. | Native/web rendering parity, accessibility, browser embedding tradeoffs, and import needs. |
@@ -94,7 +100,7 @@ workflow stages artifacts for review. Publication uses the release workflow.
 | What baseline and tolerance should the engine-owned samples use for visual and performance comparisons? | Pin sample content, build settings, and target hardware before enabling regression thresholds. | Screenshot baselines, performance budgets and reproducibility. |
 | Which standalone workload should follow the first sample: 2D mobile UI, scheduled action gameplay, time-based progression, or first-person interaction? | Use small synthetic fixtures for all four, then build the first full sample around the most important workload. | Next implementation slice, device matrix and production content scope. |
 | Which native integrations matter first for a shipping title? Do you need cloud or cross-device saves? | Use local save slots and fake providers first, then validate real providers in isolated platform builds. | Provider order, test environments and save model. |
-| How should games author and select localized UI text? | The browser path uses game-owned catalogs in `game.toml`, an explicit fallback catalog, `?locale=TAG` for preview/export checks, `data-locale` buttons for in-game changes, and a versioned saved locale when `save_id` is configured. The first run follows the languages of the browser or system. Native players follow the same rules. Their exports get the engine's Arabic, Japanese or Chinese font, or fonts of the project, reduced to the characters in its texts. | Whether catalogs should move to separate files. |
+| How should games author and select localized UI text? | The browser path uses game-owned catalogs in `game.toml`, an explicit fallback catalog, `?locale=TAG` for preview/export checks, `data-locale` buttons for in-game changes, and a versioned saved locale when `save_id` is configured. The first run follows the languages of the browser or system. Native players follow the same rules. Their exports get glyphs from the engine's Arabic, Japanese or Chinese font, or from fonts of the project, for the characters in its texts and in `characters` lists. A player loads those of the selected language. | Whether catalogs should move to separate files. |
 | How should engine source, modules, templates and games be licensed and distributed? | Use MIT for Rgine and permissively licensed dependencies that allow commercial modification and use without reciprocal source-disclosure requirements. Track notices per target. | Dependency selection, module distribution and support commitments. |
 
 **Port UI acceptance decision.** A port is not complete on a claimed target
@@ -319,7 +325,7 @@ After each round, record the decision, why it matters, the document or milestone
 ## Release branch automation
 
 The owner asked for a `release` branch that builds engine artifacts and updates
-the playable gallery on each push. The first workflow uses commit-specific tags
+the playable gallery on each push. The workflow uses one tag for each version
 and native CLI and player-host ZIPs for Linux, macOS and Windows. It deploys
 the gallery directly through GitHub Pages Actions, so no generated site commit
 is needed. The repository's Pages source and `github-pages` environment must

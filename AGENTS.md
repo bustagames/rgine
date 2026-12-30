@@ -74,12 +74,13 @@ open questions and assumptions in [the interview](docs/interview.md).
   for games pinned to the same revision. Resolve the CLI for the requested
   project explicitly. Keep path and local MCP settings machine-local. Allow
   separate checkouts for different pins without changing another game's version.
-- Commit the canonical engine repository and full Git commit ID in each
-  game's `rgine.lock`. Never silently switch revisions or substitute a global
-  install. Record explicit overrides and dirty state in development. Release
+- Commit the canonical engine repository and an official version number in each
+  game's `rgine.lock`. Pin a full Git commit ID with `rgine link --commit` only
+  while the game changes the engine or the engine itself is under test. Never
+  silently switch the pin or substitute another install. Record explicit overrides and dirty state in development. Release
   builds require the exact clean pin. Ship only the selected runtime and modules.
-- Do not clone an engine for each version or game. Reuse the checkout with that pin,
-  or add a Git worktree. Check `rgine engines list` when you finish, and remove the
+- Install an official version once with `rgine engines install`. For a commit, reuse the
+  checkout with that pin or add a Git worktree. Never clone an engine for each game. Check `rgine engines list` when you finish, and remove the
   worktrees that you created. See [installed engines](docs/architecture.md#installed-engines).
 - Treat CLI and MCP as first-class interfaces. Follow [the MCP contract](docs/mcp.md).
   Expose discoverable schemas, examples, diagnostics and project instructions.
@@ -125,7 +126,7 @@ open questions and assumptions in [the interview](docs/interview.md).
 - Target Windows, macOS, Linux, Android, iOS and web. Use portable wgpu/WGSL
   rendering with Vulkan where supported, Metal on Apple targets and WebAssembly
   with WebGPU and WebGL2 fallback in browsers. Verify each claimed target.
-- Number the engine as `0.MINOR.PATCH+COMMIT` and follow the
+- Number the engine as `0.MINOR.PATCH`. Only development builds add `+COMMIT`. Follow the
   [version rules](docs/architecture.md#engine-versions). Raise the minor when a
   package of features is finished and the patch on each iteration within it. Run
   `tools/bump-version.py patch` or `minor` once per change, right before it enters

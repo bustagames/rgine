@@ -4,7 +4,7 @@ author = "Kevin MacLeod"
 source = "incompetech.com"
 url = "https://incompetech.com"
 license = "CC-BY-4.0"
-works = ["Carpe Diem"]
+works = ["Island Meet and Greet"]
 changes = "Cut to a loop, with the level adjusted"
 
 [[credit]]

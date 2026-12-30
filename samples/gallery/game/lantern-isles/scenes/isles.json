@@ -373,6 +373,21 @@
    -48.4
   ]
  },
+ "graphics": {
+  "surfaces": {
+   "coin": {
+    "base_color_texture": "coin-face",
+    "roughness": 0.4,
+    "metallic": 0.2,
+    "emissive_texture": "coin-face",
+    "emissive": [
+     0.3,
+     0.3,
+     0.3
+    ]
+   }
+  }
+ },
  "entities": [
   {
    "id": "ground-0",
@@ -561,7 +576,10 @@
    ],
    "movable": true,
    "components": {
-    "asset": "coin"
+    "asset": "coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {
@@ -573,7 +591,10 @@
    ],
    "movable": true,
    "components": {
-    "asset": "coin"
+    "asset": "coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {
@@ -585,7 +606,10 @@
    ],
    "movable": true,
    "components": {
-    "asset": "coin"
+    "asset": "coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {
@@ -597,7 +621,10 @@
    ],
    "movable": true,
    "components": {
-    "asset": "coin"
+    "asset": "coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {
@@ -609,7 +636,10 @@
    ],
    "movable": true,
    "components": {
-    "asset": "coin"
+    "asset": "coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {
@@ -621,7 +651,10 @@
    ],
    "movable": true,
    "components": {
-    "asset": "coin"
+    "asset": "coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {
@@ -633,7 +666,10 @@
    ],
    "movable": true,
    "components": {
-    "asset": "coin"
+    "asset": "coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {
@@ -645,7 +681,10 @@
    ],
    "movable": true,
    "components": {
-    "asset": "coin"
+    "asset": "coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {
@@ -657,7 +696,10 @@
    ],
    "movable": true,
    "components": {
-    "asset": "coin"
+    "asset": "coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {
@@ -669,7 +711,10 @@
    ],
    "movable": true,
    "components": {
-    "asset": "coin"
+    "asset": "coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {
@@ -681,7 +726,10 @@
    ],
    "movable": true,
    "components": {
-    "asset": "coin"
+    "asset": "coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {
@@ -693,7 +741,10 @@
    ],
    "movable": true,
    "components": {
-    "asset": "coin"
+    "asset": "coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {
@@ -705,7 +756,10 @@
    ],
    "movable": true,
    "components": {
-    "asset": "coin"
+    "asset": "coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {
@@ -717,7 +771,10 @@
    ],
    "movable": true,
    "components": {
-    "asset": "coin"
+    "asset": "coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {
@@ -729,7 +786,10 @@
    ],
    "movable": true,
    "components": {
-    "asset": "coin"
+    "asset": "coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {
@@ -741,7 +801,10 @@
    ],
    "movable": true,
    "components": {
-    "asset": "coin"
+    "asset": "coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {
@@ -753,7 +816,10 @@
    ],
    "movable": true,
    "components": {
-    "asset": "coin"
+    "asset": "coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {
@@ -765,7 +831,10 @@
    ],
    "movable": true,
    "components": {
-    "asset": "coin"
+    "asset": "coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {
@@ -777,7 +846,10 @@
    ],
    "movable": true,
    "components": {
-    "asset": "coin"
+    "asset": "coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {
@@ -789,7 +861,10 @@
    ],
    "movable": true,
    "components": {
-    "asset": "coin"
+    "asset": "coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {
@@ -801,7 +876,10 @@
    ],
    "movable": true,
    "components": {
-    "asset": "coin"
+    "asset": "coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {
@@ -813,7 +891,10 @@
    ],
    "movable": true,
    "components": {
-    "asset": "coin"
+    "asset": "coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {
@@ -825,7 +906,10 @@
    ],
    "movable": true,
    "components": {
-    "asset": "coin"
+    "asset": "coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {
@@ -837,7 +921,10 @@
    ],
    "movable": true,
    "components": {
-    "asset": "coin"
+    "asset": "coin",
+    "mesh_materials": {
+     "1": "coin"
+    }
    }
   },
   {

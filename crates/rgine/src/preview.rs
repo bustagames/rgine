@@ -42,6 +42,10 @@ fn player_project(project: &Project, entry: Option<&str>) -> Result<Project> {
         manifest.select_entry(scene)?;
         manifest.save_id = None;
     }
+    // The page has the images of icons in its index.
+    for icon in manifest.icons.values_mut() {
+        icon.path.clear();
+    }
     crate::cook::pack_shaders(project, &mut manifest, &mut sources);
     let game = toml::to_string(&manifest)?.into_bytes();
     sources.insert("game.toml".into(), game.into());
@@ -155,6 +159,13 @@ impl Preview {
             "assets":player.manifest.assets, "actions":project.manifest.actions,
             "parameters":project.manifest.parameters
         });
+        match crate::cook::page_icons(&project) {
+            Ok(icons) => index["icons"] = icons,
+            Err(error) => {
+                self.error = Some(format!("{error:#}"));
+                return;
+            }
+        }
         if let Some(settings) = &project.manifest.input {
             match settings.resolve(&project.manifest.actions) {
                 Ok(bindings) => index["inputBindings"] = json!(bindings),
@@ -305,6 +316,7 @@ pub fn serve(workspace: Workspace, host: &Path, port: u16, scene: Option<&str>) 
                 "text/javascript",
                 include_bytes!("../../../web/controls.js"),
             ),
+            "/text.js" => ("text/javascript", include_bytes!("../../../web/text.js")),
             "/turn-hint.js" => (
                 "text/javascript",
                 include_bytes!("../../../web/turn-hint.js"),

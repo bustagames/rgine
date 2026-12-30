@@ -6,9 +6,18 @@ url = "https://opengameart.org"
 license = "CC0-1.0"
 works = [
   { title = "51 UI sound effects (buttons, switches and clicks)", url = "https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks" },
-  { title = "85 Short music jingles", url = "https://opengameart.org/content/85-short-music-jingles" },
-  { title = "50 RPG sound effects", url = "https://opengameart.org/content/50-rpg-sound-effects" },
   { title = "Sci-Fi Sounds", url = "https://opengameart.org/content/sci-fi-sounds" },
+]
+changes = "Cut to length, filtered and levelled"
+
+[[credit]]
+kind = "Sounds"
+author = "BMacZero"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "Mechanical Sounds", url = "https://opengameart.org/content/mechanical-sounds" },
 ]
 changes = "Cut to length, filtered and levelled"
 
@@ -34,20 +43,7 @@ works = [
   { title = "100 CC0 metal and wood SFX", url = "https://opengameart.org/content/100-cc0-metal-and-wood-sfx" },
   { title = "100 CC0 SFX", url = "https://opengameart.org/content/100-cc0-sfx" },
   { title = "40 CC0 water / splash / slime SFX", url = "https://opengameart.org/content/40-cc0-water-splash-slime-sfx" },
-  { title = "30 CC0 SFX loops", url = "https://opengameart.org/content/30-cc0-sfx-loops" },
   { title = "75 CC0 breaking / falling / hit sfx", url = "https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx" },
-  { title = "25 CC0 bang / firework SFX", url = "https://opengameart.org/content/25-cc0-bang-firework-sfx" },
-]
-changes = "Cut to length, filtered and levelled"
-
-[[credit]]
-kind = "Sounds"
-author = "artisticdude"
-source = "OpenGameArt"
-url = "https://opengameart.org"
-license = "CC0-1.0"
-works = [
-  { title = "RPG Sound Pack", url = "https://opengameart.org/content/rpg-sound-pack" },
 ]
 changes = "Cut to length, filtered and levelled"
 
@@ -58,7 +54,40 @@ source = "OpenGameArt"
 url = "https://opengameart.org"
 license = "CC0-1.0"
 works = [
-  { title = "4 Metal Dings/Rings", url = "https://opengameart.org/content/4-metal-dingsrings" },
+  { title = "12 Coin Sound Effects", url = "https://opengameart.org/content/12-coin-sound-effects" },
+]
+changes = "Cut to length, filtered and levelled"
+
+[[credit]]
+kind = "Sounds"
+author = "Versilian Studios"
+source = "VSCO 2 Community Edition"
+url = "https://github.com/sgossner/VSCO-2-CE"
+license = "CC0-1.0"
+works = [
+  { title = "VS Chamber Orchestra: Community Edition", url = "https://github.com/sgossner/VSCO-2-CE" },
+]
+changes = "Cut to length, filtered and levelled"
+
+[[credit]]
+kind = "Sounds"
+author = "swuing and congusbongus"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC-BY-3.0"
+works = [
+  { title = "Footsteps on different surfaces", url = "https://opengameart.org/content/footsteps-on-different-surfaces" },
+]
+changes = "Cut to length, filtered and levelled"
+
+[[credit]]
+kind = "Sounds"
+author = "cfork (Boing Raw, copyright 2005) and Iwan Gabovitch, qubodup (Boing Jump, copyright 2012)"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC-BY-3.0"
+works = [
+  { title = "Cute Cartoon Jump Sound Effect", url = "https://opengameart.org/content/cute-cartoon-jump-sound-effect" },
 ]
 changes = "Cut to length, filtered and levelled"
 
@@ -69,7 +98,19 @@ source = "OpenGameArt"
 url = "https://opengameart.org"
 license = "CC0-1.0"
 works = [
+  { title = "20 Rustles of dry leaves", url = "https://opengameart.org/content/20-rustles-dry-leaves" },
   { title = "Fantozzi's Footsteps (Grass/Sand & Stone)", url = "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone" },
+]
+changes = "Cut to length, filtered and levelled"
+
+[[credit]]
+kind = "Sounds"
+author = "erxer1"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC-BY-3.0"
+works = [
+  { title = "Water flowing sound", url = "https://opengameart.org/content/water-flowing-sound" },
 ]
 changes = "Cut to length, filtered and levelled"
 
@@ -97,12 +138,56 @@ changes = "Cut to length, filtered and levelled"
 
 [[credit]]
 kind = "Sounds"
-author = "pyranostudios"
+author = "Joth"
 source = "OpenGameArt"
 url = "https://opengameart.org"
 license = "CC0-1.0"
 works = [
-  { title = "Air whoosh", url = "https://opengameart.org/content/air-whoosh" },
+  { title = "Chunky Explosion", url = "https://opengameart.org/content/chunky-explosion" },
+]
+changes = "Cut to length, filtered and levelled"
+
+[[credit]]
+kind = "Sounds"
+author = "Thimras"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "Battle at sea", url = "https://opengameart.org/content/battle-at-sea" },
+]
+changes = "Cut to length, filtered and levelled"
+
+[[credit]]
+kind = "Sounds"
+author = "Sparklin Labs"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "Superpowers assets sound effects", url = "https://opengameart.org/content/superpowers-assets-sound-effects" },
+]
+changes = "Cut to length, filtered and levelled"
+
+[[credit]]
+kind = "Sounds"
+author = "HolgiB"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC-BY-3.0"
+works = [
+  { title = "Crossbow sounds", url = "https://opengameart.org/content/crossbow-sounds" },
+]
+changes = "Cut to length, filtered and levelled"
+
+[[credit]]
+kind = "Sounds"
+author = "artisticdude"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "Battle Sound Effects", url = "https://opengameart.org/content/battle-sound-effects" },
 ]
 changes = "Cut to length, filtered and levelled"
 
@@ -113,28 +198,28 @@ source = "OpenGameArt"
 url = "https://opengameart.org"
 license = "CC0-1.0"
 works = [
-  { title = "Car engine Start Up 02", url = "https://opengameart.org/content/car-engine-start-up-02" },
+  { title = "Car engine start 01", url = "https://opengameart.org/content/car-engine-start-01" },
 ]
 changes = "Cut to length, filtered and levelled"
 
 [[credit]]
 kind = "Sounds"
-author = "Ziph"
+author = "domasx2"
 source = "OpenGameArt"
 url = "https://opengameart.org"
 license = "CC0-1.0"
 works = [
-  { title = "Some sounds", url = "https://opengameart.org/content/some-sounds-0" },
+  { title = "racing car engine sound loops", url = "https://opengameart.org/content/racing-car-engine-sound-loops" },
 ]
 changes = "Cut to length, filtered and levelled"
 
 [[credit]]
 kind = "Sounds"
-author = "Scribe"
+author = "audible-edge (Tom Haigh)"
 source = "OpenGameArt"
 url = "https://opengameart.org"
-license = "CC0-1.0"
+license = "CC-BY-3.0"
 works = [
-  { title = "SuperTuxKart sound effects", url = "https://opengameart.org/content/supertuxkart-sound-effects" },
+  { title = "Car tire squeal skid loop", url = "https://opengameart.org/content/car-tire-squeal-skid-loop" },
 ]
 changes = "Cut to length, filtered and levelled"

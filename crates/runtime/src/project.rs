@@ -101,8 +101,12 @@ pub struct Manifest {
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     #[schemars(skip)]
     pub shaders: BTreeSet<String>,
-    /// Fonts for the HUDs of a cooked native package, in the order that they
-    /// are searched. The cook step writes this list.
+    /// Images that HUD texts can show, by the name that a text writes between
+    /// colons.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub icons: BTreeMap<String, crate::TextIcon>,
+    /// Font packs for the HUDs of a cooked native package. The cook step
+    /// writes this list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[schemars(skip)]
     pub fonts: Vec<String>,
@@ -149,6 +153,11 @@ pub struct Localization {
     /// texts use. Browsers use the fonts of the system.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fonts: Vec<String>,
+    /// More characters for texts that are not in the project, such as player
+    /// names. Each item is text or a range such as `U+0E01-0E3A`. Native
+    /// players load them in every language.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub characters: Vec<String>,
     pub locales: BTreeMap<String, Locale>,
 }
 
@@ -209,6 +218,9 @@ impl LanguageTag {
 #[serde(deny_unknown_fields)]
 pub struct Locale {
     pub direction: TextDirection,
+    /// As `characters` of the localization, for this language only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub characters: Vec<String>,
     pub messages: BTreeMap<String, String>,
 }
 
@@ -1057,7 +1069,7 @@ fn one_tick() -> u32 {
 }
 
 pub type Sources = BTreeMap<String, Arc<[u8]>>;
-type BlobReader = Box<dyn Fn(blake3::Hash) -> Result<Arc<[u8]>>>;
+type BlobReader = Arc<dyn Fn(blake3::Hash) -> Result<Arc<[u8]>>>;
 
 /// Metadata emitted after a full authoring-time validation. Players can compile
 /// all scene logic without fetching inactive meshes, atlases, sounds or HUDs.
@@ -1093,6 +1105,8 @@ pub struct Project {
     deferred: BTreeSet<String>,
     pub(crate) decoded: Option<BTreeMap<String, crate::assets::Resident>>,
     provider: Option<BlobReader>,
+    /// Reads the files of a bundle that no asset names, when something needs them.
+    pub(crate) files: Option<BlobReader>,
     /// Hash of each native module's crate. Packages have none.
     pub module_sources: BTreeMap<String, String>,
 }
@@ -1145,6 +1159,40 @@ fn valid_locale(id: &str) -> bool {
             .all(|part| !part.is_empty() && part.bytes().all(|c| c.is_ascii_alphanumeric()))
 }
 
+/// The characters in a list of texts and of ranges such as `U+3040-30FF`.
+pub fn listed_characters(items: &[String]) -> Result<BTreeSet<char>> {
+    let mut found = BTreeSet::new();
+    for item in items {
+        let Some(range) = item.strip_prefix("U+").filter(|rest| !rest.is_empty()) else {
+            found.extend(item.chars());
+            continue;
+        };
+        let code = |digits: &str| {
+            u32::from_str_radix(digits, 16)
+                .ok()
+                .filter(|n| *n <= 0x10ffff)
+        };
+        let (first, last) = range.split_once('-').unwrap_or((range, range));
+        let (first, last) = code(first)
+            .zip(code(last))
+            .filter(|(first, last)| first <= last)
+            .with_context(|| format!("invalid character range {item:?}"))?;
+        ensure!(
+            last - first < MAX_LISTED_CHARACTERS as u32,
+            "character range {item} has more than {MAX_LISTED_CHARACTERS} characters"
+        );
+        found.extend((first..=last).filter_map(char::from_u32));
+    }
+    found.retain(|character| !character.is_control());
+    ensure!(
+        found.len() <= MAX_LISTED_CHARACTERS,
+        "a list has more than {MAX_LISTED_CHARACTERS} characters"
+    );
+    Ok(found)
+}
+
+const MAX_LISTED_CHARACTERS: usize = 30_000;
+
 fn validate_localization(localization: Option<&Localization>) -> Result<()> {
     let Some(localization) = localization else {
         return Ok(());
@@ -1160,7 +1208,10 @@ fn validate_localization(localization: Option<&Localization>) -> Result<()> {
         localization.locales.contains_key(&localization.fallback),
         "localization fallback locale is missing"
     );
+    listed_characters(&localization.characters).context("localization.characters")?;
     for (tag, locale) in &localization.locales {
+        listed_characters(&locale.characters)
+            .with_context(|| format!("localization.locales.{tag}.characters"))?;
         check_names(locale.messages.keys())
             .with_context(|| format!("invalid localization messages for {tag}"))?;
     }
@@ -1310,7 +1361,8 @@ impl Project {
         read: impl Fn(blake3::Hash) -> Result<Arc<[u8]>> + 'static,
     ) -> Result<Self> {
         let mut project = Self::bundle_documents(index, &read)?;
-        project.provider = Some(Box::new(read));
+        project.provider = Some(Arc::new(read));
+        project.files.clone_from(&project.provider);
         Ok(project)
     }
 
@@ -1374,15 +1426,26 @@ impl Project {
         }
     }
 
-    /// Fonts that the cook step packed with the game.
-    pub fn packed_fonts(&self) -> Vec<(String, Arc<[u8]>)> {
-        let fonts = self.manifest.fonts.iter();
-        fonts
-            .filter_map(|name| Some((name.clone(), self.sources.get(&font_path(name))?.clone())))
-            .collect()
+    /// A font pack that the cook step put in the game, read when it is needed.
+    pub fn font_pack(&self, name: &str) -> Result<Option<Arc<[u8]>>> {
+        if !self.manifest.fonts.iter().any(|pack| pack == name) {
+            return Ok(None);
+        }
+        let path = font_path(name);
+        if let Some(bytes) = self.sources.get(&path) {
+            return Ok(Some(bytes.clone()));
+        }
+        let digest = self.source_hash(&path);
+        let read = self.files.as_ref().context("no font reader")?;
+        let bytes = read(digest).with_context(|| format!("loading {path}"))?;
+        ensure!(
+            blake3::hash(&bytes) == digest,
+            "content hash mismatch for {path}"
+        );
+        Ok(Some(bytes))
     }
 
-    /// Replace the fonts in the output of `cook`.
+    /// Replace the font packs in the output of `cook`.
     pub fn pack_fonts(
         manifest: &mut Manifest,
         sources: &mut Sources,
@@ -1468,7 +1531,8 @@ impl Project {
         if let Some(decoded) = &mut self.decoded {
             decoded.clear();
         }
-        if self.sources.len() + self.deferred.len() > self.source_hashes.len() {
+        let transferred = |path: &String| self.sources.contains_key(path);
+        if self.deferred.iter().any(transferred) {
             self.sources.retain(|name, _| !self.deferred.contains(name));
         }
     }
@@ -1594,6 +1658,30 @@ impl Project {
                 );
             }
         }
+        crate::TextIcon::validate_all(&manifest.icons)?;
+        // A cooked game has the images in another place.
+        for (name, icon) in manifest
+            .icons
+            .iter()
+            .filter(|(_, icon)| !icon.path.is_empty())
+        {
+            ensure!(
+                icon.path.ends_with(".png"),
+                "game.toml: icons.{name}: path must be a PNG path"
+            );
+            if index.is_some() {
+                validate_path(&icon.path)?;
+                continue;
+            }
+            let image =
+                crate::Image::decode(&load(&icon.path)?).with_context(|| icon.path.clone())?;
+            ensure!(
+                image.width.max(image.height) <= crate::MAX_TEXT_ICON_SIZE,
+                "game.toml: icons.{name}: {} is larger than {} pixels per side",
+                icon.path,
+                crate::MAX_TEXT_ICON_SIZE
+            );
+        }
         if let Some(import) = &manifest.model_import {
             ensure!(
                 index.is_none(),
@@ -1609,7 +1697,11 @@ impl Project {
             load(&shader_path(name))?;
         }
         for name in &manifest.fonts {
-            load(&font_path(name))?;
+            let path = font_path(name);
+            validate_path(&path)?;
+            if index.is_none() {
+                load(&path)?;
+            }
         }
         if let Some(localization) = &manifest.localization {
             for path in &localization.fonts {
@@ -2426,14 +2518,22 @@ impl Project {
         }
         let mut deferred = BTreeSet::new();
         if let Some(index) = index {
+            let hash = |path: &str| {
+                let value = index
+                    .portable_hash(path)
+                    .with_context(|| format!("missing bundle entry {path}"))?;
+                anyhow::Ok(blake3::Hash::from_hex(value)?)
+            };
             for asset in manifest.assets.values() {
                 if !sources.contains_key(&asset.path) {
                     deferred.insert(asset.path.clone());
-                    let value = index
-                        .portable_hash(&asset.path)
-                        .with_context(|| format!("missing bundle entry {}", asset.path))?;
-                    source_hashes.insert(asset.path.clone(), blake3::Hash::from_hex(value)?);
+                    source_hashes.insert(asset.path.clone(), hash(&asset.path)?);
                 }
+            }
+            for name in &manifest.fonts {
+                let path = font_path(name);
+                let digest = hash(&path)?;
+                source_hashes.insert(path, digest);
             }
             ensure!(
                 source_hashes.len() == index.files.len(),
@@ -2455,6 +2555,7 @@ impl Project {
         module_sources.retain(|id, _| manifest.modules.iter().any(|module| &module.id == id));
         Ok(Self {
             provider: None,
+            files: None,
             decoded: None,
             deferred,
             manifest,
@@ -2588,6 +2689,9 @@ impl Project {
         manifest.icon_foreground = None;
         manifest.icon_background = None;
         manifest.tests.clear();
+        for icon in manifest.icons.values_mut() {
+            icon.path.clear();
+        }
         if let Some(localization) = &mut manifest.localization {
             localization.fonts.clear();
         }

@@ -144,7 +144,7 @@ enum Command {
         /// Attach the live hierarchy inspector to a development web export.
         #[arg(long)]
         inspector: bool,
-        /// Show the engine version and commit in the bottom-left corner of a web export.
+        /// Show the engine version in the bottom-left corner of a web export.
         #[arg(long)]
         version_label: bool,
         #[arg(long)]
@@ -188,16 +188,19 @@ enum Command {
         #[arg(long)]
         host: Option<PathBuf>,
     },
-    /// Pin this project to an engine checkout and configure its local Codex MCP server.
+    /// Pin this project to the version of an engine and configure its local Codex MCP server.
     Link {
         /// Engine source checkout. Defaults to the checkout this CLI was built from.
         #[arg(long)]
         engine_path: Option<PathBuf>,
-        /// Explicitly replace an existing commit pin.
+        /// Pin the exact commit instead of an official version, to change or test the engine.
+        #[arg(long)]
+        commit: bool,
+        /// Explicitly replace an existing pin.
         #[arg(long)]
         update_pin: bool,
     },
-    /// List, clean or remove the engine checkouts on this computer.
+    /// Install, list, clean or remove the engines on this computer.
     Engines(engines::Options),
     /// Run a fixed-step replay with assertions.
     Test {
@@ -329,6 +332,7 @@ pub fn main() -> Result<()> {
     }
     if let Command::Link {
         engine_path,
+        commit,
         update_pin,
     } = &args.command
     {
@@ -336,6 +340,7 @@ pub fn main() -> Result<()> {
         let result = toolchain::link_project(
             &workspace.0,
             engine_path.as_deref(),
+            *commit,
             *update_pin,
             args.allow_engine_override,
             &std::env::current_exe()?,

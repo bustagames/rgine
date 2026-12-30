@@ -142,8 +142,38 @@ impl HudDocument {
     /// Draw with more fonts than the bundled ones.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn with_fonts(mut self, fonts: Arc<crate::ui_shape::FontSet>) -> Self {
-        self.fonts = Some(fonts);
+        self.set_fonts(fonts);
         self
+    }
+
+    /// Whether texts of the document can show the project's icons. Attributes
+    /// that only the engine's canvas supports rule that out.
+    pub fn shows_icons(&self, icons: &BTreeMap<String, rgine_runtime::TextIcon>) -> bool {
+        !icons.is_empty()
+            && !["data-opacity", "data-reference", "data-shift"]
+                .iter()
+                .any(|name| self.uses(name))
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn set_fonts(&mut self, fonts: Arc<crate::ui_shape::FontSet>) {
+        if (self.fonts.as_ref()).is_some_and(|current| Arc::ptr_eq(current, &fonts)) {
+            return;
+        }
+        let icons = fonts.icons.is_some();
+        self.fonts = Some(fonts);
+        if let Some(flow) = &mut self.flow {
+            flow.forget();
+        } else if icons {
+            // Fails for the attributes of a canvas HUD, whose texts have no icons.
+            self.flow = crate::ui_flow::Flow::new(&self.children).ok();
+        }
+    }
+
+    /// Whether the document shows the names of languages.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn names_languages(&self) -> bool {
+        !self.locales().is_empty()
     }
 
     /// Whether it has elements that change what the keyboard does.
@@ -172,7 +202,6 @@ impl HudDocument {
     }
 
     /// Whether an element has the attribute.
-    #[cfg(not(target_arch = "wasm32"))]
     pub fn uses(&self, attribute: &str) -> bool {
         fn any(nodes: &[HudMarkupNode], attribute: &str) -> bool {
             nodes.iter().any(|node| {
@@ -1108,7 +1137,7 @@ pub fn session_layout(game: &Session) -> Result<Option<HudLayout>> {
         .payload(&id)
         .with_context(|| format!("HUD asset {id} is not resident"))?;
     let region = game.play_region(game.surface_viewport());
-    let fonts = crate::ui_shape::FontSet::of_project(&game.project)?;
+    let fonts = crate::ui_shape::FontSet::of_project(&game.project, &game.frame.locale)?;
     HudDocument::parse(bytes, &manifest.actions)?
         .with_fonts(fonts)
         .layout_localized(
@@ -1300,24 +1329,27 @@ pub fn check_project(project: &Project) -> Result<()> {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn native_warnings(project: &Project) -> Result<Vec<String>> {
     let mut warnings = Vec::new();
-    let fonts = crate::ui_shape::FontSet::of_project(project)?;
-    let check = |place: &str, text: &str| {
+    let mut packs = crate::font_pack::ProjectFonts::open(project)?;
+    let mut check = |place: &str, locale: &str, text: &str| {
+        let fonts = packs.select(project, locale, true)?;
         let missing: BTreeSet<char> = text
             .chars()
             .filter(|character| {
                 !character.is_control()
                     && !character.is_whitespace()
                     && !crate::ui_font::needs_shaping(*character)
-                    && !fonts.has(*character)
+                    && !fonts.shows(*character)
             })
             .collect();
         let missing: String = missing.into_iter().take(20).collect();
-        (!missing.is_empty()).then(|| {
+        anyhow::Ok((!missing.is_empty()).then(|| {
             format!(
                 "{place}: native players have no font for {missing}. Name one in localization.fonts"
             )
-        })
+        }))
     };
+    let localization = project.manifest.localization.as_ref();
+    let default = localization.map_or("", |localization| &localization.default);
     for (tag, locale) in project
         .manifest
         .localization
@@ -1325,7 +1357,7 @@ pub fn native_warnings(project: &Project) -> Result<Vec<String>> {
         .flat_map(|l| &l.locales)
     {
         let texts: String = locale.messages.values().map(String::as_str).collect();
-        warnings.extend(check(&format!("game.toml: locale {tag}"), &texts));
+        warnings.extend(check(&format!("game.toml: locale {tag}"), tag, &texts)?);
     }
     for scene in project.scenes.keys() {
         let Some(asset) = project.manifest.assets.get(&format!("ui-{scene}")) else {
@@ -1333,7 +1365,7 @@ pub fn native_warnings(project: &Project) -> Result<Vec<String>> {
         };
         let bytes = project.sources.get(&asset.path).context("missing HUD")?;
         let document = HudDocument::parse(bytes, &project.manifest.actions)?;
-        warnings.extend(check(&asset.path, &document.text()));
+        warnings.extend(check(&asset.path, default, &document.text())?);
         let problems = document.unsupported_css();
         let warn = |problem| format!("{}: native players ignore {problem}", asset.path);
         warnings.extend(problems.into_iter().map(warn));

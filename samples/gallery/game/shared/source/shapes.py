@@ -5,6 +5,13 @@ import struct
 
 GAME = Path(__file__).resolve().parents[2]
 
+# How a scene draws the low-poly coin of coin.py: "graphics" goes to the scene and
+# "mesh_materials" to each entity. The picture also glows a little, so that a coin
+# stands out from the ground in every light.
+COIN_GRAPHICS = {"surfaces": {"coin": {"base_color_texture": "coin-face", "roughness": .4, "metallic": .2,
+                                       "emissive_texture": "coin-face", "emissive": [.3, .3, .3]}}}
+COIN_MATERIALS = {"1": "coin"}
+
 
 def linear(code):
     return tuple(((v / 255 + .055) / 1.055) ** 2.4 if v > 10 else v / 255 / 12.92

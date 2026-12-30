@@ -17,12 +17,20 @@ const visits={
     8:{keys:[["w",420]],score:/^Lap 1 \/ \d · \d\w\w · Coins \d+ · 0:0[2-6]/},
     9:{keys:[["d",32],[" ",12],[" ",12],[" ",30]],score:/^Level 1 · \d+% · HP \d/},
 };
+// How many screen pixels one texel covers in the first scene of each game.
+const view={width:768,height:672};
+const scenes=["cloudstep/scenes/jump","cargo-cove/scenes/push","prism-rush/scenes/aim","twin-posts/scenes/command",
+    "pine-circuit/scenes/drive","foxglove/scenes/quest","sky-steps/scenes/leap","mesa-karts/scenes/kart","grove-quest/scenes/grove"];
+const scales=await Promise.all(scenes.map(async scene=>{
+    const {width,height}=JSON.parse(await readFile(`samples/gallery/game/${scene}.json`)).view_style;
+    return Math.floor(Math.min(view.width/width,view.height/height));
+}));
 const {server,base} = process.argv[2].startsWith("http:") ? {base:process.argv[2]} : await hostBuild(process.argv[2]);
 let browser;
 try {
     browser = await launchChrome();
     for (const mode of ["default","webgl2"]) {
-        const page = await browser.newPage({viewport:{width:768,height:672},hasTouch:true});
+        const page = await browser.newPage({viewport:view,hasTouch:true});
         page.setDefaultTimeout(6000 * patience);
         const errors=[];
         page.on("pageerror",error=>errors.push(String(error)));
@@ -59,22 +67,24 @@ try {
         const shot=async label=>{
             await page.screenshot({path:captures+"/"+mode+"-"+label+".png"});
             if(typeof label!=="number")return;
-            // The centre strip excludes the rest of the CSS HUD. Every 3x3 block should be one texel.
+            // The centre strip excludes the rest of the CSS HUD. Every whole block in it should be one texel.
             const png=await page.screenshot({style:".note,.cross{display:none!important}"});
-            const stats=await page.evaluate(async ({png,label})=>{
+            const stats=await page.evaluate(async ({png,label,scale})=>{
                 const bitmap=await createImageBitmap(new Blob([png],{type:"image/png"}));
                 const ctx=new OffscreenCanvas(bitmap.width,bitmap.height).getContext("2d");
                 ctx.drawImage(bitmap,0,0);
                 const data=new Uint32Array(ctx.getImageData(153,153,462,345).data.buffer);
                 window.lastShot=data;
                 let mixed=0;
-                for(let y=0;y<345;y+=3)for(let x=0;x<462;x+=3){
+                // The strip starts at pixel 153, which can be inside a texel.
+                const first=(scale-153%scale)%scale,last=scale-1;
+                for(let y=first;y+last<345;y+=scale)for(let x=first;x+last<462;x+=scale){
                     const i=y*462+x;
-                    if(data[i]!==data[i+2]||data[i]!==data[i+924])mixed++;
+                    if(data[i]!==data[i+last]||data[i]!==data[i+last*462])mixed++;
                 }
                 const point={7:[370,395],8:[383,440],9:[385,312]}[label];
                 return {mixed,colors:new Set(data).size,rgb:point&&[...ctx.getImageData(...point,1,1).data]};
-            },{png:new Uint8Array(png),label});
+            },{png:new Uint8Array(png),label,scale:scales[label-1]});
             assert(stats.colors>=6,"empty stage "+label);
             if(label!==3)assert.equal(stats.mixed,0,"pixel grid stage "+label);
             const color=stats.rgb;

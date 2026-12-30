@@ -1,30 +1,38 @@
 # Assets from other authors
 
-The robots, guns, items, doors and wall panels of this sample come from free
-model packs. Their pages release them under
+The robots, guns, items, doors, columns, screens and metal panels of this sample
+come from free packs. Their pages release them under
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), which allows
 copies, changes and commercial use without credit. The pages were read on
-2026-12-29, the day of the downloads. We credit the authors anyway.
+2026-12-29 and 2026-12-30, the days of the downloads. We credit the authors anyway.
 
-| Pack | Author | License | Use here |
-| --- | --- | --- | --- |
-| [Animated Mech Pack](https://opengameart.org/content/animated-mech-pack) | Quaternius | CC0 1.0 | Gunners and brutes |
-| [Sci-Fi Essentials Kit](https://opengameart.org/content/sci-fi-essentials-kit) | Quaternius | CC0 1.0 | Hounds, ammunition and key cards |
-| [Blaster Kit](https://opengameart.org/content/blaster-kit) | Kenney | CC0 1.0 | The three guns, in the hand and on the floor |
-| [LowPoly Modular Sci-Fi Environments](https://opengameart.org/content/lowpoly-modular-sci-fi-environments) | Quaternius | CC0 1.0 | Doors and wall panels |
+| Pack | Author | Use here |
+| --- | --- | --- |
+| [40 free metal textures from mtc-sets](https://opengameart.org/content/40-free-metal-textures-from-mtc-sets) | rubberduck | Walls, floors, ceilings and pipe ducts of every area |
+| [Animated Mech Pack](https://opengameart.org/content/animated-mech-pack) | Quaternius | Gunners and brutes, with their textures |
+| [Sci-Fi Essentials Kit](https://opengameart.org/content/sci-fi-essentials-kit) | Quaternius | Hounds with their texture, supplies and key cards |
+| [Modular Sci-Fi MegaKit](https://opengameart.org/content/modular-sci-fi-megakit) | Quaternius | Doors |
+| [LowPoly Modular Sci-Fi Environments](https://opengameart.org/content/lowpoly-modular-sci-fi-environments) | Quaternius | Columns and screens |
+| [Fat Demon](https://opengameart.org/content/fat-demon) | Lucian Pavel | The horns of the brutes |
+| [Blaster Kit](https://opengameart.org/content/blaster-kit) | Kenney | The three guns, in the hand and on the floor |
 
-The engine draws these meshes with one colour per triangle. The importers take
-that colour from the texture of the pack, reduce the number of triangles and
-save each pose of an animation as its own mesh.
+- [surfaces.py](source/surfaces.py) puts the metal panels and the textures of the
+  enemies into one atlas. It paints the armour of each enemy in new colours: violet
+  for the brute, green for the gunner and red for the hound. The seams, dirt and rust
+  of the textures stay.
+- [import_models.py](source/import_models.py) reduces the number of triangles of the
+  robots, guns and items and saves each pose as its own mesh. The robots keep their
+  texture coordinates. The rest gets one colour per triangle.
+- [import_doors.py](source/import_doors.py) joins a frame and two leaves into the door
+  and takes a picture of its front, where surfaces.py paints the stripes for each key.
+- [slim_pieces.py](source/slim_pieces.py) writes the reduced columns and screens in
+  `source/models/`.
 
-- [import_models.py](source/import_models.py) reads the first three packs. The
-  downloads are too large for this repository, so it takes their folders.
-- [slim_pieces.py](source/slim_pieces.py) wrote the reduced pieces in
-  `source/models/` from the fourth.
+The downloads are too large for this repository, so the scripts take the
+folders that hold them.
 
 ## Made for this sample
 
-- [level.py](source/level.py) lays out the level, its floors, ceilings, lamps
-  and baked light.
-- [placeholders.py](source/placeholders.py) draws the health and armour items,
-  the lift gate, the shots and the bursts.
+- [level.py](source/level.py) lays out the level, its lamps and its baked light.
+- [placeholders.py](source/placeholders.py) lays that picture over the doors and
+  draws the lift gate, the shots and the bursts.

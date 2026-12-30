@@ -12,7 +12,7 @@
   "asset": "music-quest",
   "gain": 0.17
  },
- "required": ["ui-quest", "pop", "clear", "splat", "oops", "coin-sound", "light-sound", "door", "shot", "boom", "wood", "swing", "key-ring"],
+ "required": ["ui-quest", "pop", "clear", "splat", "oops", "coin-sound", "light-sound", "door", "throw", "boom", "wood", "swing", "key-ring"],
  "fixed_camera": true,
  "data": {
   "mode": "quest",

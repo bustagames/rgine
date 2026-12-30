@@ -12,7 +12,7 @@
   "asset": "music-aim",
   "gain": 0.17
  },
- "required": ["ui-aim-3", "pop", "clear", "zap", "shot", "splat", "boom", "oops", "door", "light-sound", "awaken", "shatter"],
+ "required": ["ui-aim-3", "pop", "clear", "zap", "throw", "splat", "boom", "oops", "door", "light-sound", "awaken", "shatter"],
  "fixed_camera": false,
  "spawn": [10.5, 0.9, 31.5],
  "move_speed": 6.6,

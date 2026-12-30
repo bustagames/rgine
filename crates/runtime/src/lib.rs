@@ -61,6 +61,7 @@ mod services;
 mod session;
 mod spatial_audio;
 mod sprite;
+mod text_icon;
 mod tier;
 mod tilemap;
 mod walk_grid;
@@ -142,6 +143,7 @@ pub use services::{
 pub use session::*;
 pub use spatial_audio::{SpatialSound, SpatialVoice};
 pub use sprite::{Sprite, StyledSprite};
+pub use text_icon::{MAX_TEXT_ICON_SIZE, TextIcon};
 pub use tier::{Tier, TierRange};
 pub use tilemap::{TileChunk, TileEdit, TileLayer, TilePhase, Tilemap, TilemapState};
 pub use walk_grid::WalkGrid;

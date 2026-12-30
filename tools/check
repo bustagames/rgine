@@ -8,6 +8,7 @@ python3 tools/check-samples.py
 python3 tools/check-origins.py
 python3 tools/test-test-suite.py
 python3 tools/test-build-times.py
+python3 tools/test-release-version.py
 tools/cargo fmt --all --check
 python3 tools/licenses.py
 tools/cargo clippy --locked --workspace --all-targets -- -D warnings

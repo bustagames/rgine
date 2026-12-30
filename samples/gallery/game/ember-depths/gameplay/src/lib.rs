@@ -399,9 +399,9 @@ fn take(s: &mut Value, item: &str) -> String {
             s["armor"] = json!((i(&s["armor"]) + 50).min(100));
             "+50 armour".into()
         }
-        "bolts" => {
+        "bullets" => {
             s["ammo"][0] = json!((i(&s["ammo"][0]) + 50).min(200));
-            "+50 bolts".into()
+            "+50 bullets".into()
         }
         "shells" => {
             s["ammo"][1] = json!((i(&s["ammo"][1]) + 12).min(50));
@@ -465,7 +465,7 @@ impl GameModuleV1 for EmberDepths {
             let data = input.data.as_deref().unwrap_or(&Value::Null);
             s = json!({"saves":saves,"best":best,"clock":0,"dice":77,"rows":data["rows"],
                 "health":100,"armor":0,"ammo":[100,0,0],"owned":[true,false,false],"gun":0,
-                "cooldown":0,"kick":0,"keys":[],"kills":0,"foes":[],"shots":[],"bolts":[],
+                "cooldown":0,"kick":0,"keys":[],"kills":0,"foes":[],"shots":[],"balls":[],
                 "booms":[],"blood":[],"taken":[],"opened":{},"pain":0,"noise":0,"lift":0,
                 "field":[],"fresh":[],"queue":[],"head":0,"root":-1,
                 "notice":"Find three keys and reach the lift","noticeEnd":240,
@@ -534,9 +534,9 @@ impl GameModuleV1 for EmberDepths {
                     s["noise"] = json!(20);
                     if gun == 0 {
                         s["cooldown"] = json!(9);
-                        s["cue"] = json!("bolt-fire");
+                        s["cue"] = json!("revolver-fire");
                         if strike(&mut s, from, ray, 14) {
-                            s["cue"] = json!("bolt-hit");
+                            s["cue"] = json!("bullet-hit");
                         }
                     } else if gun == 1 {
                         s["cooldown"] = json!(42);
@@ -553,14 +553,14 @@ impl GameModuleV1 for EmberDepths {
                         }
                     } else {
                         s["cooldown"] = json!(24);
-                        s["cue"] = json!("zap");
-                        s["bolts"].as_array_mut().expect("bolts").push(
+                        s["cue"] = json!("hand-cannon");
+                        s["balls"].as_array_mut().expect("balls").push(
                             json!({"x":from[0]+ray[0]*0.6,
                             "y":from[1]-0.15+ray[1]*0.6,"z":from[2]+ray[2]*0.6,
                             "dx":ray[0]*0.5,"dy":ray[1]*0.5,"dz":ray[2]*0.5}),
                         );
-                        if seq(&s["bolts"]).len() > 6 {
-                            s["bolts"].as_array_mut().expect("bolts").remove(0);
+                        if seq(&s["balls"]).len() > 6 {
+                            s["balls"].as_array_mut().expect("balls").remove(0);
                         }
                     }
                 }
@@ -599,43 +599,43 @@ impl GameModuleV1 for EmberDepths {
             }
             s["shots"] = json!(flying);
             let mut sent = Vec::new();
-            let bolts = s["bolts"].clone();
-            for bolt in seq(&bolts) {
-                let mut bolt = bolt.clone();
+            let balls = s["balls"].clone();
+            for ball in seq(&balls) {
+                let mut ball = ball.clone();
                 for axis in ["x", "y", "z"] {
                     let delta = match axis {
                         "x" => "dx",
                         "y" => "dy",
                         _ => "dz",
                     };
-                    bolt[axis] = json!(n(&bolt[axis]) + n(&bolt[delta]));
+                    ball[axis] = json!(n(&ball[axis]) + n(&ball[delta]));
                 }
-                let mut burst = n(&bolt["y"]) < 0.1
-                    || n(&bolt["y"]) > 3.9
-                    || solid(&s["rows"], n(&bolt["x"]), n(&bolt["z"]));
+                let mut burst = n(&ball["y"]) < 0.1
+                    || n(&ball["y"]) > 3.9
+                    || solid(&s["rows"], n(&ball["x"]), n(&ball["z"]));
                 if burst {
-                    bolt["x"] = json!(n(&bolt["x"]) - n(&bolt["dx"]));
-                    bolt["z"] = json!(n(&bolt["z"]) - n(&bolt["dz"]));
+                    ball["x"] = json!(n(&ball["x"]) - n(&ball["dx"]));
+                    ball["z"] = json!(n(&ball["z"]) - n(&ball["dz"]));
                 }
                 for foe in seq(&s["foes"]) {
                     let size = foe_kind(name(&foe["kind"]));
-                    let a = n(&foe["x"]) - n(&bolt["x"]);
-                    let b = n(&foe["z"]) - n(&bolt["z"]);
+                    let a = n(&foe["x"]) - n(&ball["x"]);
+                    let b = n(&foe["z"]) - n(&ball["z"]);
                     if i(&foe["health"]) > 0
                         && a * a + b * b < (size[0] + 0.25).powi(2)
-                        && n(&bolt["y"]) < size[1]
+                        && n(&ball["y"]) < size[1]
                     {
                         burst = true;
                     }
                 }
                 if burst {
-                    explode(&mut s, n(&bolt["x"]), n(&bolt["y"]), n(&bolt["z"]));
+                    explode(&mut s, n(&ball["x"]), n(&ball["y"]), n(&ball["z"]));
                     s["cue"] = json!("boom");
                 } else {
-                    sent.push(bolt);
+                    sent.push(ball);
                 }
             }
-            s["bolts"] = json!(sent);
+            s["balls"] = json!(sent);
             for (index, item) in seq(&level["items"]).iter().enumerate() {
                 if yes(&s["taken"][index]) {
                     continue;
@@ -751,7 +751,7 @@ fn present(
             );
         }
     }
-    for (key, prefix, limit) in [("shots", "shot", 20), ("bolts", "plasma", 6)] {
+    for (key, prefix, limit) in [("shots", "shot", 20), ("balls", "plasma", 6)] {
         for index in 0..limit {
             let id = format!("{prefix}-{index}");
             s["hidden"][&id] = json!(index >= seq(&s[key]).len());
@@ -832,7 +832,10 @@ fn present(
     let ahead = 0.37 - i(&s["kick"]) as f64 * 0.007;
     let side = 0.13 + sway;
     let down = 0.14 + sway.abs();
-    for (index, id) in ["gun-bolt", "gun-scatter", "gun-plasma"].iter().enumerate() {
+    for (index, id) in ["gun-pistol", "gun-scatter", "gun-plasma"]
+        .iter()
+        .enumerate()
+    {
         s["hidden"][*id] = json!(index != i(&s["gun"]) as usize || yes(&s["dead"]));
         if index == i(&s["gun"]) as usize {
             poses.insert(
@@ -863,7 +866,7 @@ fn present(
     s["red"] = json!(i(&s["pain"]) > 0);
     s["armorText"] = json!(i(&s["armor"]).to_string());
     s["ammoText"] = json!(i(&s["ammo"][i(&s["gun"]) as usize]).to_string());
-    s["gunText"] = json!(["Bolt gun", "Scatter gun", "Plasma gun"][i(&s["gun"]) as usize]);
+    s["gunText"] = json!(["Pistol", "Scatter gun", "Plasma gun"][i(&s["gun"]) as usize]);
     s["keyBlue"] = json!(contains(&s["keys"], "blue"));
     s["keyGold"] = json!(contains(&s["keys"], "gold"));
     s["keyRed"] = json!(contains(&s["keys"], "red"));

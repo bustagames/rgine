@@ -15,7 +15,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 import zipfile
 
-from project import CLI, ProjectCase, ROOT, solid_png
+from project import CLI, ProjectCase, ROOT, png, png_rows, solid_png
 
 
 class Distribution(ProjectCase):
@@ -987,13 +987,20 @@ greeting = "Pret"
         self.assertEqual(self.packed_shaders(), set())
 
     def test_m2_37_packages_get_the_fonts_of_their_texts(self):
-        base = self.manifest
+        base = self.manifest + '\n[assets.ui-stage]\npath = "hud.html"\n'
+        self.scene["required"] = ["ui-stage"]
 
-        def packed(target, message):
+        def packed(target, message, characters=""):
             self.manifest = base + ("\n[localization]\ndefault = 'ja'\nfallback = 'ja'\n"
                                     "[localization.locales.ja]\ndirection = 'ltr'\n"
-                                    f"messages = {{ title = '{message}' }}\n")
+                                    f"characters = ['{characters}']\n"
+                                    f"messages = {{ title = '{message}' }}\n"
+                                    "[localization.locales.en]\ndirection = 'ltr'\n"
+                                    "messages = { title = 'Ready' }\n")
             self.write()
+            (self.root / "hud.html").write_text(
+                "<p data-l10n='title'></p><button data-locale='ja'>\u65e5\u672c\u8a9e</button>",
+                encoding="utf8")
             report = self.invoke("cook", "--target", target)
             index = json.loads(Path(report["index"]).read_text())
             files = [path for path in index["files"] if path.startswith("rgine/fonts/")]
@@ -1001,12 +1008,20 @@ greeting = "Pret"
             self.assertEqual(sorted(files), [f"rgine/fonts/{name}" for name in sorted(fonts)])
             return fonts
 
-        self.assertEqual(packed("linux", "Ready"), {})
+        # A language whose letters the others share has no pack of its own.
+        plain = packed("linux", "Ready")
+        self.assertEqual(sorted(plain), ["names", "shared"])
         fonts = packed("linux", "\u30dd\u30b1\u30c3\u30c8")
-        self.assertEqual(list(fonts), ["0-NotoSansJP-Regular.otf"])
-        self.assertLess(sum(fonts.values()), 10_000)
-        # Its joining rules need the whole font.
-        self.assertGreater(sum(packed("android", "\u0645\u0631\u062d\u0628\u0627").values()), 100_000)
+        self.assertEqual(sorted(fonts), ["locale-ja", "names", "shared"])
+        self.assertEqual(fonts["names"], plain["names"])
+        self.assertLess(fonts["names"], 20_000)
+        self.assertLess(fonts["locale-ja"], 25_000)
+        # Texts from elsewhere can need characters that no file has.
+        more = packed("linux", "\u30dd\u30b1\u30c3\u30c8", "U+3041-3096")
+        self.assertGreater(more["locale-ja"], fonts["locale-ja"] + 100_000)
+        # The joining rules and every form of the letters come with a small font.
+        arabic = packed("android", "\u0645\u0631\u062d\u0628\u0627")
+        self.assertLess(arabic["locale-ja"], 60_000)
         # Browsers bring their own fonts.
         self.assertEqual(packed("web", "\u30dd\u30b1\u30c3\u30c8"), {})
 
@@ -1026,7 +1041,49 @@ greeting = "Pret"
         shutil.copy(ROOT / "assets/fonts/NotoSansJP-Regular.otf", self.root / "fonts/own.otf")
         self.write()
         self.assertEqual(self.invoke("validate")["warnings"], [])
-        self.assertEqual(list(self.invoke("cook", "--target", "linux")["fonts"]), ["0-own.otf"])
+        fonts = self.invoke("cook", "--target", "linux")["fonts"]
+        self.assertEqual(sorted(fonts), ["locale-en", "shared"])
+
+    def test_m2_37_texts_show_icons(self):
+        self.manifest += """
+[assets.ui-stage]
+path = "hud.html"
+[icons.coin]
+path = "coin.png"
+character = "\U0001fa99"
+label = "Coins"
+before = 0.25
+[icons.bar]
+path = "bar.png"
+height = 2
+raise = -0.5
+[localization]
+default = "en"
+fallback = "en"
+[localization.locales.en]
+direction = "ltr"
+messages = { price = "Buy the brass lantern for 250:coin: and 3:bar: now" }
+"""
+        self.scene["required"] = ["ui-stage"]
+        self.write()
+        (self.root / "coin.png").write_bytes(solid_png(255, 0, 0, 16))
+        (self.root / "bar.png").write_bytes(png(8, 32, bytes((0, 255, 0, 255)) * 256))
+        (self.root / "hud.html").write_text(
+            "<style>main{display:block;background:#000;color:#fff;font-size:40px}p{margin:0}"
+            ".message{width:240px;font-size:20px}</style>"
+            "<p class='authored'>:coin:12\U0001fa99 at 10:20:30 :unknown:</p>"
+            "<p class='message' data-l10n='price'></p>", encoding="utf8")
+        output = self.root / ".rgine/captures/icons.png"
+        self.invoke("capture", "--output", output)
+        width, _, rows = png_rows(output.read_bytes())
+        red = bytes((255, 0, 0, 255))
+        line = next(row for row in rows if any(row[x * 4:x * 4 + 4] == red for x in range(80)))
+        columns = [x for x in range(width) if line[x * 4:x * 4 + 4] == red]
+        # A quarter of 40 pixels before each of two icons that are as wide as tall.
+        self.assertEqual(columns[:40], list(range(10, 50)))
+        self.assertEqual(len(columns), 80)
+        self.assertEqual(sorted(self.invoke("cook", "--target", "linux")["fonts"]), ["icons", "shared"])
+        subprocess.run(["node", "tools/test-text-icons.mjs", self.root], cwd=ROOT, check=True, timeout=90)
 
     def test_m2_34_pixel_package_has_no_realistic_shaders(self):
         # The longest line found in only one shader identifies it in a package file.

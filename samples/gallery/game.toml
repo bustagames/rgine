@@ -1002,9 +1002,11 @@ pilot-mote = { path = "game/verdant-walk/assets/textures/pilot-mote.png" }
 hop = { path = "game/shared/assets/audio/hop.wav" }
 boing = { path = "game/shared/assets/audio/boing.wav" }
 oops = { path = "game/shared/assets/audio/oops.wav" }
+coin-face = { path = "game/shared/assets/textures/coin-face.png" }
 coin-sound = { path = "game/shared/assets/audio/coin.wav" }
 light-sound = { path = "game/shared/assets/audio/light.wav" }
-shot = { path = "game/shared/assets/audio/shot.wav" }
+crossbow = { path = "game/shared/assets/audio/crossbow.wav" }
+throw = { path = "game/shared/assets/audio/throw.wav" }
 wood = { path = "game/shared/assets/audio/wood.wav" }
 splat = { path = "game/shared/assets/audio/splat.wav" }
 blast = { path = "game/shared/assets/audio/blast.wav" }
@@ -1041,9 +1043,10 @@ brute-walk-7 = { path = "game/ember-depths/assets/models/brute-walk-7.rgm" }
 depths-door-blue = { path = "game/ember-depths/assets/models/depths-door-blue.rgm" }
 depths-door-gold = { path = "game/ember-depths/assets/models/depths-door-gold.rgm" }
 depths-door-red = { path = "game/ember-depths/assets/models/depths-door-red.rgm" }
+depths-surfaces = { path = "game/ember-depths/assets/textures/depths-surfaces.png" }
 depths-level = { path = "game/ember-depths/assets/models/depths-level.rgm" }
 depths-lift-gate = { path = "game/ember-depths/assets/models/depths-lift-gate.rgm" }
-gun-bolt = { path = "game/ember-depths/assets/models/gun-bolt.rgm" }
+gun-pistol = { path = "game/ember-depths/assets/models/gun-pistol.rgm" }
 gun-flash = { path = "game/ember-depths/assets/models/gun-flash.rgm" }
 gun-plasma = { path = "game/ember-depths/assets/models/gun-plasma.rgm" }
 gun-scatter = { path = "game/ember-depths/assets/models/gun-scatter.rgm" }
@@ -1078,7 +1081,7 @@ hound-walk-5 = { path = "game/ember-depths/assets/models/hound-walk-5.rgm" }
 hound-walk-6 = { path = "game/ember-depths/assets/models/hound-walk-6.rgm" }
 hound-walk-7 = { path = "game/ember-depths/assets/models/hound-walk-7.rgm" }
 item-armor = { path = "game/ember-depths/assets/models/item-armor.rgm" }
-item-bolts = { path = "game/ember-depths/assets/models/item-bolts.rgm" }
+item-bullets = { path = "game/ember-depths/assets/models/item-bullets.rgm" }
 item-cells = { path = "game/ember-depths/assets/models/item-cells.rgm" }
 item-health = { path = "game/ember-depths/assets/models/item-health.rgm" }
 item-key-blue = { path = "game/ember-depths/assets/models/item-key-blue.rgm" }
@@ -1485,9 +1488,10 @@ wick-one = { path = "game/lantern-isles/assets/audio/wick-one.wav" }
 wick-two = { path = "game/lantern-isles/assets/audio/wick-two.wav" }
 wick-three = { path = "game/lantern-isles/assets/audio/wick-three.wav" }
 key-ring = { path = "game/shared/assets/audio/key-ring.wav" }
-bolt-a = { path = "game/ember-depths/assets/audio/bolt-a.wav" }
-bolt-b = { path = "game/ember-depths/assets/audio/bolt-b.wav" }
-bolt-hit = { path = "game/ember-depths/assets/audio/bolt-hit.wav" }
+revolver-a = { path = "game/ember-depths/assets/audio/revolver-a.wav" }
+revolver-b = { path = "game/ember-depths/assets/audio/revolver-b.wav" }
+bullet-hit = { path = "game/ember-depths/assets/audio/bullet-hit.wav" }
+hand-cannon = { path = "game/ember-depths/assets/audio/hand-cannon.wav" }
 lift = { path = "game/ember-depths/assets/audio/lift.wav" }
 range-miss-a = { path = "game/target-run/assets/audio/range-miss-a.wav" }
 range-hit-a = { path = "game/target-run/assets/audio/range-hit-a.wav" }
@@ -1584,8 +1588,8 @@ clips = ["grass-a", "grass-b", "grass-c"]
 volume = [0.78, 0.86]
 pitch = [0.98, 1.02]
 
-[audio_cues.bolt-fire]
-clips = ["bolt-a", "bolt-b"]
+[audio_cues.revolver-fire]
+clips = ["revolver-a", "revolver-b"]
 volume = [0.78, 0.86]
 pitch = [0.98, 1.02]
 

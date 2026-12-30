@@ -19,6 +19,8 @@ const RADIAL: u32 = 2u;
 const IMAGE: u32 = 3u;
 const SHADOW: u32 = 4u;
 const GLYPH: u32 = 5u;
+const FIELD: u32 = 6u;
+const ICON: u32 = 7u;
 
 struct Shape {
     @location(0) matrix: vec4<f32>,
@@ -34,7 +36,8 @@ struct Shape {
     @location(6) border_color: vec4<f32>,
     // Start and direction, or centre and radii.
     @location(7) gradient: vec4<f32>,
-    // Corner radius, blur, gradient row and count of stops.
+    // Corner radius, blur, gradient row and count of stops. For a glyph field, its
+    // reach and how much its strokes grow, both in texels.
     @location(8) detail: vec4<f32>,
 }
 
@@ -62,7 +65,7 @@ fn vertex(@builtin(vertex_index) index: u32, shape: Shape) -> Fragment {
     ) + shape.place.xy;
     var output: Fragment;
     output.position = vec4<f32>(pixel / screen.size * vec2<f32>(2., -2.) + vec2<f32>(-1., 1.), 0., 1.);
-    output.point = select(point, shape.rect.xy + corner * shape.rect.zw, u32(shape.place.w + 0.5) == GLYPH);
+    output.point = select(point, shape.rect.xy + corner * shape.rect.zw, u32(shape.place.w + 0.5) >= GLYPH);
     output.look = shape.place.zw;
     output.rect = shape.rect;
     output.border = shape.border;
@@ -147,6 +150,49 @@ fn target_color(color: vec4<f32>) -> vec4<f32> {
     return vec4<f32>(linear * color.a, color.a);
 }
 
+// How much of the pixel a glyph covers, from the distances to its outline. Small text
+// has strokes thinner than a pixel, so each quarter of the pixel gets a sample.
+fn field_coverage(input: Fragment) -> f32 {
+    let size = vec2<f32>(textureDimensions(glyphs));
+    let across = dpdx(input.point);
+    let down = dpdy(input.point);
+    let texels = max(length(vec2<f32>(across.y, down.y)), 1e-4);
+    let low = input.rect.xy + 0.5;
+    let high = input.rect.xy + input.rect.zw - 0.5;
+    var total = 0.;
+    for (var index = 0; index < 4; index++) {
+        let place = vec2<f32>(f32(index & 1), f32(index >> 1u)) * 0.5 - 0.25;
+        let point = clamp(input.point + across * place.x + down * place.y, low, high);
+        let value = textureSampleLevel(glyphs, smooth_sampler, point / size, 0.).r;
+        let inside = (value * 255. - 128.) / 127. * input.detail.x + input.detail.y;
+        total += clamp(0.5 + inside / (texels * 0.5), 0., 1.);
+    }
+    return total * 0.25;
+}
+
+// The average of the texels under the pixel, premultiplied.
+fn icon_color(input: Fragment) -> vec4<f32> {
+    let low = input.rect.xy + 0.5;
+    let high = input.rect.xy + input.rect.zw - 0.5;
+    if input.detail.x > 0.5 {
+        return textureLoad(image, vec2<i32>(clamp(input.point, low, high)), 0);
+    }
+    let size = vec2<f32>(textureDimensions(image));
+    let across = dpdx(input.point);
+    let down = dpdy(input.point);
+    // Each sample covers two texels.
+    let count = i32(clamp(ceil(max(length(across), length(down)) * 0.5), 1., 8.));
+    var total = vec4<f32>(0.);
+    for (var y = 0; y < count; y++) {
+        for (var x = 0; x < count; x++) {
+            let place = (vec2<f32>(f32(x), f32(y)) + 0.5) / f32(count) - 0.5;
+            let point = clamp(input.point + across * place.x + down * place.y, low, high);
+            total += textureSampleLevel(image, smooth_sampler, point / size, 0.);
+        }
+    }
+    return total / f32(count * count);
+}
+
 @fragment
 fn fragment(input: Fragment) -> @location(0) vec4<f32> {
     let kind = u32(input.look.y + 0.5);
@@ -161,6 +207,12 @@ fn fragment(input: Fragment) -> @location(0) vec4<f32> {
         let size = vec2<f32>(textureDimensions(glyphs));
         let coverage = textureSampleLevel(glyphs, smooth_sampler, input.point / size, 0.).r;
         return target_color(premultiplied(input.color) * coverage * opacity);
+    }
+    if kind == FIELD {
+        return target_color(premultiplied(input.color) * field_coverage(input) * opacity);
+    }
+    if kind == ICON {
+        return target_color(icon_color(input) * opacity);
     }
     if kind == SHADOW {
         // `rect` is the shadow. `gradient` is the box, which hides it.

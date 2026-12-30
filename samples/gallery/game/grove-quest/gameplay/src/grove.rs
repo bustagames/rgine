@@ -379,7 +379,7 @@ pub(super) fn update(input: TickInputV1, mut state: Value) -> Result<TickOutputV
                             dx / far * 0.105,
                             dz / far * 0.105,
                         );
-                        sound = Some("shot");
+                        sound = Some("throw");
                     }
                 }
             } else if sees {

@@ -243,7 +243,7 @@ impl Failures {
                 log.important(Entry::Line(format!(
                     "Started {name}, build {}, engine {}, {PLATFORM}, Unix time {started}",
                     known(&build.build_id),
-                    known(&build.engine.commit)
+                    build.engine.name()
                 )));
                 if let Some(version) = &build.application_version {
                     log.important(Entry::Line(format!(

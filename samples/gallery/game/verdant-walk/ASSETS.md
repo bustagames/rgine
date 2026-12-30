@@ -31,9 +31,8 @@ sheet is one PNG with the library's opacity map as its alpha.
 - [generate.py](source/generate.py) builds every mesh, including the trees,
   birds, bees and hive.
 - [build_materials.py](source/build_materials.py) draws the flowers.
-- [audio.py](source/audio.py) synthesizes the bees, birds, wings and shore. It
-  makes the waterfall loop from `source/falls.wav`.
 
-The waterfall and the footsteps are CC0 recordings, listed in the
-[sound catalog](../../sounds.md#recordings). The music is Clear Waters by Kevin MacLeod,
+The sounds are cuts of free recordings, some under
+[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The
+[sound catalog](../../sounds.md#recordings) lists them. The music is Clear Waters by Kevin MacLeod,
 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

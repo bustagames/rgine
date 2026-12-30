@@ -268,7 +268,9 @@ impl BundlePlayer {
         seed: u32,
         read: impl Fn(blake3::Hash) -> Result<Arc<[u8]>> + Send + Sync + 'static,
     ) -> Result<Self> {
+        let read = Arc::new(read);
         let mut project = Project::bundle_documents(index, &mut |hash| read(hash))?;
+        project.files = Some(read.clone());
         project.defer_decoding();
         let (worker, jobs) = mpsc::sync_channel::<Job>(1);
         thread::Builder::new()
@@ -276,7 +278,7 @@ impl BundlePlayer {
             .spawn(move || {
                 while let Ok(job) = jobs.recv() {
                     let start = Instant::now();
-                    let result = job.run(&read).map(|batch| (batch, start.elapsed()));
+                    let result = job.run(&*read).map(|batch| (batch, start.elapsed()));
                     let _ = job.reply.send(result);
                 }
             })?;

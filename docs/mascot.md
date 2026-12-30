@@ -1,6 +1,6 @@
 # Mascot
 
-<img src="../assets/mascot/cat.png" width="240" alt="A white and gray low-poly cat with a blue collar, waving">
+<img src="../assets/mascot/cat-walk.png" width="240" alt="A white and gray low-poly cat with a blue collar, walking">
 
 Rgine's mascot is a white and gray cat. She represents the engine in its
 documentation, on its site and in its [sample games](../samples/gallery/README.md).
@@ -24,8 +24,8 @@ Keep the cap, the blaze, the gray tail and the blue collar in every version.
 
 ## Files
 
-- [cat.png](../assets/mascot/cat.png) is the picture for documents and pages. Its background is clear, and it works on light and dark pages.
-- [cat-walk.png](../assets/mascot/cat-walk.png) shows her walking, for the home page.
+- [cat-walk.png](../assets/mascot/cat-walk.png) is the main picture. The README, this page and the home page all use this file. Its background is clear, and it works on light and dark pages.
+- [cat.png](../assets/mascot/cat.png) shows her waving, as a second pose.
 - [cat-wave.rgm](../assets/mascot/cat-wave.rgm) and [cat-walk.rgm](../assets/mascot/cat-walk.rgm) are the same poses as engine models.
 
 All of them come from the cat of the samples. Rebuild them after her shape changes:

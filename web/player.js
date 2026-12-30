@@ -4,6 +4,7 @@ import {errorWindow} from "./errors.js";
 import {queuePointer, validateControls, virtualControls} from "./controls.js";
 import {soundMemory} from "./sounds.js";
 import {scaleHud, setUiScale} from "./ui-scale.js";
+import {addTextIcons, setText, setTextIcons} from "./text.js";
 import {followOrientation} from "./turn-hint.js";
 import {counter, hidePageLoading, pageLoading, phases} from "./loading.js";
 import {bundleFormat, fetchContent, plaintextAddress, prepare, preload, readBody, transfer} from "./stream.js";
@@ -94,7 +95,7 @@ function localizeHud(root, localization, selectedTag) {
         const key = element.dataset.l10n;
         const message = locale.messages[key] ?? fallback.messages[key];
         if (message === undefined) throw Error(`Missing localization key ${key} in ${tag} and fallback catalog`);
-        element.textContent = message;
+        setText(element, message);
     }
 }
 
@@ -168,7 +169,7 @@ const errors = errorWindow({
             details = [`${code}: ${message}`, `Occurrences: ${count}`, `Build: ${buildId} (${buildProfile})`,
                 ...(target ? [`Target: ${target}`] : []),
                 ...(applicationVersion ? [`Version: ${applicationVersion}${buildNumber ? ` (${buildNumber})` : ""}`] : []),
-                `Project: ${revision}`, `Engine: ${engine?.commit ?? "unknown"}`,
+                `Project: ${revision}`, `Engine: ${engine?.version ?? engine?.commit ?? "unknown"}`,
                 `Platform: web, ${navigator.userAgent}`,
                 ...host.position ? [host.position] : [], ...trace ? ["Stack:", trace] : []].join("\n");
         }
@@ -226,6 +227,7 @@ async function start() {
     let project = await (await fetchFile("project.json")).json();
     host.project = project;
     bundleFormat(project);
+    setTextIcons(project.icons);
     document.title = project.name;
     if (project.versionLabel) {
         const label = document.createElement("small");
@@ -937,6 +939,7 @@ async function start() {
                     throw Error(`The HUD of ${scene} uses data-opacity, data-reference or data-shift with markup or CSS the engine canvas does not support`);
                 }
                 if (hasPlayArea || game.ui_scale(1, 1) !== undefined) scaleHud(content);
+                addTextIcons(content);
                 hud.append(content);
             }
             showImages();
@@ -955,22 +958,21 @@ async function start() {
         if (document.pointerLockElement === canvas && !project.actions.includes("interact") &&
             !hud.querySelector("[data-look]:not([hidden])")?.getClientRects().length) document.exitPointerLock();
         for (const element of hud.querySelectorAll("[data-bind]")) {
-            const text = String(hudValue(element.dataset.bind) ?? "");
-            if (element.textContent !== text) element.textContent = text;
+            setText(element, hudValue(element.dataset.bind));
         }
         const diagnostic = frame.services?.diagnostics?.lastCallback;
         for (const element of hud.querySelectorAll("[data-service-diagnostic]")) {
             const text = diagnostic ? `${diagnostic.capability}: ${diagnostic.status} (${diagnostic.outcome}${diagnostic.reason ? ": " + diagnostic.reason : ""})` : "";
-            if (element.textContent !== text) element.textContent = text;
+            setText(element, text);
         }
         for (const element of hud.querySelectorAll("[data-prompt]")) {
             const text = game.input_prompt(Number(element.dataset.player ?? 1), element.dataset.prompt) ?? "";
-            if (element.textContent !== text) element.textContent = text;
+            setText(element, text);
         }
         inputMenu?.follow(!!hud.querySelector("[data-controls]") || game.hud_opens_controls());
         for (const element of hud.querySelectorAll("[data-presentation]")) {
             const text = frame.presentationCue?.text ?? "";
-            if (element.textContent !== text) element.textContent = text;
+            setText(element, text);
         }
     }
 

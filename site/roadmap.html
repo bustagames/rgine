@@ -21,30 +21,37 @@
   <main>
     <div class="wrap title">
       <h1>Roadmap</h1>
-      <p>What is in testing now, and what 1.0 will bring. For finished versions, see the <a href="changelog.html">changelog</a>.</p>
+      <p>What is in development now, and what comes next. For finished versions, see the <a href="changelog.html">changelog</a>.</p>
     </div>
     <section class="wrap" aria-label="Upcoming versions">
         <ol class="release-map">
-          <li class="release current" id="v04">
-            <div class="release-head"><span class="release-number">0.4</span><span class="release-state">In testing</span></div>
-            <div><h2>More testing for 0.4</h2><p>The features of 0.4 are in the <a href="changelog.html">changelog</a>. These checks are still open:</p>
-            <ul>
-              <li>Test on Windows, Linux, and Android and iOS devices.</li>
-              <li>Compare the new graphics in browsers with WebGPU and WebGL2.</li>
-              <li>Check that saves survive an update, and that games meet their speed and memory targets.</li>
-            </ul>
-            </div>
+          <li class="release current" id="v05">
+            <div class="release-head"><span class="release-number">0.5</span><span class="release-state">In development</span></div>
+            <div><h2>Free assets, languages and pinned versions</h2><p>The features of 0.5 are in the <a href="changelog.html">changelog</a>. These steps are left before its release:</p><ul>
+              <li>Test all the new features together in one build.</li>
+              <li>Fix the automatic checks that fail on Windows and in the browser.</li>
+              <li>Open the gallery with the new asset packs on Windows, an Android phone and an iPhone.</li>
+            </ul></div>
+          </li>
+          <li class="release" id="v06">
+            <div class="release-head"><span class="release-number">0.6</span><span class="release-state">Planned</span></div>
+            <div><h2>Cameras, in-world interfaces and characters</h2><ul>
+              <li>Smart cameras that follow and frame targets, avoid walls, move on rails, shake and blend from one to another.</li>
+              <li>Interfaces placed inside the 3D world, written with the same HTML and CSS as a HUD.</li>
+              <li>Animated characters imported from glTF, with their animation computed on the graphics card.</li>
+              <li>Compressed textures for phones and compressed music that plays as it loads.</li>
+            </ul></div>
           </li>
           <li class="release final-release" id="v10">
             <div class="release-head"><span class="release-number">1.0</span><span class="release-state">Planned</span></div>
-            <div><h2>A stable engine for finished games</h2><p>A dependable base with an upgrade policy, documented platform limits and migration guides. It ships when the <a href="https://github.com/bustagames/rgine/blob/main/docs/checklist.md">full checklist</a> is complete.</p></div>
+            <div><h2>A stable engine for finished games</h2><p>A dependable base with an upgrade policy, documented platform limits and migration guides. It ships after tests on Windows, Linux, and Android and iOS devices, when the <a href="https://github.com/bustagames/rgine/blob/main/docs/checklist.md">full checklist</a> is complete.</p></div>
           </li>
         </ol>
     </section>
     <section>
       <div class="wrap group">
         <h2>Later</h2>
-        <div><p>Online multiplayer, consoles, VR, and services such as Steam features and mobile ads will follow when a game built with Rgine needs them.</p></div>
+        <div><p>Pathfinding, advanced physics, cutscenes, fuller interface accessibility and downloadable content come after 0.6. Online multiplayer, consoles, VR, and services such as Steam features and mobile ads will follow when a game built with Rgine needs them.</p></div>
       </div>
     </section>
   </main>

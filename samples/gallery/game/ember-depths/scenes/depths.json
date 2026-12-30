@@ -8,11 +8,11 @@
  },
  "required": [
   "ui-depths",
-  "bolt-a",
-  "bolt-b",
-  "bolt-hit",
+  "revolver-a",
+  "revolver-b",
+  "bullet-hit",
   "blast",
-  "zap",
+  "hand-cannon",
   "boom",
   "splat",
   "oops",
@@ -34,6 +34,8 @@
   "gravity": 16.0
  },
  "min_horizontal_fov": 92,
+ "material_atlas": "depths-surfaces",
+ "material_mips": 4,
  "ambient": [
   0.05,
   0.03,
@@ -309,7 +311,7 @@
     ]
    },
    {
-    "kind": "bolts",
+    "kind": "bullets",
     "at": [
      10.5,
      25.5
@@ -323,7 +325,7 @@
     ]
    },
    {
-    "kind": "bolts",
+    "kind": "bullets",
     "at": [
      37.5,
      46.5
@@ -1653,7 +1655,7 @@
    ],
    "movable": true,
    "components": {
-    "asset": "item-bolts"
+    "asset": "item-bullets"
    }
   },
   {
@@ -1929,7 +1931,7 @@
    ],
    "movable": true,
    "components": {
-    "asset": "item-bolts"
+    "asset": "item-bullets"
    }
   },
   {
@@ -2297,7 +2299,7 @@
    }
   },
   {
-   "id": "gun-bolt",
+   "id": "gun-pistol",
    "position": [
     0,
     -9,
@@ -2305,7 +2307,7 @@
    ],
    "movable": true,
    "components": {
-    "asset": "gun-bolt"
+    "asset": "gun-pistol"
    }
   },
   {

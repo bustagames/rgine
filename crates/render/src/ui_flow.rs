@@ -4,6 +4,8 @@
 use anyhow::{Context, Result, ensure};
 use bytemuck::{Pod, Zeroable};
 use rgine_host::{
+    sdf::{EM, REACH},
+    text_icons::IconAtlas,
     ui_flow::{Fill, GradientLine, Paint, Shape, TextRun},
     ui_layout::HudRect,
     ui_shape::FontSet,
@@ -28,6 +30,10 @@ const RADIAL: f32 = 2.;
 const IMAGE: f32 = 3.;
 const SHADOW: f32 = 4.;
 const GLYPH: f32 = 5.;
+const FIELD: f32 = 6.;
+const ICON: f32 = 7.;
+/// How far italic letters lean to the right, for each pixel of height.
+const SLANT: f32 = 0.2;
 
 /// See `Shape` in ui_flow.wgsl.
 #[repr(C)]
@@ -59,6 +65,7 @@ struct Prepared {
     paint: Arc<Vec<Paint>>,
     instances: wgpu::Buffer,
     batches: Vec<Batch>,
+    icons: Option<Arc<IconAtlas>>,
 }
 
 pub(crate) struct FlowOverlay {
@@ -74,6 +81,8 @@ pub(crate) struct FlowOverlay {
     owner: (String, String),
     images: BTreeMap<ImageKey, wgpu::BindGroup>,
     image_bytes: u64,
+    /// The icons in `images` and their size.
+    icons: Option<(Arc<IconAtlas>, u64)>,
     prepared: Option<Prepared>,
 }
 
@@ -200,6 +209,7 @@ impl FlowOverlay {
             owner: Default::default(),
             images: BTreeMap::new(),
             image_bytes: 0,
+            icons: None,
             prepared: None,
         }
     }
@@ -207,13 +217,16 @@ impl FlowOverlay {
     /// Images, glyphs and gradients.
     pub(crate) fn gpu_bytes(&self) -> u64 {
         let shared = [&self.atlas.texture, &self.stops].map(crate::ui_image::bytes);
-        self.image_bytes + shared.iter().sum::<u64>()
+        self.image_bytes
+            + self.icons.as_ref().map_or(0, |(_, bytes)| *bytes)
+            + shared.iter().sum::<u64>()
     }
 
     /// Free the images and shapes of a HUD that no longer shows.
     pub(crate) fn release(&mut self) {
         self.images.clear();
         self.image_bytes = 0;
+        self.icons = None;
         self.prepared = None;
     }
 
@@ -232,6 +245,7 @@ impl FlowOverlay {
             self.owner = (game.project.revision.clone(), game.frame.scene.clone());
             self.images.clear();
             self.image_bytes = 0;
+            self.icons = None;
         }
         if self.extent != extent {
             let [width, height] = extent.map(|axis| axis as f32);
@@ -246,7 +260,15 @@ impl FlowOverlay {
         let prepared = self.prepared.as_ref().expect("the frame was prepared");
         for batch in &prepared.batches {
             let Some(key) = &batch.image else { continue };
-            if !self.images.contains_key(key) {
+            if key.0 == ICONS {
+                let icons = prepared.icons.as_ref().context("missing icons")?;
+                if !(self.icons.as_ref()).is_some_and(|(old, _)| Arc::ptr_eq(old, icons)) {
+                    let texture = icon_texture(device, queue, icons);
+                    let group = image_group(device, &self.pipeline, &texture, &self.samplers[0]);
+                    self.images.insert(key.clone(), group);
+                    self.icons = Some((Arc::clone(icons), crate::ui_image::bytes(&texture)));
+                }
+            } else if !self.images.contains_key(key) {
                 let game = game.context("HUD images need a running game")?;
                 let texture = crate::ui_image::texture(
                     (device, queue),
@@ -348,9 +370,36 @@ impl FlowOverlay {
                 usage: wgpu::BufferUsages::VERTEX,
             }),
             batches: list.batches,
+            icons: list.icons,
         });
         Ok(())
     }
+}
+
+/// The image of a batch that shows icons of a text.
+const ICONS: &str = "text icons";
+
+fn icon_texture(device: &wgpu::Device, queue: &wgpu::Queue, icons: &IconAtlas) -> wgpu::Texture {
+    let [width, height] = icons.size;
+    device.create_texture_with_data(
+        queue,
+        &wgpu::TextureDescriptor {
+            label: Some("HUD text icons"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        },
+        wgpu::util::TextureDataOrder::LayerMajor,
+        &icons.rgba,
+    )
 }
 
 fn stops_texture(device: &wgpu::Device, rows: u32) -> wgpu::Texture {
@@ -433,6 +482,7 @@ struct List {
     instances: Vec<Instance>,
     stops: Vec<[f32; 4]>,
     batches: Vec<Batch>,
+    icons: Option<Arc<IconAtlas>>,
     /// Where the next instances show.
     clip: Option<HudRect>,
 }
@@ -541,6 +591,21 @@ impl List {
                         },
                     );
                 }
+                Shape::Icon(shape) => {
+                    let icon = &shape.atlas.icons[shape.icon];
+                    let mut rect = shape.rect;
+                    // Whole pixels keep the edges sharp.
+                    (rect.x, rect.y) = (rect.x.round(), rect.y.round());
+                    self.icons = Some(Arc::clone(&shape.atlas));
+                    let instance = Instance {
+                        place: [e, f, item.opacity, ICON],
+                        area: rect.as_array(),
+                        rect: icon.area.map(|axis| axis as f32),
+                        detail: [f32::from(icon.look.pixelated), 0., 0., 0.],
+                        ..base
+                    };
+                    self.push(Some((ICONS.to_owned(), false)), instance);
+                }
                 Shape::Text(run) => {
                     if !self.text(run, base, atlas, queue)? {
                         return Ok(false);
@@ -569,40 +634,49 @@ impl List {
             for glyph in &run.glyphs {
                 let [x, y] = glyph.at;
                 let (x, y) = (x + offset[0], (y + offset[1]).round());
-                // Quarters of a pixel keep the authored spacing.
-                let quarter = (x * 4.).round();
-                let whole = (quarter / 4.).floor();
+                let font = glyph.face;
+                let blurred = sigma > 0.;
                 let key = GlyphKey {
-                    face: run.fonts.face(glyph.face).id,
+                    face: run.fonts.face(font).id,
                     index: glyph.index,
-                    size: run.size.to_bits(),
-                    bold: run.bold.to_bits(),
-                    italic: run.italic,
-                    phase: (quarter - whole * 4.) as u8,
-                    sigma: (sigma * 4.).round() as u16,
+                    blurred: blurred.then(|| Blurred {
+                        size: run.size.to_bits(),
+                        bold: run.bold.to_bits(),
+                        italic: run.italic,
+                        sigma: (sigma * 4.).round() as u16,
+                    }),
                 };
-                let Some(glyph) = atlas.glyph(key, &run.fonts, glyph.face, queue)? else {
+                let Some(glyph) = atlas.glyph(key, &run.fonts, font, queue)? else {
                     return Ok(false);
                 };
                 if glyph.size == [0; 2] {
                     continue;
                 }
                 let size = glyph.size.map(|axis| axis as f32);
-                self.push(
-                    None,
-                    Instance {
-                        place: [base.place[0], base.place[1], base.place[2], GLYPH],
-                        area: [
-                            whole + glyph.offset[0],
-                            y + glyph.offset[1],
-                            size[0],
-                            size[1],
-                        ],
-                        rect: [glyph.at[0] as f32, glyph.at[1] as f32, size[0], size[1]],
-                        color,
-                        ..base
-                    },
-                );
+                let mut instance = Instance {
+                    rect: [glyph.at[0] as f32, glyph.at[1] as f32, size[0], size[1]],
+                    color,
+                    ..base
+                };
+                let scale = if blurred { 1. } else { run.size / EM };
+                instance.place[3] = if blurred { GLYPH } else { FIELD };
+                instance.area = [
+                    x + glyph.offset[0] * scale,
+                    y + glyph.offset[1] * scale,
+                    size[0] * scale,
+                    size[1] * scale,
+                ];
+                if !blurred {
+                    // Horizontal strokes of a bold font grow less than its stems.
+                    instance.detail = [REACH as f32, run.bold * 0.4 / scale, 0., 0.];
+                    if run.italic {
+                        let [a, b, c, d] = base.matrix;
+                        instance.matrix = [a, b, c - SLANT * a, d - SLANT * b];
+                        instance.place[0] += SLANT * y * a;
+                        instance.place[1] += SLANT * y * b;
+                    }
+                }
+                self.push(None, instance);
             }
         }
         Ok(true)
@@ -630,12 +704,16 @@ struct GlyphKey {
     /// The font and the number of the glyph in it.
     face: u32,
     index: u16,
+    /// Soft shadows need the glyph at its size. Other text shares one field.
+    blurred: Option<Blurred>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct Blurred {
     size: u32,
     bold: u32,
     italic: bool,
-    /// Quarters of a pixel to the right.
-    phase: u8,
-    /// Quarters of a pixel of blur.
+    /// Quarters of a pixel.
     sigma: u16,
 }
 
@@ -647,7 +725,7 @@ struct Glyph {
     offset: [f32; 2],
 }
 
-/// Glyph coverage in rows of similar height.
+/// Glyph fields and blurred glyphs in rows of similar height.
 struct Atlas {
     texture: wgpu::Texture,
     glyphs: HashMap<GlyphKey, Glyph>,
@@ -711,7 +789,14 @@ impl Atlas {
         if let Some(glyph) = self.glyphs.get(&key) {
             return Ok(Some(*glyph));
         }
-        let (size, offset, coverage) = rasterize(key, &fonts.face(face).outlines);
+        let (size, offset, coverage) = match key.blurred {
+            Some(look) => rasterize(key.index, look, &fonts.face(face).outlines),
+            None => {
+                let field = fonts.field(face, key.index);
+                let offset = field.offset.map(|axis| axis as f32);
+                (field.size, offset, field.values)
+            }
+        };
         let mut glyph = Glyph {
             size,
             offset,
@@ -753,32 +838,31 @@ impl Atlas {
 
 /// Size, offset and coverage of a glyph. Bold and italic come from the
 /// regular outline, drawn at four times its size.
-fn rasterize(key: GlyphKey, font: &fontdue::Font) -> ([u32; 2], [f32; 2], Vec<u8>) {
+fn rasterize(index: u16, look: Blurred, font: &fontdue::Font) -> ([u32; 2], [f32; 2], Vec<u8>) {
     const FINE: i32 = 4;
-    const SLANT: f32 = 0.2;
-    let size = f32::from_bits(key.size);
-    let (metrics, mask) = font.rasterize_indexed(key.index, size * FINE as f32);
+    let size = f32::from_bits(look.size);
+    let (metrics, mask) = font.rasterize_indexed(index, size * FINE as f32);
     if metrics.width == 0 || metrics.height == 0 {
         return ([0; 2], [0.; 2], Vec::new());
     }
     let (width, height) = (metrics.width as i32, metrics.height as i32);
-    let bold = (f32::from_bits(key.bold) * FINE as f32).round() as i32;
+    let bold = (f32::from_bits(look.bold) * FINE as f32).round() as i32;
     // Horizontal strokes grow half as much.
     let tall = bold / 2;
     let top = -(metrics.ymin + height);
     let lean = |row: i32| {
-        if key.italic {
+        if look.italic {
             (-(top + row) as f32 * SLANT).round() as i32
         } else {
             0
         }
     };
-    let sigma = f32::from(key.sigma) / 4.;
+    let sigma = f32::from(look.sigma) / 4.;
     let margin = (3. * sigma).ceil() as i32 + PAD as i32;
     // Bounds in fine pixels, then in whole ones.
     let leans = [lean(-tall), lean(height)];
     // The extra width goes to both sides, because the spacing stays.
-    let start = metrics.xmin + i32::from(key.phase) - bold / 2;
+    let start = metrics.xmin - bold / 2;
     let left = start + leans[0].min(leans[1]);
     let right = start + width + bold + leans[0].max(leans[1]);
     let x0 = left.div_euclid(FINE) - margin;

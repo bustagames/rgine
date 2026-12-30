@@ -72,9 +72,14 @@ fn main() {
     });
 
     let (repository, commit, dirty_hash) = identity.unwrap_or_default();
-    // SemVer build metadata maps a version to its source without affecting precedence.
+    // Only the clean source of a release tag is an official version, with a plain number.
+    // Every other build names its commit, so that working trees stay distinguishable.
     let mut version = env::var("CARGO_PKG_VERSION").expect("package version");
-    if let Some(short) = commit.get(..7) {
+    let tag = format!("refs/tags/v{version}^{{commit}}");
+    let official = dirty_hash.is_empty()
+        && git_text(root, &["rev-parse", "--verify", "--quiet", &tag])
+            .is_some_and(|tagged| tagged == commit);
+    if !official && let Some(short) = commit.get(..7) {
         version.push_str(&format!("+{short}"));
         if !dirty_hash.is_empty() {
             version.push_str(".dirty");
@@ -137,11 +142,12 @@ fn track_git_metadata(root: &Path) {
             }
         }
     }
-    for key in ["HEAD", "index", "config", "packed-refs"] {
+    // The folder changes when a release tag arrives.
+    for key in ["HEAD", "index", "config", "packed-refs", "refs/tags"] {
         if let Some(path) = git_text(
             root,
             &["rev-parse", "--path-format=absolute", "--git-path", key],
-        ) && (key != "packed-refs" || Path::new(&path).exists())
+        ) && (!matches!(key, "packed-refs" | "refs/tags") || Path::new(&path).exists())
         {
             println!("cargo:rerun-if-changed={path}");
         }

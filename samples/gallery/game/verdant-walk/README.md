@@ -31,14 +31,13 @@ python3 source/scene.py
 python3 source/generate.py
 python3 source/scene.py
 python3 source/pilot.py
-python3 source/audio.py
 ```
 
-`build_materials.py` writes the surface maps, the sky and a 2048 × 1024 atlas for leaves, grass and flowers. `generate.py` builds the meshes and reads the positions of the trees from the scene. `scene.py` places the forest on the ground that `generate.py` defines, so it runs again after a change to the terrain. `audio.py` synthesizes the wildlife and cuts the waterfall loop.
+`build_materials.py` writes the surface maps, the sky and a 2048 × 1024 atlas for leaves, grass and flowers. `generate.py` builds the meshes and reads the positions of the trees from the scene. `scene.py` places the forest on the ground that `generate.py` defines, so it runs again after a change to the terrain. The sounds come from [sounds.py](../shared/source/sounds.py).
 
 ## Rendering scope
 
-The ground, bed, trail, rocks, bark and planks are sections of RGM3 meshes with colour and normal maps. Three tree shapes share their meshes among nine near trees and the forest behind them. Each has a wood mesh and a separate foliage mesh of 2,100 leaf sprays that move in the wind. Trees that look small on screen use 240 larger sprays. All of them cast shadows on the 2048 × 2048 sun depth map near the pond.
+The ground, bed, trail, rocks, bark and planks are sections of RGM3 meshes with colour and normal maps. Three tree shapes share their meshes among nine near trees and the forest behind them. Each has a wood mesh and a separate foliage mesh of 2,100 leaf sprays that move in the wind. Trees more than 18 m from the camera keep 700 of those sprays, enlarged in place, so the crown holds its outline when wood and leaves change together. All of them cast shadows on the 2048 × 2048 sun depth map near the pond.
 
 The lake is a [material of this sample](shaders/lake.wgsl). It reads the image behind the surface at a position shifted by the waves, so stones on the bed appear to move. Water absorbs red light first, so the bed turns green and then disappears with depth, which `generate.py` stores in the vertex colours. Moving light patterns fall on the shallow bed. The shader adds the scene's planar reflection by viewing angle. Change `[materials.lake.params]` in the gallery's [game.toml](../../game.toml) to compare clearer or murkier water. The [falls](shaders/falls.wgsl) and their [mist](shaders/mist.wgsl) are also materials of the sample.
 

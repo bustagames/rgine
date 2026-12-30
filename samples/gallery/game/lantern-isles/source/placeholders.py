@@ -206,7 +206,6 @@ def build():
     for lit in (False, True):
         save(lantern(lit), "lantern-on" if lit else "lantern-off")
         save(lighthouse(lit), "lighthouse-lit" if lit else "lighthouse")
-    save(Mesh().ball(0, 0, 0, .16, .25, .05, "ffc93c", 8, 6).box(0, -.3, 0, .04, .12, .04, "c98a2b"), "coin")
     spring = Mesh().round(0, 0, 0, [(0, .26), (.36, .2)], "fbe8cf", 8).round(0, .3, 0, [(0, .6), (.12, .58), (.24, .36), (.3, 0)], "ea5a78", 12)
     for i in range(6):
         spring.ball(math.cos(i * 1.047) * .38, .5, math.sin(i * 1.047) * .38, .09, .04, .09, "fff3e2", 6, 3)

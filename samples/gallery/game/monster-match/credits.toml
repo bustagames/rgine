@@ -1,0 +1,30 @@
+[[credit]]
+kind = "Music"
+author = "Kevin MacLeod"
+source = "incompetech.com"
+url = "https://incompetech.com"
+license = "CC-BY-4.0"
+works = ["Glitter Blast"]
+changes = "Cut to a loop, with the level adjusted"
+
+[[credit]]
+kind = "Sounds"
+author = "cogitollc"
+source = "OpenGameArt"
+url = "https://opengameart.org"
+license = "CC0-1.0"
+works = [
+  { title = "Pop sounds", url = "https://opengameart.org/content/pop-sounds" },
+]
+changes = "Cut to length, filtered and levelled"
+
+[[credit]]
+kind = "Sounds"
+author = "Versilian Studios"
+source = "VSCO 2 Community Edition"
+url = "https://github.com/sgossner/VSCO-2-CE"
+license = "CC0-1.0"
+works = [
+  { title = "VS Chamber Orchestra: Community Edition", url = "https://github.com/sgossner/VSCO-2-CE" },
+]
+changes = "Cut to length, filtered and levelled"

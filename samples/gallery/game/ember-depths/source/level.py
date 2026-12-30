@@ -1,6 +1,7 @@
 """Build the level mesh with its baked light, and the scene, from one text map.
 
-The wall panels are free models, listed in ../ASSETS.md."""
+The metal panels are free pictures, which surfaces.py puts into one atlas, and the
+columns and screens are free models. ../ASSETS.md lists them."""
 import json
 import math
 from pathlib import Path
@@ -11,11 +12,12 @@ HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE.parent / "shared/source"))
 from parts import normal as facing, part  # noqa: E402
 from shapes import Mesh, linear  # noqa: E402
+from surfaces import PLAIN, save, spot as atlas, trim  # noqa: E402
 
 # A cell is three metres wide. Walls are #. X, Y and Z are the blue, gold and
 # red doors, and x, y and z their keys. E is the lift and @ the start.
 # Enemies: g gunner, h hound, b brute. Weapons: S scatter gun, P plasma gun.
-# Supplies: H health, A armour, 1 bolts, 2 shells, 3 cells.
+# Supplies: H health, A armour, 1 bullets, 2 shot, 3 cells.
 MAP = """
 ############################
 #z.....b.####EE####.2...P..#
@@ -50,16 +52,16 @@ def wall(c, r):
 
 
 def zone(c, r):
-    """Each wing has its own stone and lamp colours."""
+    """Each wing has its own metal, lamps and accent colour."""
     if c in (13, 14) and r < 8 or 11 < c < 16 and r < 4:
-        return ("6b4446", "5a3a3e", (1, .3, .16))
+        return "red", (1, .5, .4), "e04a3a"
     if r < 7 and c < 12:
-        return ("6a5a48", "544a40", (1, .72, .26))
+        return "gold", (1, .8, .42), "e0a030"
     if c > 17:
-        return ("47586e", "3c4a5c", (.36, .66, 1))
+        return "blue", (.55, .76, 1), "4a9dff"
     if c < 9:
-        return ("56614c", "46503f", (.62, 1, .42))
-    return ("625a58", "4c4644", (1, .6, .3))
+        return "green", (.86, 1, .74), "6fd04a"
+    return "start", (1, .84, .7), "ff8a3a"
 
 
 LAMPS = [(c, r) for r in range(DEEP) for c in range(WIDE)
@@ -70,6 +72,7 @@ def clear(ax, az, bx, bz):
     """Whether light passes between two points of the map."""
     steps = int(math.dist((ax, az), (bx, bz)) / .4) + 1
     return not any(wall(int((ax + (bx - ax) * i / steps) // SIZE), int((az + (bz - az) * i / steps) // SIZE)) for i in range(1, steps))
+
 
 
 memory = {}
@@ -84,7 +87,7 @@ def light(point, normal, c, r):
     # Step off the surface, so that a wall does not hide the lamp from itself.
     inside = lambda v, k: min(max(v, k * SIZE + .06), k * SIZE + SIZE - .06)
     ex, ez = inside(x, c), inside(z, r)
-    total = [.055, .05, .065]
+    total = [.13, .125, .15]
     for lc, lr in LAMPS:
         lx, ly, lz = (lc + .5) * SIZE, HEIGHT - .35, (lr + .5) * SIZE
         away = math.dist(point, (lx, ly, lz))
@@ -95,42 +98,54 @@ def light(point, normal, c, r):
             facing = .35
         if facing <= 0 or not clear(ex, ez, lx, lz):
             continue
-        power = 1.9 * (1 - away / 11) ** 2 * (.25 + .75 * facing)
-        for i, tint in enumerate(zone(lc, lr)[2]):
+        power = 2.4 * (1 - away / 11) ** 2 * (.25 + .75 * facing)
+        for i, tint in enumerate(zone(lc, lr)[1]):
             total[i] += power * tint
     memory[key] = total
     return total
 
 
 def build():
-    mesh = Mesh()
+    vertices = []
+    GAIN = 2.5  # the panels are dark pictures
 
-    def tile(points, normal, color, c, r):
-        lit = [tuple(min(1, a * b * 2.2) for a, b in zip(color, light(p, normal, c, r))) for p in points]
-        for i in (1, 2):
-            mesh.vertices += [(points[0], lit[0]), (points[i], lit[i]), (points[i + 1], lit[i + 1])]
+    def quads(place, columns, rows, normal, picture, c, r, gain=GAIN):
+        """A flat piece in small squares, so that the light changes softly over its picture."""
+        spots = [[place(i / columns, j / rows) for j in range(rows + 1)] for i in range(columns + 1)]
+        shine = [[tuple(k * gain / (1 + .3 * k) for k in light(p, normal, c, r)) for p in line] for line in spots]
+        uv = [[picture(i / columns, j / rows) for j in range(rows + 1)] for i in range(columns + 1)]
+        for i in range(columns):
+            for j in range(rows):
+                corners = [(spots[a][b], shine[a][b], uv[a][b]) for a, b in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))]
+                vertices.extend(corners[k] for k in (0, 1, 2, 0, 2, 3))
 
-    def tint(code, spread=.13):
-        k = rng.uniform(1 - spread, 1 + spread)
-        return tuple(v * k for v in linear(code))
+    def place(name, x, z, yaw, size, color, own=(), y=0., tall=None):
+        """Set a free model down in the light of its cell. `own` names the materials that glow by themselves."""
+        a = math.radians(yaw)
+        c, r = int(x // SIZE), int(z // SIZE)
+        glare = [v * .8 + .04 for v in light((x, 1.6, z), (0, 1, 0), c, r)]
+        for face, material in part(name):
+            nx, ny, nz = facing(face)
+            shine = .62 + .3 * ny + .16 * abs(nz) + .08 * nx
+            tone = linear(color[material])
+            lit = tone if material in own else tuple(min(1, k * g * 2.6 * shine) for k, g in zip(tone, glare))
+            if name == "Column_2":  # a strip of warning marks in front, plain metal beside it
+                lit = tuple(k * g * GAIN * 1.15 for k, g in zip((shine,) * 3, glare))
+            for px, py, pz in face:
+                uv = PLAIN
+                if name == "Column_2":
+                    uv = atlas("start-wall", .5 + px * .27 if abs(nz) > .8 else .28 + pz * .18, 1 - py / 4.46)
+                vertices.append(((x + (px * math.cos(a) + pz * math.sin(a)) * size, y + py * (tall or size), z + (pz * math.cos(a) - px * math.sin(a)) * size), lit, uv))
+
     for r in range(DEEP):
         for c in range(WIDE):
             if wall(c, r):
                 continue
-            stone, floor, glow = zone(c, r)
+            name, _, accent = zone(c, r)
             x0, z0 = c * SIZE, r * SIZE
-            # Four plates with a dark joint around each.
-            lift, half = MAP[r][c] == "E", SIZE / 2
-            tile([(x0, -.02, z0), (x0, -.02, z0 + SIZE), (x0 + SIZE, -.02, z0 + SIZE), (x0 + SIZE, -.02, z0)], (0, 1, 0), linear("2a262b"), c, r)
-            for i in range(4):
-                x, z = x0 + i % 2 * half, z0 + i // 2 * half
-                tone = "a8743a" if lift and i in (0, 3) else floor
-                a, b = .02, half - .02
-                tile([(x + a, 0, z + a), (x + a, 0, z + b), (x + b, 0, z + b), (x + b, 0, z + a)], (0, 1, 0), tint(tone, .1), c, r)
-            for i in range(2):
-                for j in range(2):
-                    x, z = x0 + i * half, z0 + j * half
-                    tile([(x, HEIGHT, z), (x + half, HEIGHT, z), (x + half, HEIGHT, z + half), (x, HEIGHT, z + half)], (0, -1, 0), tint(floor, .06), c, r)
+            floor = "gold-floor" if MAP[r][c] == "E" else name + "-floor"
+            quads(lambda u, v: (x0 + u * SIZE, 0, z0 + SIZE - v * SIZE), 4, 4, (0, 1, 0), lambda u, v: atlas(floor, u, v), c, r, GAIN * .72)
+            quads(lambda u, v: (x0 + u * SIZE, HEIGHT, z0 + v * SIZE), 3, 3, (0, -1, 0), lambda u, v: atlas(name + "-roof", u, v), c, r)
             for dc, dr in ((0, -1), (0, 1), (-1, 0), (1, 0)):
                 if not wall(c + dc, r + dr):
                     continue
@@ -139,34 +154,34 @@ def build():
                 sx, sz = {(0, -1): (x0, z0), (0, 1): (x0 + SIZE, z0 + SIZE), (-1, 0): (x0, z0 + SIZE), (1, 0): (x0 + SIZE, z0)}[dc, dr]
                 ux, uz = -dr, dc
                 spot = lambda along, high, out=0.: (sx + ux * along - dc * out, high, sz + uz * along - dr * out)
-                # The light changes slowly along a wall, so nine by five points are enough.
-                grid = [[light(spot(SIZE * i / 8, HEIGHT * j / 4), normal, c, r) for j in range(5)] for i in range(9)]
-
-                def glare(along, high):
-                    i, j = min(max(along / SIZE, 0), .999) * 8, min(max(high / HEIGHT, 0), .999) * 4
-                    a, b = i % 1, j % 1
-                    i, j = int(i), int(j)
-                    return [(p * (1 - a) + q * a) * (1 - b) + (u * (1 - a) + v * a) * b
-                            for p, q, u, v in zip(grid[i][j], grid[i + 1][j], grid[i][j + 1], grid[i + 1][j + 1])]
-                back = [spot(0, 0), spot(SIZE, 0), spot(SIZE, HEIGHT), spot(0, HEIGHT)]
-                tile(back, normal, linear("1c1a1e"), c, r)
-                name = rng.choice(["Wall_Empty"] * 5 + ["Wall_1", "Wall_2", "Wall_4", "Wall_5"])
-                paint = {"Main": tint(stone, .08), "Light": linear(stone), "DarkGrey": [v * .5 for v in linear(stone)], "Black": linear("141318"),
-                         "Accent": [v * .55 + .04 for v in glow], "DarkAccent": [v * .28 + .02 for v in glow]}
-                for face, material in part(name):
-                    nx, ny, nz = facing(face)
-                    if nz < -.3:
-                        continue
-                    shine = max(0, .5 + .5 * nz + .28 * ny + .1 * nx)
-                    for x, y, z in face:
-                        along, high = (x + 2) / 4 * SIZE, y / 4.43 * HEIGHT
-                        color = tuple(min(1, k * g * 2.6 * shine) for k, g in zip(paint[material], glare(along, high)))
-                        mesh.vertices.append((spot(along, high, (z + .32) * .3), color))
+                quads(lambda u, v: spot(u * SIZE, v * HEIGHT), 5, 6, normal, lambda u, v: atlas(name + "-wall", u, 1 - v), c, r)
+                # A pipe duct under the ceiling and a kerb along the floor.
+                strip = {"gold": 0, "red": 0, "green": 2}.get(name, 1)
+                for low, high, out in ((HEIGHT - .42, HEIGHT, .16), (0, .24, .08)):
+                    quads(lambda u, v: spot(u * SIZE, low + v * (high - low), out), 4, 1, normal, lambda u, v: trim(strip, u, 1 - v), c, r, GAIN * 1.2)
+                    edge = low if low else high
+                    near, far = (0, out) if low else (out, 0)
+                    quads(lambda u, v: spot(u * SIZE, edge, near + v * (far - near)), 4, 1, (0, -1, 0) if low else (0, 1, 0), lambda u, v: trim(strip, u, .1 * v), c, r, GAIN * .8)
+                yaw = math.degrees(math.atan2(-dc, -dr))
+                paint = {"Main": "6a6d75", "DarkGrey": "34363d", "Black": "15161a", "Light": "9a9da5", "Pipes": "565a63", "Accent": accent, "DarkAccent": "4a4c54"}
+                # Columns stand where two walls meet, and between every other panel.
+                for along, side in ((0, -1), (SIZE, 1)):
+                    corner = wall(c + ux * side, r + uz * side)
+                    if corner and side < 0 or not corner and not wall(c + ux * side + dc, r + uz * side + dr):
+                        x, _, z = spot(along - side * .04, 0, .04)
+                        place("Column_2", x, z, yaw, .8, paint, (), 0, HEIGHT / 4.46)
+                if MAP[r][c] == "." and rng.random() < .16:
+                    x, _, z = spot(SIZE / 2, 0, .1)
+                    place("Props_Computer", x, z, yaw, 1, paint, ("Accent",))
+    lamps = Mesh()
     for c, r in LAMPS:
-        glow = tuple(min(1, .45 + v * .75) for v in zone(c, r)[2])
+        glow = tuple(min(1, .45 + v * .75) for v in zone(c, r)[1])
         x, z = (c + .5) * SIZE, (r + .5) * SIZE
-        mesh.box(x, HEIGHT - .14, z, 1.1, .14, 1.1, "241f22").box(x, HEIGHT - .2, z, .8, .07, .8, glow, glow)
-    mesh.save("ember-depths", "depths-level")
+        lamps.box(x, HEIGHT - .14, z, 1.1, .14, 1.1, "33343a").box(x, HEIGHT - .2, z, .8, .07, .8, glow, glow)
+        for w, d, dx, dz in ((.08, .8, 0, 0), (.8, .08, 0, 0)):  # a grille
+            lamps.box(x + dx, HEIGHT - .23, z + dz, w, .05, d, "33343a")
+    vertices += [(p, color, PLAIN) for p, color in lamps.vertices]
+    save("depths-level", vertices)
 
     entities = [{"id": "level", "position": [0, 0, 0], "components": {"asset": "depths-level"}}]
     entity = lambda id, at, asset, movable=False, **more: entities.append(
@@ -189,7 +204,7 @@ def build():
             solid(f"wall-{count}", [(c + w / 2) * SIZE, 2, (r + h / 2) * SIZE], [w * SIZE, HEIGHT, h * SIZE])
             count += 1
     names = {"g": "gunner", "h": "hound", "b": "brute"}
-    items = {"S": "scatter", "P": "plasma", "H": "health", "A": "armor", "1": "bolts", "2": "shells", "3": "cells", "x": "key-blue", "y": "key-gold", "z": "key-red"}
+    items = {"S": "scatter", "P": "plasma", "H": "health", "A": "armor", "1": "bullets", "2": "shells", "3": "cells", "x": "key-blue", "y": "key-gold", "z": "key-red"}
     doors = {"X": "blue", "Y": "gold", "Z": "red"}
     foes, supplies, gates, start = [], [], {}, None
     for r in range(DEEP):
@@ -218,7 +233,7 @@ def build():
         data_doors.append({"color": color, "at": [x, z], "yaw": 90. if turned else 0., "cells": [list(cell) for cell in cells]})
     entity("lift-gate", [42, -5, 6.2], "depths-lift-gate", True)
     solid("lift-lock", [42, 2, 6.2], [6, 4, .3])
-    for name in ("bolt", "scatter", "plasma"):
+    for name in ("pistol", "scatter", "plasma"):
         entity("gun-" + name, [0, -9, 0], "gun-" + name, True)
     entity("flash", [0, -9, 0], "gun-flash", True)
     for i in range(20):
@@ -236,8 +251,9 @@ def build():
     scene = {
         "version": 1, "id": "depths", "gameplay": "gallery-ember-depths",
         "music": {"asset": "music-depths", "gain": 0.18},
-        "required": ["ui-depths", "bolt-a", "bolt-b", "bolt-hit", "blast", "zap", "boom", "splat", "oops", "coin-sound", "key-ring", "door", "lift", "awaken"],
+        "required": ["ui-depths", "revolver-a", "revolver-b", "bullet-hit", "blast", "hand-cannon", "boom", "splat", "oops", "coin-sound", "key-ring", "door", "lift", "awaken"],
         "spawn": start, "fixed_camera": False, "move_speed": 7.5, "jump": {"speed": 5.3, "gravity": 16.0}, "min_horizontal_fov": 92,
+        "material_atlas": "depths-surfaces", "material_mips": 4,
         "ambient": [.05, .03, .04], "sky": [[.02, .012, .02], [.05, .025, .03]], "fog": [14, 60],
         "data": {
             # Bit c of row r is set for a wall. Doors start as walls.
@@ -247,7 +263,7 @@ def build():
         "entities": entities,
     }
     (HERE / "scenes/depths.json").write_text(json.dumps(scene, indent=1) + "\n")
-    print(len(mesh.vertices) // 3, "triangles", len(entities), "entities", len(foes), "enemies")
+    print(len(vertices) // 3, "triangles", len(entities), "entities", len(foes), "enemies")
 
 
 if __name__ == "__main__":

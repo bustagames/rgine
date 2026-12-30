@@ -1,5 +1,10 @@
 //! Fonts and shaping of native HUD text: which font draws a character, how
 //! letters join, and the order of text that runs from right to left.
+use crate::{
+    font_pack::{FontPack, ProjectFonts},
+    sdf::Field,
+    text_icons::IconAtlas,
+};
 use anyhow::{Context, Result, ensure};
 use fontdue::{Font, FontSettings};
 use rgine_runtime::Project;
@@ -48,18 +53,31 @@ impl Typeface {
 
 /// The fonts of a HUD. Each character uses the first one that has it.
 #[derive(Clone)]
-pub struct FontSet(Vec<Arc<Typeface>>);
+pub struct FontSet {
+    faces: Vec<Arc<Typeface>>,
+    /// Packs with ready fields, and the position of their first own font.
+    packs: Vec<(Arc<FontPack>, u8)>,
+    pub icons: Option<Arc<IconAtlas>>,
+}
+
+/// The fonts in every native player are the first ones of each set.
+pub const BUNDLED_FACES: u8 = 2;
 
 impl std::fmt::Debug for FontSet {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let ids = self.0.iter().map(|face| face.id);
+        let ids = self.faces.iter().map(|face| face.id);
         formatter.debug_list().entries(ids).finish()
     }
 }
 
 impl PartialEq for FontSet {
     fn eq(&self, other: &Self) -> bool {
-        self.0.len() == other.0.len() && self.0.iter().zip(&other.0).all(|(a, b)| a.id == b.id)
+        let faces = self.faces.iter().map(|face| face.id);
+        let packs = self.packs.iter().map(|(pack, _)| Arc::as_ptr(pack));
+        let icons = |fonts: &Self| fonts.icons.as_ref().map(Arc::as_ptr);
+        icons(self) == icons(other)
+            && faces.eq(other.faces.iter().map(|face| face.id))
+            && packs.eq(other.packs.iter().map(|(pack, _)| Arc::as_ptr(pack)))
     }
 }
 
@@ -72,39 +90,64 @@ impl FontSet {
             let fonts = [crate::ui_font::BUNDLED, SYMBOLS].map(load);
             let fonts: Result<Vec<_>> = fonts.into_iter().collect();
             fonts
-                .map(|fonts| Arc::new(Self(fonts)))
+                .map(|faces| {
+                    Arc::new(Self {
+                        faces,
+                        packs: Vec::new(),
+                        icons: None,
+                    })
+                })
                 .map_err(|error| format!("invalid bundled HUD font: {error:#}"))
         });
         fonts.clone().map_err(anyhow::Error::msg)
     }
 
-    /// The bundled fonts, and those that the project's texts need besides.
-    pub fn of_project(project: &Project) -> Result<Arc<Self>> {
-        #[cfg_attr(not(feature = "embedded-fonts"), allow(unused_mut))]
-        let mut files = project.packed_fonts();
-        #[cfg(feature = "embedded-fonts")]
-        if files.is_empty() {
-            files = crate::fonts::needed(project, &project.sources)?;
+    /// The bundled fonts and those of the packs, which are searched in order.
+    pub fn with_packs(
+        packs: Vec<Arc<FontPack>>,
+        icons: Option<Arc<IconAtlas>>,
+    ) -> Result<Arc<Self>> {
+        let mut fonts = Self::clone(&*Self::bundled()?);
+        fonts.icons = icons;
+        for pack in packs {
+            let first = u8::try_from(fonts.faces.len()).context("too many fonts")?;
+            fonts.faces.extend(pack.faces.iter().cloned());
+            fonts.packs.push((pack, first));
         }
-        let bundled = Self::bundled()?;
-        if files.is_empty() {
-            return Ok(bundled);
-        }
-        let mut fonts = bundled.0.clone();
-        for (name, bytes) in files {
-            let face = Typeface::new(bytes.to_vec()).with_context(|| format!("font {name}"))?;
-            fonts.push(Arc::new(face));
-        }
-        Ok(Arc::new(Self(fonts)))
+        Ok(Arc::new(fonts))
+    }
+
+    /// The fonts for all texts of a project in one language.
+    pub fn of_project(project: &Project, locale: &str) -> Result<Arc<Self>> {
+        ProjectFonts::open(project)?.select(project, locale, true)
+    }
+
+    /// The distance field of a glyph. The packs have those that the project's
+    /// texts need. A text with other characters gets its fields here.
+    pub fn field(&self, face: u8, glyph: u16) -> Field {
+        let ready = self.packs.iter().find_map(|(pack, first)| {
+            let own = if face < BUNDLED_FACES {
+                face
+            } else {
+                face.checked_sub(*first)? + BUNDLED_FACES
+            };
+            pack.field(own, glyph)
+        });
+        ready.unwrap_or_else(|| Field::new(&self.face(face).outlines, glyph))
     }
 
     pub fn face(&self, index: u8) -> &Typeface {
-        &self.0[usize::from(index)]
+        &self.faces[usize::from(index)]
     }
 
-    /// Whether some font has the character.
+    /// Whether some font or icon has the character.
+    pub fn shows(&self, character: char) -> bool {
+        let icons = self.icons.as_ref();
+        self.has(character) || icons.is_some_and(|icons| icons.has(character))
+    }
+
     pub fn has(&self, character: char) -> bool {
-        self.0.iter().any(|face| face.has(character))
+        self.faces.iter().any(|face| face.has(character))
     }
 
     fn pick(&self, character: char, current: Option<u8>) -> u8 {
@@ -115,7 +158,7 @@ impl FontSet {
         {
             return current;
         }
-        self.0
+        self.faces
             .iter()
             .position(|face| face.has(character))
             .unwrap_or(0) as u8
@@ -147,7 +190,7 @@ impl<'a> Shaper<'a> {
     pub fn new(fonts: &'a Arc<FontSet>) -> Self {
         Self {
             fonts,
-            faces: fonts.0.iter().map(|_| OnceCell::new()).collect(),
+            faces: fonts.faces.iter().map(|_| OnceCell::new()).collect(),
         }
     }
 
@@ -243,8 +286,14 @@ mod tests {
 
     #[cfg(feature = "embedded-fonts")]
     fn project(message: &str) -> Project {
+        project_with(message, "<button>Play</button>")
+    }
+
+    #[cfg(feature = "embedded-fonts")]
+    fn project_with(message: &str, page: &str) -> Project {
         let manifest = format!(
             "version = 1\nname = 'Text'\ndescription = 'Text'\nentry = 'room'\nactions = []\n\
+             [assets.ui-room]\npath = 'hud.html'\n\
              [localization]\ndefault = 'ar'\nfallback = 'ar'\n\
              [localization.locales.ar]\ndirection = 'rtl'\n\
              [localization.locales.ar.messages]\ntitle = \"{message}\"\n\
@@ -254,6 +303,7 @@ mod tests {
             Ok(match path {
                 "game.toml" => manifest.clone().into_bytes(),
                 "room.json" => br#"{"version":1,"id":"room","static_scene":true}"#.to_vec(),
+                "hud.html" => page.as_bytes().to_vec(),
                 _ => unreachable!("unexpected project file"),
             })
         })
@@ -278,7 +328,7 @@ mod tests {
     #[test]
     #[cfg(feature = "embedded-fonts")]
     fn arabic_letters_join_from_right_to_left() {
-        let fonts = FontSet::of_project(&project("مرحبا")).unwrap();
+        let fonts = FontSet::of_project(&project("مرحبا"), "ar").unwrap();
         let shaper = Shaper::new(&fonts);
         assert_eq!(shaper.split("بب"), [(0..4, 2)]);
         let shape = |text, spacing| shaper.shape(text, 2, true, 20., spacing);
@@ -294,32 +344,80 @@ mod tests {
     #[test]
     #[cfg(feature = "embedded-fonts")]
     fn packages_get_only_the_characters_of_the_project() {
-        let needed = |message| {
+        let packs = |message| {
             let project = project(message);
-            crate::fonts::needed(&project, &project.sources).unwrap()
+            let mut packs = crate::fonts::packs(&project, &project.sources, true).unwrap();
+            let mut read = |name| FontPack::read(packs.remove(name)?).ok();
+            (read("shared").unwrap(), read("locale-ar"), packs.len())
         };
-        assert!(needed("Olá, мир →").is_empty());
-        let japanese = needed("ポケット \\u3042");
-        assert_eq!(japanese.len(), 1);
-        assert_eq!(japanese[0].0, "0-NotoSansJP-Regular.otf");
-        assert!(japanese[0].1.len() < 10_000);
-        let face = Typeface::new(japanese[0].1.to_vec()).unwrap();
+        let (shared, locale, others) = packs("Olá, мир →");
+        assert!(shared.faces.is_empty() && locale.unwrap().faces.is_empty() && others == 0);
+        let bundled = FontSet::bundled().unwrap();
+        let glyph = |character| bundled.face(0).outlines.lookup_glyph_index(character);
+        // The shared pack always has what numbers need.
+        assert!(shared.field(0, glyph('7')).is_some());
+        assert!(shared.field(0, glyph('м')).is_none());
+
+        let (_, locale, _) = packs("ポケット \\u3042");
+        let face = locale.unwrap().faces.remove(0);
         assert!("ポケットあ".chars().all(|character| face.has(character)));
-        assert!(!face.has('い') && !face.has('A'));
+        assert!(!face.has('い') && !face.has('A') && face.bytes.len() < 10_000);
         let whole =
             Typeface::new(include_bytes!("../../../assets/fonts/NotoSansJP-Regular.otf") as &[u8]);
         let outline = |face: &Typeface| face.outlines.rasterize('ポ', 40.).1;
         assert!(outline(&face) == outline(&whole.unwrap()));
-        assert_eq!(needed("مرحبا")[0].0, "0-NotoSansArabic-Regular.ttf");
-        assert_eq!(needed("ポ مرحبا").len(), 2);
-        // Chinese adds only the characters that the Japanese font lacks.
-        let chinese = needed("设置语言");
-        let names: Vec<_> = chinese.iter().map(|(name, _)| name.as_str()).collect();
-        assert_eq!(
-            names,
-            ["0-NotoSansJP-Regular.otf", "1-NotoSansSC-Regular.otf"]
-        );
-        let face = Typeface::new(chinese[1].1.to_vec()).unwrap();
-        assert!(face.has('设') && face.has('语') && !face.has('置'));
+        assert_eq!(packs("ポ مرحبا").1.unwrap().faces.len(), 2);
+    }
+
+    #[test]
+    #[cfg(feature = "embedded-fonts")]
+    fn a_small_arabic_font_joins_letters_as_the_whole_one() {
+        let text = "مرحبا بالعالم لا إله الإعدادات الموسيقى، مُؤَثِّرات ﷺ";
+        let small = FontSet::of_project(&project(text), "ar").unwrap();
+        assert!(small.face(2).bytes.len() < 40_000);
+        let whole = include_bytes!("../../../assets/fonts/NotoSansArabic-Regular.ttf") as &[u8];
+        let mut fonts = FontSet::clone(&small);
+        fonts.faces[2] = Arc::new(Typeface::new(whole).unwrap());
+        let fonts = Arc::new(fonts);
+        // Other words of the same letters join too.
+        for word in text.split(' ').chain(["ملعب", "بحر", "سلام"]) {
+            let shape = |fonts| Shaper::new(fonts).shape(word, 2, true, 20., 0.);
+            assert_eq!(shape(&small), shape(&fonts), "{word}");
+            for glyph in shape(&small).0 {
+                let draw =
+                    |fonts: &FontSet| fonts.face(2).outlines.rasterize_indexed(glyph.index, 40.).1;
+                assert!(draw(&small) == draw(&fonts), "{word}");
+            }
+        }
+    }
+
+    #[test]
+    #[cfg(feature = "embedded-fonts")]
+    fn one_font_draws_the_name_of_a_language() {
+        // The language's own texts lack most letters of its name.
+        let project = project_with("مرحبا", "<button data-locale='ar'>العربية</button>");
+        let mut packs = ProjectFonts::open(&project).unwrap();
+        for locale in ["ar", "other"] {
+            let fonts = packs.select(&project, locale, true).unwrap();
+            assert_eq!(Shaper::new(&fonts).split("العربية").len(), 1, "{locale}");
+        }
+        let fonts = packs.select(&project, "other", false).unwrap();
+        assert!(!fonts.has('ع') && packs.loaded_bytes() == 0);
+    }
+
+    #[test]
+    #[cfg(feature = "embedded-fonts")]
+    fn a_pack_keeps_the_fields_of_its_glyphs() {
+        let project = project("مرحبا");
+        let packs = crate::fonts::packs(&project, &project.sources, true).unwrap();
+        let pack = Arc::new(FontPack::read(packs["locale-ar"].clone()).unwrap());
+        let fonts = FontSet::with_packs(vec![pack.clone()], None).unwrap();
+        for glyph in Shaper::new(&fonts).shape("مرحبا", 2, true, 20., 0.).0 {
+            let ready = pack.field(2, glyph.index).unwrap();
+            let fresh = Field::new(&fonts.face(2).outlines, glyph.index);
+            assert_eq!((ready.size, ready.offset), (fresh.size, fresh.offset));
+            let near = |(a, b): (&u8, &u8)| a.abs_diff(*b) <= 1;
+            assert!(ready.values.iter().zip(&fresh.values).all(near));
+        }
     }
 }

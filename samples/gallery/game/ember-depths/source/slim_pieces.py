@@ -1,4 +1,4 @@
-"""Copy the building pieces of Ember Depths from the free pack with fewer triangles.
+"""Copy the wall fittings of Ember Depths from the free pack with fewer triangles.
 
 Run it with the Python of Blender 5.3, or with its `bpy` module, and the OBJ
 folder of the modular pack that ../ASSETS.md lists:
@@ -10,7 +10,7 @@ import sys
 
 import bpy
 
-COUNTS = {"Wall_Empty": 90, "Wall_1": 260, "Wall_2": 420, "Wall_4": 300, "Wall_5": 380, "Door_Double": 700}
+COUNTS = {"Column_2": 200, "Props_Computer": 420}
 
 for name, count in COUNTS.items():
     bpy.ops.wm.read_factory_settings(use_empty=True)

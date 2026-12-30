@@ -1,100 +1,22 @@
-"""Build the tiles and the three levels of Cloudstep from text maps."""
+"""Build the tiles and the three levels of Cloudstep.
+
+The first level comes from `meadow.json`, the others from the text maps below.
+"""
+import json
 from pathlib import Path as _GalleryPath
 import sys as _gallery_sys
 _gallery_sys.path.insert(0, str(_GalleryPath(__file__).resolve().parents[2] / "shared/source"))
 from PIL import Image
 
 from packs import cut, pack, place, tint, tower
-from pixels import Sheet, base, cat, mix, tilemap, write_scene
+from pixels import GAME, Sheet, base, mix, tilemap, write_scene
+import hero
 
-# Each level is a row of screens. A screen lists its lowest rows; the rest is sky.
+# Each of these levels is a row of screens. A screen lists its lowest rows; the rest is sky.
 # # ground   = thin platform   % crumbling platform   ^ spikes   S spring
 # o coin     * star            h heart     C flag    @ start    G tower
 # s slime    b bat             m..n and v..w (below it) end points of a moving platform
 # t tree or its cave or keep counterpart               f small plant
-MEADOW = ["""
-..............
-..........oo..
-.........====.
-..............
-..@..f......t.
-##############
-##############
-##############
-""", """
-.............o........
-............o.o.......
-..oo................f.
-.................#####
-..f...s......t...#####
-##########..##########
-##########..##########
-##########..##########
-""", """
-.......*.............
-......===............
-.....................
-..........===........
-.....................
-.........o.....oo....
-......====....====...
-.....................
-.t.f...............f.
-#####............####
-#####............####
-#####...^^^^.....####
-""", """
-..................ooo.....
-.................====.....
-..........................
-.......oo.................
-..C...====..s......f......
-################..########
-################..########
-################..########
-""", """
-.............*..........
-.........v..###.........
-............###.........
-.......................
-...o.o.o................
-.......................
-.........w.............
-......b.......b.........
-..f.................t...
-####..===..===..==..####
-####................####
-####................####
-""", """
-...........oooo.........
-..........######........
-..........######........
-..........######...f....
-..h...S...######.s....s.
-########################
-########################
-########################
-""", """
-..........o......................
-.................................
-..............................*..
-.............................===.
-......m...............n..........
-..C..f.....................===...
-####....................###......
-####....................####..f..
-####....................#########
-""", """
-...............
-...............
-...............
-...............
-..oo...........
-..oo.......G...
-###############
-###############
-###############
-"""]
 HOLLOW = ["""
 ####################
 ####################
@@ -304,11 +226,13 @@ COLUMNS = 32
 LAND = "ansimuz/sunny-land-tileset"
 PROPS = "ansimuz/sunny-land-props"
 CASTLE = "buch/spooky-castle"
-COIN = pack("kenney/platformer/coin").crop((5, 5, 16, 16))
+COIN = Image.open(GAME / "shared/assets/textures/coin-pixel-16.png")
 SAME = lambda r, g, b: (r, g, b)
 CAVE = lambda r, g, b: (b * .45 + g * .1, r * .32 + g * .42, r * .42 + g * .2 + b * .5 + 10)  # brown stone turns blue
 STONE = lambda r, g, b: (r * .55 + b * .35, g * .45 + b * .25, r * .35 + b * .6)
 BELOW = 192 + 3 * 352  # large pictures stand under the three backdrops
+LEVEL = BELOW + 160  # the tiles, the cat and the scenery of the first level
+HERO, SCENERY, FROG, SKY = LEVEL + 64, LEVEL + 128, LEVEL + 240, LEVEL + 272
 FAR = (384, 508, 384)  # widths after which each far and near backdrop repeats
 NEAR = (352, 254, 384)
 
@@ -415,12 +339,8 @@ def backdrop(sheet, y, t):
 
 def sprites(sheet, y):
     """One row of 16-pixel cells, then the large pictures."""
-    for i in range(4):
-        cat(sheet.area(i * 16, y, 16, 16), 0, 0, i)
-        cat(sheet.area(64 + i * 16, y, 16, 16), 0, 0, i, True)
-        wide = (11, 7, 3, 7)[i]  # 8..11 a coin that turns
-        place(sheet.area(128 + i * 16, y, 16, 16), COIN.resize((wide, 11), Image.Resampling.NEAREST), 8 - (wide + 1) // 2, 3)
-        sheet.outline(0, 0, 16, 16, "7a3f2a")
+    for i in range(8):  # 8..11 and 14..17 the coin that turns
+        place(sheet.area((8 + i if i < 4 else 10 + i) * 16, y, 16, 16), COIN.crop((i * 16, 0, i * 16 + 16, 16)))
     for i in range(2):  # 12, 13 star
         sheet.area(192 + i * 16, y, 16, 16)
         star = cut("ansimuz/sunny-land-enemy-deadth", 167, 21, unit=1)
@@ -458,13 +378,144 @@ def sprites(sheet, y):
         place(sheet.area(216 + i * 40, BELOW + 96, 40, 41), cut("ansimuz/sunny-land-eagle-attack", i * 40, 0, 40, 41, 1))
 
 
+MEADOW = json.loads((_GalleryPath(__file__).parent / "meadow.json").read_text())
+LAYERS = ("dark", "back", "ground", "thin", "front")
+CELLS = sorted({run[1] for name in LAYERS for row in MEADOW[name] for run in row})
+NIGHT = 18 * 25 + 21 + 1  # the plain dark cell behind the caves
+# Where each piece of scenery stands on the sheet, and its size.
+PIECES = {"tree": (3, BELOW + 4, 105, 93), "house": (112, SCENERY, 87, 108), "bush": (208, SCENERY, 46, 28),
+          "rock": (208, SCENERY + 32, 26, 15), "sign": (240, SCENERY + 32, 18, 20)}
+
+
+def cell(number):
+    """One tile of the pack. Cells count from 1 along its 25 columns."""
+    return cut(LAND, (number - 1) % 25, (number - 1) // 25)
+
+
+def open_dark(number):
+    """A slope inside a cave, with the dark behind it on the same tile."""
+    shape = profile(number)
+    return shape and max(shape[0]) > 4 and (number - 1) % 25 in (16, 17)
+
+
+def scenery(sheet):
+    for i, number in enumerate(CELLS):
+        tile, dark = cell(number), cell(NIGHT).getpixel((8, 8))
+        if open_dark(number):  # the dark goes behind the cat instead
+            tile.putdata([(0, 0, 0, 0) if color == dark else color for color in (tile.getpixel((x, y)) for y in range(16) for x in range(16))])
+        place(sheet.area(i % COLUMNS * 16, LEVEL + i // COLUMNS * 16, 16, 16), tile)
+    for i in range(hero.FRAMES):
+        hero.draw(sheet.area(i * 32, HERO, 32, 32), i)
+        for x in range(32):  # the same picture, looking to the left
+            for y in range(32):
+                sheet.area(i * 32, HERO, 32, 32)
+                r, g, b, a = sheet.get(x, y)
+                if a:
+                    sheet.area(i * 32, HERO + 32, 32, 32).dot(31 - x, y, (r, g, b))
+    for name, spot in (("house", (318, 20)), ("bush", (241, 100)), ("rock", (16, 113)), ("sign", (373, 156))):
+        x, y, w, h = PIECES[name]
+        place(sheet.area(x, y, w, h), cut(PROPS, *spot, w, h, 1))
+    sheet.area(256 + 16, SCENERY, 112, 96).rect(0, 0, 112, 96, cell(NIGHT).getpixel((8, 8))[:3])
+    # Falling water, drawn here. It repeats after 32 rows, so that the game can scroll it.
+    sheet.area(400, SCENERY, 80, 64)
+    sheet.rect(0, 0, 80, 64, "2f86c9")
+    for x in range(80):
+        for _ in range(3):
+            start, long = sheet.rng.randrange(32), sheet.rng.randrange(3, 13)
+            color = sheet.rng.choice(("3f9bd8", "3f9bd8", "2673b4", "7cc4ea", "d8f1fb"))
+            for y in range(start, start + (long if color != "d8f1fb" else 3)):
+                sheet.dot(x, y % 32, color)
+                sheet.dot(x, y % 32 + 32, color)
+    for y in range(64):
+        for x in range(80):  # what is behind it shines through
+            sheet.pixels[4 * ((sheet.y + y) * sheet.width + sheet.x + x) + 3] = 175
+    for i in range(4):
+        place(sheet.area(i * 35, FROG, 35, 32), cut("ansimuz/sunny-land-frog-idle", i * 35, 0, 35, 32, 1))
+    # The top of the meadow's sky upside down, to go on above the picture without a seam.
+    place(sheet.area(0, SKY, 384, 64), cut("ansimuz/sunny-land-back", 0, 0, 384, 64).transpose(Image.Transpose.FLIP_TOP_BOTTOM))
+
+
 def art():
-    sheet = Sheet(512, BELOW + 160, 203)
+    sheet = Sheet(512, SKY + 64, 203)
     for t in range(3):
-        tiles(sheet, t)
+        if t:
+            tiles(sheet, t)
         backdrop(sheet, 192 + t * 352, t)
     sprites(sheet, 96)
+    scenery(sheet)
     sheet.save("jump")
+
+
+def profile(number):
+    """The first and last solid row in each column of a tile, or None for a full one."""
+    pixels, dark = cell(number).load(), cell(NIGHT).getpixel((8, 8))[:3]
+    solid = lambda x, y: pixels[x, y][3] > 100 and pixels[x, y][:3] != dark
+    rows = [[y for y in range(16) if solid(x, y)] for x in range(16)]
+    top, low = [r[0] if r else 16 for r in rows], [r[-1] + 1 if r else 0 for r in rows]
+    if max(top[1:-1]) < 5 and min(low[1:-1]) > 11:
+        return None
+    return [top, low]
+
+
+def meadow(name):
+    wide, tall = MEADOW["size"]
+    grid = {}
+    for layer in LAYERS:
+        grid[layer] = [[0] * wide for _ in range(tall)]
+        for row, runs in zip(grid[layer], MEADOW[layer]):
+            for start, number, count in runs:
+                row[start:start + count] = [number] * count
+    ground, thin = grid["ground"], grid["thin"]
+    behind = []
+    forms, slopes, solid = [], [[] for _ in range(wide)], [0] * wide
+    for c in range(wide):
+        for r in range(tall):
+            shape = profile(ground[r][c]) if ground[r][c] else None
+            if shape:
+                if shape not in forms:
+                    forms.append(shape)
+                slopes[c].append([r, forms.index(shape)])
+                if open_dark(ground[r][c]):
+                    behind.append([272, SCENERY, 16, 16, c * 16, r * 16])
+            elif ground[r][c]:
+                solid[c] |= 1 << r
+    drawn = lambda number: CELLS.index(number) + 1 + LEVEL // 16 * COLUMNS if number else 0
+    spot = lambda number: (CELLS.index(number) % COLUMNS * 16, LEVEL + CELLS.index(number) // COLUMNS * 16)
+    for layer in ("dark", "back"):
+        cells = {(c, r): n for r, row in enumerate(grid[layer]) for c, n in enumerate(row) if n}
+        for (c, r), number in sorted(cells.items(), key=lambda item: item[0][::-1]):
+            if (c, r) not in cells:
+                continue
+            w = h = 1
+            if number == NIGHT:  # one picture for as much plain dark as fits
+                while w < 7 and cells.get((c + w, r)) == NIGHT:
+                    w += 1
+                while h < 6 and all(cells.get((x, r + h)) == NIGHT for x in range(c, c + w)):
+                    h += 1
+                for y in range(h):
+                    for x in range(w):
+                        del cells[c + x, r + y]
+            behind.append([*((272, SCENERY) if number == NIGHT else spot(number)), w * 16, h * 16, c * 16, r * 16])
+        behind += [[*PIECES[kind], x, y] for kind, x, y in MEADOW["props"].get(layer, [])]
+    before = [[*PIECES[kind], x, y] for kind, x, y in MEADOW["props"]["front"]]
+    # The water covers the rock behind it, except where the cat walks through it.
+    for x, y, w, h in MEADOW["water"]:
+        h = 14 - y if h > 20 else h
+        behind += [[272, SCENERY, w * 16, min(h - r, 6) * 16, x * 16, (y + r) * 16] for r in range(0, h, 6)]
+        for r in range(y, y + h):
+            ground[r][x:x + w] = [0] * w
+    under = lambda c, r: [c * 16 + 8, next(y for y in range(r, tall) if solid[c] >> y & 1) * 16]
+    ground_rows = [[drawn(a or b) for a, b in zip(*pair)] for pair in zip(ground, thin)]
+    ground_rows += [[drawn(ground[-1][c]) for c in range(wide)] for _ in range(12)]
+    cover = [[drawn(n) for n in row] for row in grid["front"]]
+    return {"name": name, "theme": 0, "wide": wide, "tall": tall, "solid": solid,
+            "thin": [sum(1 << r for r in range(tall) if thin[r][c]) for c in range(wide)], "spikes": [0] * wide,
+            "slopes": slopes, "forms": forms, "behind": behind, "before": before, "water": MEADOW["water"],
+            "start": MEADOW["start"], "goal": under(123, 30),
+            "coins": [[x, y + 8] for x, y in MEADOW["coins"]], "stars": [[x, y + 8] for x, y in MEADOW["crystals"]],
+            "hearts": [], "springs": [], "crumbles": [], "movers": [], "bats": [], "trees": [],
+            "slimes": [[x - 56, x + 40, y] for x, y in MEADOW["opossums"]], "frogs": MEADOW["frogs"],
+            "eagles": MEADOW["eagles"], "flags": [under(75, 32), under(98, 16)]}, ground_rows, cover
 
 
 def level(screens, theme, name):
@@ -519,29 +570,34 @@ def level(screens, theme, name):
     return {"name": name, "theme": theme, "wide": wide, "tall": tall, "solid": mask("#"), "thin": mask("="),
             "spikes": mask("^"), "start": feet("@")[0], "goal": feet("G")[0], "coins": feet("o"), "stars": feet("*"),
             "hearts": feet("h"), "springs": feet("S"), "crumbles": [[c * 16 + 8, r * 16] for c, r in find("%")],
-            "movers": movers, "slimes": walks, "bats": feet("b"), "flags": feet("C"), "trees": feet("t")}, rows
+            "movers": movers, "slimes": walks, "bats": feet("b"), "flags": feet("C"), "trees": feet("t"),
+            "slopes": [], "forms": [], "behind": [], "before": [], "water": [], "frogs": [], "eagles": []}, rows
 
 
 def build():
     art()
-    levels, rows, first = [], [], 0
-    for screens, name in ((MEADOW, "Meadow Rise"), (HOLLOW, "Crystal Hollow"), (KEEP, "Storm Keep")):
+    data, rows, cover = meadow("Meadow Rise")
+    levels = [{**data, "row": 0}]
+    for screens, name in ((HOLLOW, "Crystal Hollow"), (KEEP, "Storm Keep")):
         data, tiles_ = level(screens, len(levels), name)
         # All maps share one tile layer, far enough apart for the tallest screens.
         above = len(tiles_) - data["tall"] - 12
-        first = 64 * len(levels)
+        first = 96 * len(levels)
         rows += [[]] * (first - above - len(rows)) + tiles_
         levels.append({**data, "row": first})
         assert len(data["stars"]) == 3, name
+    for data in levels:
         for x, y in [data["start"], data["goal"], *data["flags"], *data["springs"], *data["trees"]]:
-            assert data["solid"][x // 16] >> y // 16 & 1, (name, "nothing stands under", x, y)
+            assert data["solid"][x // 16] >> y // 16 & 1, (data["name"], "nothing stands under", x, y)
     wide = max(len(r) for r in rows)
     rows = [r + [0] * (wide - len(r)) for r in rows]
-    scene = base("jump", "cloudstep", "Cloudstep", "Reach the tower", "Move • Jump, hold for higher",
+    cover = [r + [0] * (wide - len(r)) for r in cover]
+    scene = base("jump", "cloudstep", "Cloudstep", "Reach the tower", "Move • Jump, hold to keep jumping",
                  sounds=["hop", "boing", "oops", "coin-sound", "light-sound", "splat"], levels=levels)
     scene["atlas"] = "jump-art"
     scene["tilemap"] = {"tile_size": [16, 16], "cell_size": [16, 16], "chunk_size": 16,
-                        "layers": [tilemap(16, 16, wide, rows, phase="foreground")]}
+                        "layers": [tilemap(16, 16, wide, rows, phase="foreground"),
+                                   tilemap(16, 16, wide, cover, phase="foreground", id="cover")]}
     write_scene("jump", scene)
     print("cloudstep", [(d["wide"], d["tall"], len(d["coins"]), len(d["slimes"]) + len(d["bats"])) for d in levels])
 

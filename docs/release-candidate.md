@@ -2,16 +2,17 @@
 
 ## Compatibility
 
-Rgine projects pin the canonical engine repository and full commit in
-`rgine.lock`. The engine minor version describes a feature package. The
-pin identifies the exact source used to build a game. Use development
+Rgine projects pin the canonical engine repository and an official version in
+`rgine.lock`, or a full commit while they change or test the engine. The engine
+minor version describes a feature package. Both pins identify the exact source
+used to build a game, because the tag of a version never moves. Use development
 overrides for previews of an upgrade and update the pin explicitly once
 the game is ready to take that revision.
 
 | Contract | Version and upgrade rule |
 | --- | --- |
 | Source project and scenes | The engine reads version 1 of `game.toml` and scene documents. New optional fields get defaults. A different document version needs an explicit migration that preserves scene and entity IDs. |
-| Engine lock | Format 1 stores a canonical repository and immutable commit. Rebuild the CLI, generated Rust runners, and hosts from the new revision when changing it. |
+| Engine lock | Format 2 stores a canonical repository and an official version. Format 1 stores a repository and an immutable commit, and is the only one that engines before 0.5.9 read. Rebuild the CLI, generated Rust runners, and hosts from the new revision when changing it. |
 | Rust module interface | The current source interface is `v1`. Rebuild modules and hosts together from the same engine revision. The module interface does not provide binary compatibility across revisions. |
 | Checkpoints | SQLite on native and IndexedDB on web use a version 1 checkpoint envelope. Keep the same save namespace, application identity, and module IDs for an in-place upgrade. A newer envelope or module state is rejected and remains intact. |
 | Module state | Declare the module's current `state_version` and implement `migrate` to upgrade older state. Preserve each supported migration until the game ends support for that older save version. |

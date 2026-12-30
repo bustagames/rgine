@@ -3,6 +3,7 @@
 //! made only of positioned boxes keep the simpler path in [`crate::ui_layout`],
 //! which the web canvas shares.
 use crate::{
+    text_icons::{IconAtlas, IconShape, Part},
     ui_css::{
         Align, Auto, Child, Computed, Display, Element, Generated, Glow, Gradient, GradientShape,
         LineHeight, Placement, Position, Screen, Sheet, Shown, Size, Track, elements,
@@ -10,7 +11,7 @@ use crate::{
     ui_font,
     ui_html::{HudMarkupNode, OPEN_CONTROLS},
     ui_layout::{
-        HeldControl, HudControl, HudLayout, HudRect, HudScroll, PlacedHudNode, bound_runs,
+        HeldControl, HudControl, HudLayout, HudRect, HudScroll, PlacedHudNode, Runs, bound_runs,
         bound_text, state_truthy,
     },
     ui_shape::{FontSet, Glyph, Shaper, has_rtl},
@@ -49,6 +50,7 @@ pub enum Shape {
         glow: Glow,
     },
     Text(TextRun),
+    Icon(IconShape),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -116,6 +118,8 @@ pub(crate) struct State {
     pub scroll: f32,
     /// Replaces the content of the element.
     pub text: Option<String>,
+    /// Colours for parts of `text`.
+    pub runs: Runs,
 }
 
 /// Where a HUD reads its state from.
@@ -179,8 +183,9 @@ impl Source<'_> {
             }
             if let Some(key) = attribute("data-bind") {
                 let value = values.get(key);
-                let text = bound_runs(value).map(|(text, _)| text);
-                state.text = Some(text.unwrap_or_else(|| bound_text(value)));
+                let (text, runs) =
+                    bound_runs(value).unwrap_or_else(|| (bound_text(value), Vec::new()));
+                (state.text, state.runs) = (Some(text), runs);
             }
             if attribute("data-service-diagnostic").is_some() {
                 state.text = Some(values.callback().unwrap_or_default());
@@ -261,6 +266,11 @@ impl Flow {
             sheet: Sheet::parse(styles.iter().map(String::as_str))?,
             last: Mutex::default(),
         })
+    }
+
+    /// Lay out again with other fonts, even when no text changed.
+    pub fn forget(&mut self) {
+        self.last = Mutex::default();
     }
 
     pub fn problems(&self) -> Vec<String> {
@@ -673,8 +683,23 @@ impl Builder<'_> {
         items: &mut Vec<Item>,
     ) -> Result<()> {
         self.generated(element, Generated::Before, style, blocks, items)?;
-        if let Some(text) = &self.states[element].text {
-            self.text(text, element, style, blocks, items)?;
+        let states = self.states;
+        if let Some(text) = &states[element].text {
+            let mut pieces = Vec::new();
+            let mut rest = text.as_str();
+            for (count, color) in &states[element].runs {
+                let end = rest
+                    .char_indices()
+                    .nth(*count)
+                    .map_or(rest.len(), |(at, _)| at);
+                let mut style = Computed::clone(style);
+                style.color = *color;
+                let style = Rc::new(style);
+                split_text(&rest[..end], element, &style, self.icons(), &mut pieces);
+                rest = &rest[end..];
+            }
+            split_text(rest, element, style, self.icons(), &mut pieces);
+            self.pieces(pieces, style, blocks, items)?;
         } else {
             let elements = self.elements;
             for child in &elements[element].children {
@@ -696,7 +721,22 @@ impl Builder<'_> {
         items: &mut Vec<Item>,
     ) -> Result<()> {
         let mut pieces = Vec::new();
-        split_text(text, element, style, &mut pieces);
+        split_text(text, element, style, self.icons(), &mut pieces);
+        self.pieces(pieces, style, blocks, items)
+    }
+
+    fn icons(&self) -> Option<&IconAtlas> {
+        self.shaper.fonts.icons.as_deref()
+    }
+
+    /// Add one text to the content of a box.
+    fn pieces(
+        &mut self,
+        pieces: Vec<Piece>,
+        style: &Rc<Computed>,
+        blocks: bool,
+        items: &mut Vec<Item>,
+    ) -> Result<()> {
         if !blocks {
             items.extend(pieces.into_iter().map(Item::Inline));
         } else if let Some(paragraph) = Paragraph::new(pieces, style, self.shaper) {
@@ -719,7 +759,7 @@ impl Builder<'_> {
         };
         let style = Rc::new(style);
         let mut pieces = Vec::new();
-        split_text(&style.content, element, &style, &mut pieces);
+        split_text(&style.content, element, &style, self.icons(), &mut pieces);
         let inner = pieces.into_iter().map(Item::Inline).collect();
         self.place(style, blocks, items, |builder, style| {
             builder.container(inner, None, style, false)
@@ -901,15 +941,26 @@ enum Piece {
         size: [f32; 2],
         baseline: f32,
     },
+    /// An image between letters. It stays with the word that it touches.
+    Icon {
+        style: Rc<Computed>,
+        icon: usize,
+        /// Space to the left of the image.
+        left: f32,
+        width: f32,
+        breaks: bool,
+        extents: [f32; 2],
+    },
     Break,
 }
 
 impl Piece {
     fn width(&self) -> f32 {
         match self {
-            Self::Word { width, .. } | Self::Space { width, .. } | Self::Edge { width, .. } => {
-                *width
-            }
+            Self::Word { width, .. }
+            | Self::Space { width, .. }
+            | Self::Icon { width, .. }
+            | Self::Edge { width, .. } => *width,
             Self::Atomic { margin, size, .. } => margin[3] + size[0] + margin[1],
             Self::Break => 0.,
         }
@@ -944,6 +995,22 @@ impl Piece {
                 let size = style.font_size.max(0.01);
                 *width = shaper.shape(" ", 0, false, size, style.letter_spacing).1;
             }
+            Self::Icon {
+                style,
+                icon,
+                left,
+                width,
+                extents,
+                ..
+            } => {
+                let icons = shaper.fonts.icons.as_ref().expect("a text has an icon");
+                let icon = &icons.icons[*icon];
+                let (before, after) = (icon.look.before, icon.look.after);
+                let size = style.font_size;
+                *left = if rtl { after } else { before } * size;
+                *width = (before + after) * size + icon.width(size);
+                *extents = icon.extents(size);
+            }
             Self::Edge { .. } | Self::Atomic { .. } | Self::Break => {}
         }
     }
@@ -951,10 +1018,19 @@ impl Piece {
     /// Whether it makes its line exist.
     fn visible(&self) -> bool {
         match self {
-            Self::Word { .. } | Self::Atomic { .. } => true,
+            Self::Word { .. } | Self::Icon { .. } | Self::Atomic { .. } => true,
             Self::Edge { width, .. } => *width != 0.,
             Self::Space { .. } | Self::Break => false,
         }
+    }
+}
+
+/// The opacity of an inline element. That of a box is applied with the box.
+fn inline_opacity(style: &Computed) -> f32 {
+    if style.display == Display::Inline {
+        style.opacity
+    } else {
+        1.
     }
 }
 
@@ -982,7 +1058,37 @@ fn opens(character: char) -> bool {
 }
 
 /// Words are shaped later, when the order of the whole paragraph is known.
-fn split_text(text: &str, element: usize, style: &Rc<Computed>, pieces: &mut Vec<Piece>) {
+fn split_text(
+    text: &str,
+    element: usize,
+    style: &Rc<Computed>,
+    icons: Option<&IconAtlas>,
+    pieces: &mut Vec<Piece>,
+) {
+    let parts = icons.map_or_else(|| vec![Part::Text(text)], |icons| icons.split(text));
+    let mut last = None;
+    for part in parts {
+        match part {
+            Part::Text(text) => {
+                split_words(text, element, style, pieces);
+                last = text.chars().last();
+            }
+            Part::Icon(icon) => {
+                pieces.push(Piece::Icon {
+                    style: Rc::clone(style),
+                    icon,
+                    left: 0.,
+                    width: 0.,
+                    breaks: last.is_some_and(|last| breaks_anywhere(last) && !opens(last)),
+                    extents: [0.; 2],
+                });
+                last = None;
+            }
+        }
+    }
+}
+
+fn split_words(text: &str, element: usize, style: &Rc<Computed>, pieces: &mut Vec<Piece>) {
     let upper;
     let text = if style.uppercase {
         upper = text.to_uppercase();
@@ -1044,7 +1150,7 @@ fn directions(pieces: &mut Vec<Piece>, rtl: bool) -> Vec<Level> {
         match piece {
             Piece::Word { text: word, .. } => text.push_str(word),
             Piece::Space { .. } => text.push(' '),
-            Piece::Atomic { .. } => text.push('\u{fffc}'),
+            Piece::Icon { .. } | Piece::Atomic { .. } => text.push('\u{fffc}'),
             Piece::Break => text.push('\n'),
             Piece::Edge { .. } => {}
         }
@@ -1057,7 +1163,7 @@ fn directions(pieces: &mut Vec<Piece>, rtl: bool) -> Vec<Level> {
         let length = match &piece {
             Piece::Word { text, .. } => text.len(),
             Piece::Space { .. } | Piece::Break => 1,
-            Piece::Atomic { .. } => '\u{fffc}'.len_utf8(),
+            Piece::Icon { .. } | Piece::Atomic { .. } => '\u{fffc}'.len_utf8(),
             Piece::Edge { .. } => 0,
         };
         let own = &all[at..at + length];
@@ -1154,7 +1260,9 @@ impl Paragraph {
                 Piece::Space { .. } if after_space => continue,
                 Piece::Space { .. } | Piece::Break => after_space = true,
                 Piece::Edge { .. } => {}
-                Piece::Word { .. } | Piece::Atomic { .. } => after_space = false,
+                Piece::Word { .. } | Piece::Icon { .. } | Piece::Atomic { .. } => {
+                    after_space = false;
+                }
             }
             kept.push(piece);
         }
@@ -1228,7 +1336,9 @@ impl Paragraph {
                     }
                     continue;
                 }
-                Piece::Word { breaks: true, .. } | Piece::Atomic { .. }
+                Piece::Word { breaks: true, .. }
+                | Piece::Icon { breaks: true, .. }
+                | Piece::Atomic { .. }
                     if !line.pieces.is_empty() =>
                 {
                     // Keep the opening edge with its content.
@@ -1237,7 +1347,7 @@ impl Paragraph {
                     });
                     let at = line.pieces.len() - edges.count();
                     let wraps = match piece {
-                        Piece::Word { style, .. } => style.wrap,
+                        Piece::Word { style, .. } | Piece::Icon { style, .. } => style.wrap,
                         _ => true,
                     };
                     if at > 0 && wraps {
@@ -1290,6 +1400,7 @@ impl Paragraph {
                         baseline,
                         ..
                     } => [margin[0] + baseline, size[1] - baseline + margin[2]],
+                    Piece::Icon { extents, .. } => *extents,
                     _ => continue,
                 };
                 line.ascent = line.ascent.max(ascent);
@@ -1337,7 +1448,7 @@ pub fn shape_lines<'a>(
             if row > 0 {
                 pieces.push(Piece::Break);
             }
-            split_text(text, index, &style, &mut pieces);
+            split_text(text, index, &style, None, &mut pieces);
         }
     }
     let Some(paragraph) = Paragraph::new(pieces, &style, &Shaper::new(fonts)) else {
@@ -1820,7 +1931,9 @@ impl Painter<'_> {
                         glyphs,
                         ..
                     } if style.visible => {
-                        let same = run.as_ref().is_some_and(|(_, other, _)| other == element);
+                        let same = run.as_ref().is_some_and(|(old, other, _)| {
+                            other == element && old.color == style.color
+                        });
                         if !same {
                             self.finish(run.take(), matrix, opacity);
                         }
@@ -1857,6 +1970,29 @@ impl Painter<'_> {
                         ];
                         self.paint(*node, origin, matrix, opacity)?;
                     }
+                    Piece::Icon {
+                        style,
+                        icon,
+                        left: space,
+                        extents: [ascent, descent],
+                        ..
+                    } if style.visible => {
+                        self.finish(run.take(), matrix, opacity);
+                        let atlas = self.builder.shaper.fonts.icons.as_ref();
+                        let atlas = atlas.expect("a text has an icon");
+                        let rect = HudRect {
+                            x: left + x + space,
+                            y: baseline - ascent,
+                            width: atlas.icons[*icon].width(style.font_size),
+                            height: ascent + descent,
+                        };
+                        let shape = Shape::Icon(IconShape {
+                            rect,
+                            atlas: Arc::clone(atlas),
+                            icon: *icon,
+                        });
+                        self.push(matrix, opacity * inline_opacity(style), shape);
+                    }
                     _ => {}
                 }
             }
@@ -1879,12 +2015,7 @@ impl Painter<'_> {
             && !run.glyphs.is_empty()
             && run.size >= 1.
         {
-            let opacity = if style.display == Display::Inline {
-                opacity * style.opacity
-            } else {
-                opacity
-            };
-            self.push(matrix, opacity, Shape::Text(run));
+            self.push(matrix, opacity * inline_opacity(&style), Shape::Text(run));
         }
     }
 }
@@ -2264,7 +2395,7 @@ p{margin:0;padding-inline-start:40px}
         style.font_size = 10.;
         let style = Rc::new(style);
         let mut pieces = Vec::new();
-        split_text(text, 0, &style, &mut pieces);
+        split_text(text, 0, &style, None, &mut pieces);
         let fonts = FontSet::bundled().unwrap();
         let paragraph = Paragraph::new(pieces, &style, &Shaper::new(&fonts)).unwrap();
         let lines = paragraph.lines(limit).into_iter().map(|line| {
@@ -2307,7 +2438,7 @@ p{margin:0;padding-inline-start:40px}
                 rtl: false,
             });
             let mut pieces = Vec::new();
-            split_text(text, 0, &Rc::new(style), &mut pieces);
+            split_text(text, 0, &Rc::new(style), None, &mut pieces);
             let words = pieces.into_iter().filter_map(|piece| match piece {
                 Piece::Word { text, .. } => Some(text),
                 _ => None,

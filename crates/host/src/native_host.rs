@@ -3,6 +3,7 @@
 //! and lifecycle delivery, so every native platform follows the same rules.
 pub use crate::platform::Display;
 use crate::{
+    font_pack::ProjectFonts,
     native_audio::{self, AudioSink},
     native_checkpoint::{NativeCheckpoint, open_saves},
     native_controls::NativeControls,
@@ -10,7 +11,6 @@ use crate::{
     turn_hint::TurnHint,
     ui_html::{HudDocument, HudSource, HudStateCheck, OPEN_CONTROLS},
     ui_layout::{HudControl, HudHeld, HudLayout, HudPointerRouter, HudRect, PlacedHudNode},
-    ui_shape::FontSet,
 };
 use anyhow::{Result, ensure};
 use rgine_runtime::{
@@ -19,7 +19,6 @@ use rgine_runtime::{
 };
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
-    sync::Arc,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -136,7 +135,7 @@ pub struct NativeHost {
     hud_router: HudPointerRouter,
     hud_focus: HudFocus,
     turn_hint: TurnHint,
-    fonts: Option<Arc<FontSet>>,
+    fonts: Option<ProjectFonts>,
     /// Fingers that look around on the scene, with their last place.
     drags: BTreeMap<u32, [f32; 2]>,
     /// The HUD shows a `data-look` element.
@@ -651,22 +650,24 @@ impl NativeHost {
             self.hud_focus.selected = None;
             self.hud_focus.buttons.clear();
             self.drags.clear();
-            if self.fonts.is_none() {
-                self.fonts = Some(FontSet::of_project(&game.project)?);
-            }
-            let fonts = self.fonts.clone();
             let id = format!("ui-{}", game.frame.scene);
             self.hud = game
                 .assets
                 .payload(&id)
                 .map(|bytes| HudDocument::parse(bytes, &game.project.manifest.actions))
-                .transpose()?
-                .map(|hud| match fonts {
-                    Some(fonts) => hud.with_fonts(fonts),
-                    None => hud,
-                });
+                .transpose()?;
             self.hud_scene = Some(game.frame.scene.clone());
             self.frees_mouse = false;
+        }
+        if let Some(hud) = &mut self.hud {
+            let current = self
+                .fonts
+                .take()
+                .filter(|fonts| fonts.is_for(&game.project));
+            let mut fonts = current.map_or_else(|| ProjectFonts::open(&game.project), Ok)?;
+            let names = hud.names_languages();
+            hud.set_fonts(fonts.select(&game.project, &game.frame.locale, names)?);
+            self.fonts = Some(fonts);
         }
         // A menu needs the cursor back when it appears.
         let hud = self.hud.as_ref();

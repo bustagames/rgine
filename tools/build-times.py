@@ -258,7 +258,7 @@ def tables(records):
             cells = [" / ".join(duration(builds[kind][part]["median"]) for part in ("cleanSeconds", "rebuildSeconds"))
                      if kind in builds else "not measured" for kind in BUILDS]
             text += "| " + " | ".join([
-                f"{record['version']}+{record['commit'][:7]}{'*' if record['busy'] else ''}", record["date"],
+                f"{record['version']}{'*' if record['busy'] else ''}", record["date"],
                 record["rustc"].split()[1], *cells, f"{builds['release']['outputMiB']} MiB"]) + " |\n"
     return text
 
