@@ -7,6 +7,8 @@
   "music": {"asset": "music-menu", "gain": 0.17},
   "required": [
     "ui-menu",
+    "brand-logo",
+    "brand-cat",
     "cover-sunwake",
     "cover-target-run",
     "cover-lantern-isles",

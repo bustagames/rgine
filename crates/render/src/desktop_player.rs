@@ -808,6 +808,10 @@ impl ApplicationHandler for Player {
                 self.cursor = position;
                 self.queue_pointer(PointerPhase::Move);
             }
+            WindowEvent::CursorLeft { .. } if !self.captured => {
+                self.cursor = (-1., -1.).into();
+                self.queue_pointer(PointerPhase::Move);
+            }
             WindowEvent::MouseInput {
                 button: MouseButton::Left,
                 state,

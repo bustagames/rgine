@@ -80,6 +80,7 @@ pub struct HudNode {
     pub capture: bool,
     /// Activates on contact.
     pub press: bool,
+    pub(crate) button: Option<crate::ui_button::Button>,
     pub binding: Option<String>,
     pub message: Option<String>,
     pub visible: Option<String>,
@@ -108,6 +109,7 @@ impl HudNode {
             action: None,
             capture: false,
             press: false,
+            button: None,
             binding: None,
             message: None,
             visible: None,
@@ -232,6 +234,7 @@ pub struct PlacedHudNode {
     pub capture: bool,
     /// Activates on contact.
     pub press: bool,
+    pub(crate) button: Option<crate::ui_button::Button>,
     pub control: Option<HudControl>,
     pub background: Option<[f32; 4]>,
     pub color: Option<[f32; 4]>,
@@ -246,6 +249,7 @@ pub struct PlacedHudNode {
     pub image: Option<String>,
     pub pixelated: bool,
     pub opacity: f32,
+    pub image_tint: f32,
 }
 
 /// An element whose content is taller than itself. All lengths are physical.
@@ -271,6 +275,8 @@ pub struct HudLayout {
     /// only receive input.
     #[cfg(not(target_arch = "wasm32"))]
     pub paint: std::sync::Arc<Vec<crate::ui_flow::Paint>>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) button_paint: BTreeMap<String, std::ops::Range<usize>>,
     /// Fonts for the text of the nodes, if the bundled ones are not enough.
     #[cfg(not(target_arch = "wasm32"))]
     pub fonts: Option<std::sync::Arc<crate::ui_shape::FontSet>>,
@@ -304,6 +310,7 @@ impl PlacedHudNode {
             action: None,
             capture: false,
             press: false,
+            button: None,
             control: None,
             background: None,
             color: None,
@@ -318,6 +325,7 @@ impl PlacedHudNode {
             image: None,
             pixelated: false,
             opacity: 1.,
+            image_tint: 1.,
         }
     }
 }
@@ -364,6 +372,7 @@ pub struct HudPointerRouter {
     drags: BTreeMap<u32, Drag>,
     /// Physical pixels in one authored pixel, or none for one.
     scale: Option<f32>,
+    feedback: crate::ui_button::Feedback,
 }
 
 /// The place of an element's content. It goes on for a while after a swipe.
@@ -438,6 +447,7 @@ pub struct HudPointerRoute {
     pub action: Option<String>,
     /// The language of the activated button.
     pub locale: Option<String>,
+    pub sound: Option<String>,
 }
 
 /// What the held controls do in one tick.
@@ -454,6 +464,7 @@ impl HudPointerRouter {
         self.pressed.clear();
         self.contacts.clear();
         self.drags.clear();
+        self.feedback = Default::default();
         for scroll in self.scrolls.values_mut() {
             (scroll.speed, scroll.moved) = (0., 0.);
         }
@@ -662,23 +673,53 @@ impl HudPointerRouter {
     /// when the same pointer is released inside it. A `press` node and a held
     /// control activate on contact instead.
     pub fn route(&mut self, layout: Option<&HudLayout>, pointer: Pointer) -> HudPointerRoute {
+        self.route_at(layout, pointer, pointer.id == MOUSE, 0)
+    }
+
+    pub fn show_feedback(&mut self, layout: &mut HudLayout, tick: u64) {
+        self.feedback.apply(layout, tick);
+    }
+
+    pub fn button_tap(&mut self, node: &PlacedHudNode, tick: u64) -> Option<String> {
+        let button = node.button.as_ref()?;
+        self.feedback.tap(&node.id, tick);
+        button.sound()
+    }
+
+    pub fn route_at(
+        &mut self,
+        layout: Option<&HudLayout>,
+        pointer: Pointer,
+        mouse: bool,
+        tick: u64,
+    ) -> HudPointerRoute {
         let (mut action, mut capture, mut locale) = (None, false, None);
+        let mut sound = None;
         let find = |id: &str| {
             let mut nodes = layout?.nodes.iter();
             nodes.find(|node| node.id == id)
         };
         let scale = self.scale.unwrap_or(1.);
+        let target = layout.and_then(|layout| {
+            layout.nodes.iter().rev().find(|node| {
+                (node.action.is_some()
+                    || node
+                        .control
+                        .as_ref()
+                        .is_some_and(HudControl::takes_pointers))
+                    && node.hit(pointer.x, pointer.y)
+            })
+        });
+        if mouse {
+            self.feedback.hover(
+                target.filter(|_| !matches!(pointer.phase, PointerPhase::Cancel)),
+                tick,
+            );
+        }
         let mut consumed = match pointer.phase {
             PointerPhase::Down => {
                 self.pressed.remove(&pointer.id);
                 self.contacts.remove(&pointer.id);
-                let target = layout.and_then(|layout| {
-                    layout.nodes.iter().rev().find(|node| {
-                        let control = node.control.as_ref();
-                        (node.action.is_some() || control.is_some_and(HudControl::takes_pointers))
-                            && node.hit(pointer.x, pointer.y)
-                    })
-                });
                 if let Some(node) = target.filter(|_| self.pressed.len() < 64) {
                     let control = node.control.clone();
                     let held = control.filter(|control| !matches!(control, HudControl::Locale(_)));
@@ -689,6 +730,15 @@ impl HudPointerRouter {
                     if acts && !taken {
                         action.clone_from(&node.action);
                         capture = node.capture;
+                    }
+                    if !taken {
+                        self.feedback.down(pointer.id, node, tick);
+                        if acts || matches!(held, Some(HudControl::Move(_))) {
+                            sound = node
+                                .button
+                                .as_ref()
+                                .and_then(crate::ui_button::Button::sound);
+                        }
                     }
                     if let Some(control) = held.filter(|_| shared || !taken) {
                         let mut contact = Contact {
@@ -708,6 +758,9 @@ impl HudPointerRouter {
                 }
             }
             PointerPhase::Move => {
+                let node = self.pressed.get(&pointer.id).and_then(|id| find(id));
+                self.feedback
+                    .drag(pointer.id, node, [pointer.x, pointer.y], tick);
                 if let Some(contact) = self.contacts.get_mut(&pointer.id)
                     && let Some(node) = find(&contact.node)
                 {
@@ -717,6 +770,13 @@ impl HudPointerRouter {
             }
             PointerPhase::Up | PointerPhase::Cancel => {
                 self.contacts.remove(&pointer.id);
+                let clicked = matches!(pointer.phase, PointerPhase::Up)
+                    && self
+                        .pressed
+                        .get(&pointer.id)
+                        .and_then(|id| find(id))
+                        .is_some_and(|node| node.hit(pointer.x, pointer.y));
+                self.feedback.up(pointer.id, clicked, tick);
                 if let Some(id) = self.pressed.remove(&pointer.id) {
                     if matches!(pointer.phase, PointerPhase::Up) {
                         let node = find(&id).filter(|node| {
@@ -732,6 +792,11 @@ impl HudPointerRouter {
                             locale = Some(tag.clone());
                             action = None;
                         }
+                        if action.is_some() || locale.is_some() {
+                            sound = node
+                                .and_then(|node| node.button.as_ref())
+                                .and_then(crate::ui_button::Button::sound);
+                        }
                     }
                     true
                 } else {
@@ -740,17 +805,21 @@ impl HudPointerRouter {
             }
         };
         consumed |= self.swipe(layout, pointer, scale);
+        if matches!(pointer.phase, PointerPhase::Move) && !self.pressed.contains_key(&pointer.id) {
+            self.feedback.up(pointer.id, false, tick);
+        }
         HudPointerRoute {
             pointer: (!consumed).then_some(pointer),
             capture,
             action,
             locale,
+            sound,
         }
     }
 }
 
 /// Whether a node lies inside an element. IDs are paths in the document.
-fn inside(node: &str, element: &str) -> bool {
+pub(crate) fn inside(node: &str, element: &str) -> bool {
     let rest = node.strip_prefix(element);
     rest.is_some_and(|rest| rest.starts_with('.'))
 }
@@ -965,6 +1034,7 @@ fn place(
         action: node.action.clone(),
         capture: node.capture,
         press: node.press,
+        button: node.button.clone(),
         control: None,
         background: node.style.background,
         color: node.style.color,
@@ -984,6 +1054,7 @@ fn place(
         image: node.image.clone(),
         pixelated: node.style.pixelated,
         opacity,
+        image_tint: 1.,
     });
     for child in &node.children {
         place(

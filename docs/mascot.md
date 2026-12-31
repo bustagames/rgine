@@ -5,7 +5,11 @@
 Rgine's mascot is a white and gray cat. She represents the engine in its
 documentation, on its site and in its [sample games](../samples/gallery/README.md).
 The [logo](../assets/logo.svg) stays the mark of the engine, and the cat does not replace it.
-She has no name yet.
+
+Her name is Mimi. Use it in these documents, in code, and when a character in a game
+talks to her or about her. Do not use it for branding: leave it out of the titles of games
+and products, the logo, the home page, store pages and promotion. There she is "the Rgine
+mascot".
 
 ## What makes her recognizable
 
@@ -27,6 +31,8 @@ Keep the cap, the blaze, the gray tail and the blue collar in every version.
 - [cat-walk.png](../assets/mascot/cat-walk.png) is the main picture. The README, this page and the home page all use this file. Its background is clear, and it works on light and dark pages.
 - [cat.png](../assets/mascot/cat.png) shows her waving, as a second pose.
 - [cat-wave.rgm](../assets/mascot/cat-wave.rgm) and [cat-walk.rgm](../assets/mascot/cat-walk.rgm) are the same poses as engine models.
+
+The gallery's menu and credits use a smaller copy of `cat-walk.png`, `brand-cat.png`. Make it again if her picture changes.
 
 All of them come from the cat of the samples. Rebuild them after her shape changes:
 

@@ -48,6 +48,7 @@ struct Instance {
     border_color: [f32; 4],
     gradient: [f32; 4],
     detail: [f32; 4],
+    tint: f32,
 }
 
 type ImageKey = (String, bool);
@@ -145,7 +146,7 @@ impl FlowOverlay {
                     attributes: &wgpu::vertex_attr_array![
                         0 => Float32x4, 1 => Float32x4, 2 => Float32x4,
                         3 => Float32x4, 4 => Float32x4, 5 => Float32x4,
-                        6 => Float32x4, 7 => Float32x4, 8 => Float32x4
+                        6 => Float32x4, 7 => Float32x4, 8 => Float32x4, 9 => Float32
                     ],
                 }],
             },
@@ -518,6 +519,7 @@ impl List {
             let base = Instance {
                 matrix: [a, b, c, d],
                 place: [e, f, item.opacity, SOLID],
+                tint: item.tint,
                 ..Default::default()
             };
             match &item.shape {

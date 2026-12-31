@@ -1,7 +1,7 @@
 """Build the level mesh with its baked light, and the scene, from one text map.
 
 The metal panels are free pictures, which surfaces.py puts into one atlas, and the
-columns and screens are free models. ../ASSETS.md lists them."""
+columns are free models. ../ASSETS.md lists them."""
 import json
 import math
 from pathlib import Path
@@ -11,7 +11,7 @@ import sys
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE.parent / "shared/source"))
 from parts import normal as facing, part  # noqa: E402
-from shapes import Mesh, linear  # noqa: E402
+from shapes import Mesh  # noqa: E402
 from surfaces import PLAIN, save, spot as atlas, trim  # noqa: E402
 
 # A cell is three metres wide. Walls are #. X, Y and Z are the blue, gold and
@@ -105,9 +105,71 @@ def light(point, normal, c, r):
     return total
 
 
+def door_readers(color, x, z, turned, block_prop):
+    """Mount a reader on the jamb on each approach to the door."""
+    housing = {"blue": "4a9dff", "gold": "e0a030", "red": "e04a3a"}[color]
+    assets = []
+    for state, display in (("locked", "ff3636"), ("unlocked", "45ff78")):
+        vertices = []
+        for approach in (-1, 1):
+            reader = Mesh()
+            # Local +Z points out from the wall. The display sits above the keys.
+            reader.box(0, 1.05, .08, .42, .64, .16, housing)
+            reader.box(0, 1.41, .166, .32, .20, .02, "181d24")
+            reader.box(0, 1.455, .181, .24, .11, .014, display)
+            for row in range(3):
+                for column in (-1, 0, 1):
+                    reader.box(column * .09, 1.13 + row * .082, .169, .055, .048, .024, "323b47")
+            if turned:
+                reader.moved(x=x + approach * 1.10, z=z - SIZE)
+            else:
+                reader.turned((0, 0, 0), y=90).moved(x=x - SIZE, z=z + approach * 1.10)
+            if state == "locked":
+                block_prop(p for p, _ in reader.vertices)
+            vertices.extend((p, tint, PLAIN) for p, tint in reader.vertices)
+        asset = f"depths-reader-{color}-{state}"
+        save(asset, vertices)
+        assets.append(asset)
+    return assets
+
+
+def wall_prop(style, accent):
+    prop = Mesh()
+    if style == 0:  # Vent with recessed louvers.
+        prop.box(0, 2.15, .055, 1.2, .72, .11, "484b53")
+        prop.box(0, 2.22, .116, 1.06, .58, .025, "171a21")
+        for row in range(5):
+            prop.box(0, 2.26 + row * .10, .145, .98, .045, .07, "6a707a")
+    elif style == 1:  # Utility pipes with collars and mounting rails.
+        for y in (.54, 2.2):
+            prop.box(0, y, .065, .78, .14, .13, "3d414b")
+        for x in (-.23, .23):
+            prop.round(x, .38, .19, [(0, .08), (2.02, .08)], "777d86")
+            for y in (.54, 2.2):
+                prop.round(x, y, .19, [(0, .115), (.14, .115)], "494e57")
+    else:  # Low cargo rack with stacked, banded cases.
+        prop.box(0, .02, .30, 1.24, .12, .58, "3d4149")
+        for x, y, w, h in ((0, .14, 1.12, .46), (-.24, .60, .59, .38)):
+            prop.box(x, y, .29, w, h, .53, "4b535d")
+            for strap in (-.24, .24):
+                prop.box(x + strap * w, y, .29, .062, h + .015, .545, accent)
+    return prop
+
+
 def build():
     vertices = []
+    entities = [{"id": "level", "position": [0, 0, 0], "components": {"asset": "depths-level"}}]
     GAIN = 2.5  # the panels are dark pictures
+
+    def solid(id, at, bounds):
+        entities.append({"id": id, "position": at, "components": {"bounds": bounds, "solid": True}})
+
+    def block_prop(points):
+        """Use the baked prop's world-space bounds for player movement."""
+        low, high = zip(*((min(axis), max(axis)) for axis in map(tuple, zip(*points))))
+        center = [(a + b) / 2 for a, b in zip(low, high)]
+        bounds = [b - a for a, b in zip(low, high)]
+        solid(f"fitting-{len(entities)}", center, bounds)
 
     def quads(place, columns, rows, normal, picture, c, r, gain=GAIN):
         """A flat piece in small squares, so that the light changes softly over its picture."""
@@ -119,23 +181,20 @@ def build():
                 corners = [(spots[a][b], shine[a][b], uv[a][b]) for a, b in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))]
                 vertices.extend(corners[k] for k in (0, 1, 2, 0, 2, 3))
 
-    def place(name, x, z, yaw, size, color, own=(), y=0., tall=None):
-        """Set a free model down in the light of its cell. `own` names the materials that glow by themselves."""
+    def column(x, z, yaw):
+        """Set a wall column down in the light of its cell."""
         a = math.radians(yaw)
         c, r = int(x // SIZE), int(z // SIZE)
         glare = [v * .8 + .04 for v in light((x, 1.6, z), (0, 1, 0), c, r)]
-        for face, material in part(name):
+        start = len(vertices)
+        for face, _ in part("Column_2"):
             nx, ny, nz = facing(face)
             shine = .62 + .3 * ny + .16 * abs(nz) + .08 * nx
-            tone = linear(color[material])
-            lit = tone if material in own else tuple(min(1, k * g * 2.6 * shine) for k, g in zip(tone, glare))
-            if name == "Column_2":  # a strip of warning marks in front, plain metal beside it
-                lit = tuple(k * g * GAIN * 1.15 for k, g in zip((shine,) * 3, glare))
+            lit = tuple(shine * g * GAIN * 1.15 for g in glare)
             for px, py, pz in face:
-                uv = PLAIN
-                if name == "Column_2":
-                    uv = atlas("start-wall", .5 + px * .27 if abs(nz) > .8 else .28 + pz * .18, 1 - py / 4.46)
-                vertices.append(((x + (px * math.cos(a) + pz * math.sin(a)) * size, y + py * (tall or size), z + (pz * math.cos(a) - px * math.sin(a)) * size), lit, uv))
+                uv = atlas("start-wall", .5 + px * .27 if abs(nz) > .8 else .28 + pz * .18, 1 - py / 4.46)
+                vertices.append(((x + (px * math.cos(a) + pz * math.sin(a)) * .8, py * (HEIGHT / 4.46), z + (pz * math.cos(a) - px * math.sin(a)) * .8), lit, uv))
+        block_prop(p for p, _, _ in vertices[start:])
 
     for r in range(DEEP):
         for c in range(WIDE):
@@ -163,16 +222,21 @@ def build():
                     near, far = (0, out) if low else (out, 0)
                     quads(lambda u, v: spot(u * SIZE, edge, near + v * (far - near)), 4, 1, (0, -1, 0) if low else (0, 1, 0), lambda u, v: trim(strip, u, .1 * v), c, r, GAIN * .8)
                 yaw = math.degrees(math.atan2(-dc, -dr))
-                paint = {"Main": "6a6d75", "DarkGrey": "34363d", "Black": "15161a", "Light": "9a9da5", "Pipes": "565a63", "Accent": accent, "DarkAccent": "4a4c54"}
                 # Columns stand where two walls meet, and between every other panel.
                 for along, side in ((0, -1), (SIZE, 1)):
                     corner = wall(c + ux * side, r + uz * side)
                     if corner and side < 0 or not corner and not wall(c + ux * side + dc, r + uz * side + dr):
                         x, _, z = spot(along - side * .04, 0, .04)
-                        place("Column_2", x, z, yaw, .8, paint, (), 0, HEIGHT / 4.46)
+                        column(x, z, yaw)
                 if MAP[r][c] == "." and rng.random() < .16:
-                    x, _, z = spot(SIZE / 2, 0, .1)
-                    place("Props_Computer", x, z, yaw, 1, paint, ("Accent",))
+                    x, _, z = spot(SIZE / 2, 0, .01)
+                    prop = wall_prop((c + r + dc - dr) % 3, accent)
+                    prop.turned((0, 0, 0), y=yaw).moved(x=x, z=z)
+                    block_prop(p for p, _ in prop.vertices)
+                    glare = light((x, 1.6, z), normal, c, r)
+                    vertices.extend((p, tuple(t * min(1.4, .55 + 1.4 * g)
+                                              for t, g in zip(tint, glare)), PLAIN)
+                                    for p, tint in prop.vertices)
     lamps = Mesh()
     for c, r in LAMPS:
         glow = tuple(min(1, .45 + v * .75) for v in zone(c, r)[1])
@@ -183,10 +247,8 @@ def build():
     vertices += [(p, color, PLAIN) for p, color in lamps.vertices]
     save("depths-level", vertices)
 
-    entities = [{"id": "level", "position": [0, 0, 0], "components": {"asset": "depths-level"}}]
     entity = lambda id, at, asset, movable=False, **more: entities.append(
         {"id": id, "position": at, **({"movable": True} if movable else {}), "components": {"asset": asset, **more}})
-    solid = lambda id, at, bounds: entities.append({"id": id, "position": at, "components": {"bounds": bounds, "solid": True}})
     # Join walls into long boxes. Only cells beside a room need one.
     edge = lambda c, r: wall(c, r) and any(not wall(c + a, r + b) for a in (-1, 0, 1) for b in (-1, 0, 1))
     done, count = set(), 0
@@ -229,13 +291,15 @@ def build():
         z = sum(r + .5 for _, r in cells) / 2 * SIZE
         turned = cells[0][0] == cells[1][0]
         entity(f"door-{color}", [x, 0, z], f"depths-door-{color}", True)
+        locked, unlocked = door_readers(color, x, z, turned, block_prop)
+        entity(f"reader-{color}", [0, 0, 0], locked, True, frames=[unlocked])
         solid(f"lock-{color}", [x, 2, z], [SIZE, HEIGHT, 2 * SIZE] if turned else [2 * SIZE, HEIGHT, SIZE])
         data_doors.append({"color": color, "at": [x, z], "yaw": 90. if turned else 0., "cells": [list(cell) for cell in cells]})
     entity("lift-gate", [42, -5, 6.2], "depths-lift-gate", True)
     solid("lift-lock", [42, 2, 6.2], [6, 4, .3])
     for name in ("pistol", "scatter", "plasma"):
-        entity("gun-" + name, [0, -9, 0], "gun-" + name, True)
-    entity("flash", [0, -9, 0], "gun-flash", True)
+        entity("gun-" + name, [0, -9, 0], "gun-" + name, True, foreground=True)
+    entity("flash", [0, -9, 0], "gun-flash", True, foreground=True)
     for i in range(20):
         entity(f"shot-{i}", [0, -9, 0], "shot-fire", True)
     for i in range(6):

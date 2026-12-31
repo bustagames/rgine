@@ -56,8 +56,9 @@ acceptance checks pass.
 
 ## 0.5 · Free assets, languages and pinned versions
 
-No other features enter 0.5. The open device checks of 0.4 above stay open as
-gates for 1.0, and 0.5 needs only the short device run listed here.
+[Rgine 0.5.27 was released on December 30, 2026](https://github.com/bustagames/rgine/releases/tag/v0.5.27).
+Outstanding verification is tracked below. The open device checks of 0.4 above
+remain gates for 1.0.
 
 - [x] Compressed asset packs, and packs that download separately.
 - [x] Ten languages in the gallery settings and on the home page.
@@ -69,19 +70,21 @@ gates for 1.0, and 0.5 needs only the short device run listed here.
 - [ ] Verify the hosted Windows and browser reruns. The Windows installer test uses a relative Git clone destination. The browser fixes identify Verdant Reach's spatial clips from the packaged recordings and give the headless parity runs the same camera inputs.
 - [ ] Open the gallery with the new packs on one Android phone, one iPhone and Windows.
 - [ ] Verify that the Linux build-time job attaches its report to a release. The job runs after publication and the gallery deployment can proceed while it measures.
-- [x] Describe 0.5 in the changelog, marked as not released.
-- [ ] When 0.5 is published, add its date and download link to the changelog and take it off the roadmap.
+- [x] Record the 0.5 release date and download link in the [changelog](../site/changelog.html#v0.5) and move the roadmap to 0.6.
 
 ## 0.6 · Cameras, in-world interfaces and characters
 
-The camera comes first. The other four can proceed in parallel.
+0.6 is in development. The camera comes first. The other four engine features
+can proceed in parallel.
 
 - [ ] **Smart cameras.** Virtual cameras with blends, damped follow and aim, group framing, wall avoidance, rails and shake. A 2D and a 3D sample use them without their own movement code.
 - [ ] **Interfaces in the world.** The HTML and CSS of a HUD drawn on a plane in the scene, with working clicks. The same screen works as a HUD and in the world, in browsers and natively.
+- [ ] **Button feedback.** [HUD button sound and animation](architecture.md#button-feedback) with per-button overrides. Packaged canvas and DOM checks passed in Chrome on WebGPU and WebGL2 on macOS. The native router, mixer and HUD rendering checks passed on macOS. Verify on physical touch devices.
 - [ ] **Animated characters.** Import glTF skeletons and skins, and skin on the GPU. An imported character walks and blends clips, and the gain with many on screen is measured.
 - [ ] **Phone textures.** ASTC and ETC2 with a PNG fallback. The gallery uses less GPU memory on an Android phone and an iPhone.
 - [ ] **Compressed music.** Stream it instead of keeping whole WAV files in memory. The gallery gets smaller and loops stay seamless.
-- [ ] **Samples.** Finish the Verdant Reach feedback on the waterfall, mist, grass and map limits, and keep replacing generated art.
+- [ ] **Samples.** Work through the [0.6 sample playtest backlog](sample-playtest-0.6.md) and finish the Verdant Reach feedback on the waterfall, mist, grass and map limits.
+- [ ] **Website deployment.** Verify a website-only push to `main` on GitHub Pages, including navigation and the published gallery's version, then verify that the next release updates the gallery.
 
 Navigation, advanced physics, cutscenes, interface accessibility and in-game
 downloads of content come after 0.6.

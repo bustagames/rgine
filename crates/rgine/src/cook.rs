@@ -131,15 +131,20 @@ pub(crate) fn lookup(cache: &Path, key: &str) -> Option<Arc<[u8]>> {
 
 pub(crate) fn store_blob(cache: &Path, bytes: &[u8]) -> Result<String> {
     let hash = digest(bytes);
-    let path = cache.join(format!("{hash}.blob"));
+    store_once(&cache.join(format!("{hash}.blob")), bytes)?;
+    Ok(hash)
+}
+
+/// Write a file named after its content, unless an earlier or a parallel cook did.
+fn store_once(path: &Path, bytes: &[u8]) -> Result<()> {
     if !path
         .symlink_metadata()
         .is_ok_and(|m| m.is_file() && m.len() == bytes.len() as u64)
-        || !fs::read(&path).is_ok_and(|existing| existing == bytes)
+        || !fs::read(path).is_ok_and(|existing| existing == bytes)
     {
-        atomic_write(&path, bytes)?;
+        atomic_write(path, bytes)?;
     }
-    Ok(hash)
+    Ok(())
 }
 
 pub(crate) fn store(cache: &Path, key: &str, bytes: &[u8]) -> Result<()> {
@@ -437,7 +442,7 @@ fn run_in_cache(
     let data = serde_json::to_vec(&index)?;
     let bundle = digest(&data);
     let location = cache.join(format!("{bundle}.json"));
-    atomic_write(&location, &data)?;
+    store_once(&location, &data)?;
     ensure!(
         cooked.manifest.cook.is_empty()
             && cooked

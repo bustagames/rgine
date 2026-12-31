@@ -78,7 +78,10 @@ def main():
     for name, data in generate().items():
         path = SAMPLE / name
         if args.check:
-            if path.read_bytes() != data:
+            current = path.read_bytes()
+            if name.endswith(".json"):
+                current = current.replace(b"\r\n", b"\n")  # Git for Windows checks text out with CRLF.
+            if current != data:
                 raise SystemExit(f"{name} needs regeneration")
         else:
             path.write_bytes(data)

@@ -4,15 +4,18 @@ main{background:radial-gradient(ellipse at top,#34406e,#141830 72%);color:#f6f3f
 .bar{display:flex;align-items:center;justify-content:space-between}
 .pages{display:flex;gap:8px}
 h1{margin:0;font:800 24px/1 system-ui}
+.brand{display:flex;align-items:center;gap:12px;min-width:0}
+.logo{flex:none;width:48px;height:48px}
 h2{margin:0 0 9px;font:700 13px/1 system-ui;letter-spacing:.14em;text-transform:uppercase;color:#b7bfe6}
 .settings{padding:6px 14px;border:1px solid #6f7bb0;border-radius:8px;background:#232a4c;color:#f6f3ff;font:600 13px system-ui;cursor:pointer}
-.stage{height:27vh}
-.hero{display:flex;align-items:center;gap:3vw;height:27vh}
+.cat{flex:none;width:13.7vh;height:23vh}
+.stage{display:flex;align-items:center;justify-content:space-between;gap:3vw;height:25vh}
+.hero{display:flex;align-items:center;gap:3vw;height:25vh}
 .hero small{display:block;font:600 13px/1.2 system-ui;color:var(--ink)}
 .hero strong{display:block;margin:6px 0 8px;font:800 clamp(28px,5.4vh,54px)/1.05 system-ui}
 .hero p{margin:0 0 14px;max-width:44ch;color:#d5daf2}
 .hero button{padding:10px 26px;border:0;border-radius:22px;background:var(--ink);color:#1b1f3a;font:700 15px system-ui;cursor:pointer}
-.hero .art{width:27vh;height:27vh}
+.hero .art{width:25vh;height:25vh}
 .stage,.bar{flex:none}
 .catalog{min-height:0;overflow-y:auto;pointer-events:auto;display:flex;flex-direction:column;gap:12px}
 .filters,.grid{flex:none}
@@ -35,11 +38,12 @@ h2{margin:0 0 9px;font:700 13px/1 system-ui;letter-spacing:.14em;text-transform:
 button:focus-visible{outline:3px solid #fff2c9;outline-offset:3px}
 @media(pointer:coarse){.keys{display:none}}
 @media(max-height:520px){.stage{display:none}main{--g:min(9vw,25vh)}.page{padding:10px 2% 8px;gap:8px}.card em{display:none}.filters{gap:5px}.filters button{padding:6px 8px;font-size:11px}}
-@media(max-aspect-ratio:1/1){.stage,.keys{display:none}main{--g:min(20vw,20vh)}.page{justify-content:flex-start;gap:14px;padding:14px 3% 10px}.cards>div{width:24.9%}}
+@media(max-aspect-ratio:1/1){.stage,.keys{display:none}.bar{flex-wrap:wrap;gap:10px}.brand{gap:9px}.logo{width:42px;height:42px}h1{font-size:19px}.settings{padding:6px 10px}main{--g:min(20vw,20vh)}.page{justify-content:flex-start;gap:14px;padding:14px 3% 10px}.cards>div{width:24.9%}}
 </style>
 <div class="page" data-safe-area>
-<div class="bar"><h1 data-l10n="sample_title">Rgine Gallery</h1><div class="pages"><button class="settings" data-action="credits" data-l10n="credits">Credits</button><button class="settings" data-action="settings" data-l10n="settings">Settings</button></div></div>
+<div class="bar"><div class="brand"><div class="logo" data-image="brand-logo"></div><h1 data-l10n="sample_title">Rgine Gallery</h1></div><div class="pages"><button class="settings" data-action="credits" data-l10n="credits">Credits</button><button class="settings" data-action="settings" data-l10n="settings">Settings</button></div></div>
 <div class="stage">
+<div>
 <div data-visible="pick0"><div class="hero" style="--ink:#ffcd89"><div class="art" data-image="cover-sunwake"></div><div><small>Puzzle and exploration</small><strong>Sunwake</strong><p>Turn mirrors to guide a beam of light, rebuild the artifact and wake the sun.</p><button data-action="1">Play</button></div></div></div>
 <div data-visible="pick1"><div class="hero" style="--ink:#ffb467"><div class="art" data-image="cover-target-run"></div><div><small>Shooting stall</small><strong>Target Run</strong><p>Monsters hide behind painted wood in a forest clearing. You have one minute.</p><button data-action="2" data-capture>Play</button></div></div></div>
 <div data-visible="pick2"><div class="hero" style="--ink:#ffd27a"><div class="art" data-image="cover-lantern-isles"></div><div><small>3D platformer</small><strong>Lantern Isles</strong><p>A small cat jumps from island to island and lights the way to the lighthouse.</p><button data-action="3">Play</button></div></div></div>
@@ -59,6 +63,8 @@ button:focus-visible{outline:3px solid #fff2c9;outline-offset:3px}
 <div data-visible="pick16"><div class="hero" style="--ink:#ffa6d5"><div class="art" data-image="cover-monster-match"></div><div><small>Match-3 in portrait</small><strong>Monster Match</strong><p>Swipe or tap to line up three monsters, and clear ten levels before the moves run out.</p><button data-action="monsters">Play</button></div></div></div>
 <div data-visible="pick17"><div class="hero" style="--ink:#ffcb21"><div class="art" data-image="cover-tabletop-circuit"></div><div><small>Slot car racing</small><strong>Tabletop Circuit</strong><p>One button each, four tracks, up to four players. Brake for the curves or leave the slot.</p><button data-action="racers">Play</button></div></div></div>
 <div data-visible="pick18"><div class="hero" style="--ink:#ff9d8a"><div class="art" data-image="cover-parallel-parking"></div><div><small>Driving with care</small><strong>Parallel Parking</strong><p>Slip the red car into the gaps of a full street without a scratch.</p><button data-action="parking">Play</button></div></div></div>
+</div>
+<div class="cat" data-image="brand-cat"></div>
 </div>
 <div class="catalog">
 <div class="filters" role="group" aria-label="Filter games by tag">

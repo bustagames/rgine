@@ -404,7 +404,13 @@ impl Renderer {
                 1.,
             );
             count += self
-                .geometry(&mut pass, view, &face.bindings, None, false)
+                .geometry(
+                    &mut pass,
+                    view,
+                    &face.bindings,
+                    None,
+                    GeometryPass::UnculledWorld,
+                )
                 .vertices;
         }
         count

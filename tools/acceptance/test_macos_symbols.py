@@ -23,7 +23,7 @@ class MacSymbols(ProjectCase):
             index = json.loads((resources / "project.json").read_text())
             return index, {path.name for path in output.rglob("*") if path.is_file()}
 
-        self.invoke("modules", "build", "--target", "macos")
+        self.build_modules("macos")
         self.invoke("export", "--development", "--target", "macos", "--output", plain)
         plain_index, plain_files = packaged_files(plain)
         self.assertNotIn("lib.rs", plain_files)
@@ -31,7 +31,7 @@ class MacSymbols(ProjectCase):
 
         source_path.write_text(source.replace('let mut state = if input.phase == PhaseV1::Enter {',
             'if input.phase == PhaseV1::Enter { return Err(ModuleErrorV1::new("injected", "injected failure")); }\n        let mut state = if input.phase == PhaseV1::Enter {'))
-        self.invoke("modules", "build", "--target", "macos")
+        self.build_modules("macos")
         report = self.invoke("export", "--development", "--target", "macos",
                              "--symbols", archives, "--output", changed)
         index, changed_files = packaged_files(changed)
@@ -71,7 +71,7 @@ class MacSymbols(ProjectCase):
 
         def package(name):
             output = self.root / f".rgine/builds/{name}.app"
-            self.invoke("modules", "build", "--target", "macos")
+            self.build_modules("macos")
             report = self.invoke("export", "--development", "--target", "macos",
                                  "--symbols", archives, "--output", output)
             archive = archives / report["buildId"]

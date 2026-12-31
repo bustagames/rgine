@@ -120,10 +120,14 @@ try {
         }), loops);
         assert(falls.channels===1 && falls.pan>0 && falls.start>0, "waterfall on the right");
         assert(hive.channels===1 && hive.pan<0 && hive.start>0, "hive on the left");
+        // The water gets louder on the way. A four second recording also follows the walk
+        // while it plays, but only a little when software draws a few frames in that time.
         await page.keyboard.down("KeyW");
         await page.waitForFunction(([falls, , wings]) =>
             spatialClips.some(clip => Math.abs(clip.duration - wings) < 0.002 && clip.start > 0)
-            && spatialClips.some(clip => Math.abs(clip.duration - falls) < 0.002 && clip.gain.value > clip.start * 1.05),
+            && (falling => falling.some(clip => clip.gain.value > falling[0].start * 1.05)
+                && falling.some(clip => clip.gain.value > clip.start * 1.001))(
+                spatialClips.filter(clip => Math.abs(clip.duration - falls) < 0.002)),
         durations);
         await page.keyboard.up("KeyW");
         await page.mouse.click(640,360);

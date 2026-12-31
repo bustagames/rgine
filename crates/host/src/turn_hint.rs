@@ -167,6 +167,7 @@ fn picture(wanted: Orientation, turn: u8, seconds: f32, display: Display) -> Vec
     let mut paint = vec![Paint {
         matrix: [1., 0., 0., 1., 0., 0.],
         opacity: 1.,
+        tint: 1.,
         clip: None,
         shape: Shape::Box(shade),
     }];
@@ -218,6 +219,7 @@ fn picture(wanted: Orientation, turn: u8, seconds: f32, display: Display) -> Vec
         paint.push(Paint {
             matrix: upright,
             opacity: 1.,
+            tint: 1.,
             clip: Some(on_screen(quarter(side * half * reach, -half * reach))),
             shape: Shape::Box(solid(
                 rect(-RADIUS, -RADIUS, 2. * RADIUS, 2. * RADIUS),
@@ -250,6 +252,7 @@ fn picture(wanted: Orientation, turn: u8, seconds: f32, display: Display) -> Vec
         paint.push(Paint {
             matrix: turned,
             opacity: 1.,
+            tint: 1.,
             clip: Some(on_screen(head)),
             shape: Shape::Box(solid(
                 rect(-edge / 2., -edge / 2., edge, edge),
@@ -283,6 +286,7 @@ fn picture(wanted: Orientation, turn: u8, seconds: f32, display: Display) -> Vec
         paint.push(Paint {
             matrix,
             opacity: 1.,
+            tint: 1.,
             clip: None,
             shape: Shape::Box(shape),
         });

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Rgine coin, the one coin for every sample.
+"""Build the Rgine Coin, the one coin for every sample.
 
 The coin exists once, as the profile and the R below. Everything else comes from it:
 

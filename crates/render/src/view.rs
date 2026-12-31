@@ -226,7 +226,7 @@ impl View {
             .collect();
         let hidden = |entity: Option<usize>, batch: usize, transform: lod::Place| {
             let batch = &renderer.actors[batch];
-            if occluders.is_empty() || batch.skin_entity.is_some() {
+            if occluders.is_empty() || batch.skin_entity.is_some() || batch.foreground {
                 return false;
             }
             let mesh = game
@@ -712,6 +712,14 @@ impl Renderer {
         let size = view.depth.as_ref().expect("prepared camera").0;
         let plane = self.reflection_plane(scene).filter(|_| camera.world);
         let solid = self.solid.as_ref().zip(self.shadows.solid.as_ref());
+        let foreground = camera.main
+            && camera.world
+            && self
+                .actors
+                .iter()
+                .zip(&view.visible_instances)
+                .any(|(batch, instances)| batch.foreground && !instances.is_empty());
+        let world_last = last && !foreground;
         let water = self.water.as_ref().zip(self.shadows.water.as_ref());
         if let (Some(y), Some((solid, shadows))) = (plane, solid) {
             let half = wgpu::Extent3d {
@@ -771,7 +779,13 @@ impl Renderer {
                 &[],
             );
             submitted += self
-                .geometry(&mut pass, view, &r.geometry, Some(&solid.smooth), false)
+                .geometry(
+                    &mut pass,
+                    view,
+                    &r.geometry,
+                    Some(&solid.smooth),
+                    GeometryPass::UnculledWorld,
+                )
                 .vertices;
         }
 
@@ -835,7 +849,7 @@ impl Renderer {
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 timestamp_writes: clock
-                    .pass(last && !copied && effect.is_none() && outline.is_none()),
+                    .pass(world_last && !copied && effect.is_none() && outline.is_none()),
                 color_attachments: &[color(first, background)],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: depth,
@@ -865,7 +879,13 @@ impl Renderer {
                             .bindings,
                         &[],
                     );
-                    let stats = self.geometry(&mut pass, view, material, Some(&solid.smooth), true);
+                    let stats = self.geometry(
+                        &mut pass,
+                        view,
+                        material,
+                        Some(&solid.smooth),
+                        GeometryPass::World,
+                    );
                     submitted += stats.vertices;
                     self.mesh_draw_calls += stats.draws;
                     self.mesh_instances += stats.instances;
@@ -901,7 +921,7 @@ impl Renderer {
         if let (Some(behind), Some((materials, inputs))) = (behind, materials) {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("surfaces over a scene copy"),
-                timestamp_writes: clock.pass(last && effect.is_none() && outline.is_none()),
+                timestamp_writes: clock.pass(world_last && effect.is_none() && outline.is_none()),
                 color_attachments: &[color(world, wgpu::LoadOp::Clear(wgpu::Color::BLACK))],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: depth,
@@ -926,13 +946,51 @@ impl Renderer {
             }
         }
         if let Some(effect) = effect {
-            effect.apply(encoder, image, clock.pass(last && outline.is_none()));
+            effect.apply(encoder, image, clock.pass(world_last && outline.is_none()));
         }
         if let (Some((mask, highlight)), Some(outliner), Some(vertices), Some(poses)) =
             (outline, &self.outliner, &self.vertices, &view.poses)
         {
             submitted += outliner.draw_mask(encoder, mask, highlight, depth, [vertices, poses]);
-            outliner.compose(encoder, mask, highlight, image, clock.pass(last));
+            outliner.compose(encoder, mask, highlight, image, clock.pass(world_last));
+        }
+        if foreground && let (Some((solid, shadows)), Some(material)) = (solid, &view.material) {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("foreground meshes"),
+                timestamp_writes: clock.pass(last),
+                color_attachments: &[color(image, wgpu::LoadOp::Load)],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: depth,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(1.),
+                        store: wgpu::StoreOp::Discard,
+                    }),
+                    stencil_ops: None,
+                }),
+                ..Default::default()
+            });
+            pass.set_pipeline(&solid.pipeline);
+            pass.set_bind_group(1, shadows, &[]);
+            pass.set_bind_group(2, &solid.local_lights.bindings, &[]);
+            pass.set_bind_group(
+                3,
+                &self
+                    .production_materials
+                    .as_ref()
+                    .expect("solid surface bindings")
+                    .bindings,
+                &[],
+            );
+            let stats = self.geometry(
+                &mut pass,
+                view,
+                material,
+                Some(&solid.smooth),
+                GeometryPass::Foreground,
+            );
+            submitted += stats.vertices;
+            self.mesh_draw_calls += stats.draws;
+            self.mesh_instances += stats.instances;
         }
         submitted
     }
@@ -971,6 +1029,16 @@ mod tests {
     }
 
     fn start_in(cameras: Value, play_area: Value) -> Result<Session> {
+        start_with(
+            cameras,
+            play_area,
+            json!([
+                {"id":"wall","movable":true,"position":[0,0.55,-3],"components":{"asset":"wall"}}
+            ]),
+        )
+    }
+
+    fn start_with(cameras: Value, play_area: Value, entities: Value) -> Result<Session> {
         let mut atlas = Vec::new();
         let mut encoder = png::Encoder::new(&mut atlas, 8, 8);
         encoder.set_color(png::ColorType::Rgba);
@@ -982,7 +1050,7 @@ mod tests {
             json!({"id":id, "play_area":play_area, "version":1, "gameplay":"render-test", "data":{"probe":"camera-composition"}, "atlas":"atlas", "fixed_camera":true,
                 "spawn":[0,0,0], "ambient":[0,1,0], "sky":[[0,1,0],[0,0.2,0]],
                 "lighting":{"ambient":[1,1,1],"sunlight":[0,0,0]}, "cameras":cameras,
-                "entities":[{"id":"wall","movable":true,"position":[0,0.55,-3],"components":{"asset":"wall"}}]})
+                "entities":entities})
         };
         let scenes = [scene("a", &cameras), scene("b", &json!([]))];
         let project = Project::read(|path| {
@@ -1039,6 +1107,28 @@ capabilities=["presentation"]
 
     fn at(image: &[[u8; 4]], x: usize, y: usize) -> [u8; 4] {
         image[y * SIZE[0] as usize + x]
+    }
+
+    #[test]
+    #[ignore = "requires an offscreen graphics adapter"]
+    fn foreground_mesh_draws_over_a_nearer_wall() -> Result<()> {
+        for foreground in [false, true] {
+            let game = start_with(
+                json!([]),
+                Value::Null,
+                json!([
+                    {"id":"near","position":[0,0,-1.5],"components":{"bounds":[1.5,1.5,0.2],"color":[0,0,255]}},
+                    {"id":"held","position":[0,0,-3],"movable":true,"components":{"asset":"wall","foreground":foreground}}
+                ]),
+            )?;
+            let [red, _, blue, _] = at(&decode(&game)?, 160, 120);
+            assert_eq!(
+                red > blue,
+                foreground,
+                "center pixel has red {red} and blue {blue}"
+            );
+        }
+        Ok(())
     }
 
     fn grid(width: u32, height: u32) -> Value {

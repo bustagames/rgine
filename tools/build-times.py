@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import runpy
 import shutil
 import statistics
 import subprocess
@@ -183,7 +184,7 @@ def measure(options):
         def timed(name, kind):
             command = BUILDS[name][0].split()
             if os.name == "nt":
-                command.insert(0, "bash")
+                command.insert(0, runpy.run_path(str(ROOT / "tools/test-suite.py"))["git_bash"]())
             before = wait_until_quiet(options.wait)
             log = work / "build.log"
             with log.open("w") as stream:

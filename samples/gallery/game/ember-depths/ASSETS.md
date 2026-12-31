@@ -1,6 +1,6 @@
 # Assets from other authors
 
-The robots, guns, items, doors, columns, screens and metal panels of this sample
+The robots, guns, items, doors, columns and metal panels of this sample
 come from free packs. Their pages release them under
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), which allows
 copies, changes and commercial use without credit. The pages were read on
@@ -34,5 +34,6 @@ folders that hold them.
 ## Made for this sample
 
 - [level.py](source/level.py) lays out the level, its lamps and its baked light.
+  It also builds the door keypads, vents, pipe runs and cargo racks.
 - [placeholders.py](source/placeholders.py) lays that picture over the doors and
   draws the lift gate, the shots and the bursts.

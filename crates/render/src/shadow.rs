@@ -172,6 +172,12 @@ impl Renderer {
             ..Default::default()
         });
         pass.set_pipeline(&solid.shadow);
-        self.geometry(&mut pass, view, &caster.bindings, None, false)
+        self.geometry(
+            &mut pass,
+            view,
+            &caster.bindings,
+            None,
+            GeometryPass::UnculledWorld,
+        )
     }
 }

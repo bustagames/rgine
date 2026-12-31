@@ -127,9 +127,9 @@ open questions and assumptions in [the interview](docs/interview.md).
   rendering with Vulkan where supported, Metal on Apple targets and WebAssembly
   with WebGPU and WebGL2 fallback in browsers. Verify each claimed target.
 - Number the engine as `0.MINOR.PATCH`. Only development builds add `+COMMIT`. Follow the
-  [version rules](docs/architecture.md#engine-versions). Raise the minor when a
-  package of features is finished and the patch on each iteration within it. Run
-  `tools/bump-version.py patch` or `minor` once per change, right before it enters
+  [version rules](docs/architecture.md#engine-versions). Raise the minor when
+  development starts on the next feature package and the patch on each iteration
+  within it. Run `tools/bump-version.py patch` or `minor` once per change, right before it enters
   `main`. The major stays 0 until the checklist is complete.
 - Every release ships the [compile time of the engine](docs/build-times.md). Once the
   version is committed, run `python3 tools/build-times.py measure` with no other build
@@ -139,9 +139,9 @@ open questions and assumptions in [the interview](docs/interview.md).
   finished work to `main`, or to a branch of its own when it could break `main`. A
   push to `release` publishes the binaries and the gallery, so create, move or push
   `release` only when the owner asks for a release.
-- The site on GitHub Pages comes from `release`. The release workflow
-  builds the gallery for it. Never commit a build, and keep local ones in
-  ignored folders. See [the steps](docs/architecture.md#gallery-on-github-pages).
+- GitHub Pages publishes website updates from `main` and gets the playable
+  gallery from a published engine release. Never commit a build, and keep local
+  builds in ignored folders. See [the steps](docs/architecture.md#gallery-on-github-pages).
 - For itch.io, produce a self-contained HTML5 ZIP with root `index.html`,
   relative URLs and required notices. Check the packaged build over HTTP,
   including input, audio activation and storage. Track hosted iframe validation

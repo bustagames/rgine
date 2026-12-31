@@ -17,6 +17,7 @@ files = [
 [[asset]]
 origin = "generated"
 source = ["tools/mascot.py"]
+note = "Mimi, the Rgine mascot. One of Rgine's own marks"
 files = [
   "assets/mascot/cat-walk.png",
   "assets/mascot/cat.png",
@@ -25,7 +26,26 @@ files = [
 [[asset]]
 origin = "generated"
 source = ["tools/mascot.py"]
+note = "Mimi, the Rgine mascot. One of Rgine's own marks"
 files = ["assets/mascot/*.rgm"]
+
+[[asset]]
+origin = "original"
+author = "Rgine contributors"
+note = "Cropped and scaled from assets/logo-big.png"
+files = ["samples/gallery/game/menu/assets/textures/brand-logo.png"]
+
+[[asset]]
+origin = "original"
+author = "Busta Games"
+note = "The studio's own logo, scaled from https://busta.games/logo.webp"
+files = ["samples/gallery/game/menu/assets/textures/brand-studio.png"]
+
+[[asset]]
+origin = "generated"
+source = ["tools/mascot.py"]
+note = "Cropped and scaled from assets/mascot/cat-walk.png"
+files = ["samples/gallery/game/menu/assets/textures/brand-cat.png"]
 
 [[asset]]
 origin = "third-party"
@@ -121,7 +141,7 @@ files = ["samples/gallery/game/crosswalk-city/assets/models/*.rgm"]
 [[asset]]
 origin = "generated"
 source = ["samples/gallery/game/ember-depths/source/level.py", "samples/gallery/game/ember-depths/source/placeholders.py"]
-note = "Doors, columns and screens use the pieces in samples/gallery/game/ember-depths/source/models"
+note = "Doors and columns use pieces in samples/gallery/game/ember-depths/source/models. The level script models the keypads and scenery props."
 files = [
   "samples/gallery/game/ember-depths/assets/models/blood-*.rgm",
   "samples/gallery/game/ember-depths/assets/models/boom-*.rgm",
@@ -169,7 +189,7 @@ files = ["samples/gallery/game/mesa-karts/assets/models/*.rgm"]
 [[asset]]
 origin = "generated"
 source = ["samples/gallery/game/shared/source/coin.py"]
-note = "The Rgine coin. Its R is the engine's own logo."
+note = "The Rgine Coin, one of Rgine's own marks. Its R is the engine's logo"
 files = [
   "samples/gallery/game/pocket-orchard/assets/textures/fruit-coin.png",
   "samples/gallery/game/shared/assets/textures/coin-face.png",

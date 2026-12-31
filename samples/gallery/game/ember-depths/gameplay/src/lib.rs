@@ -630,7 +630,7 @@ impl GameModuleV1 for EmberDepths {
                 }
                 if burst {
                     explode(&mut s, n(&ball["x"]), n(&ball["y"]), n(&ball["z"]));
-                    s["cue"] = json!("boom");
+                    s["cue"] = json!("depths-plasma-burst");
                 } else {
                     sent.push(ball);
                 }
@@ -803,7 +803,10 @@ fn present(
     }
     for door in seq(&level["doors"]) {
         let color = name(&door["color"]);
-        let open = (i(&s["opened"][color]) as f64 / 34.).min(1.);
+        let opening_ticks = i(&s["opened"][color]);
+        // The collision lock is removed as the opening counter advances past 26.
+        frames.insert(format!("reader-{color}"), u32::from(opening_ticks > 26));
+        let open = (opening_ticks as f64 / 34.).min(1.);
         poses.insert(
             format!("door-{color}"),
             [

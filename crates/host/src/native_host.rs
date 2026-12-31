@@ -12,7 +12,7 @@ use crate::{
     ui_html::{HudDocument, HudSource, HudStateCheck, OPEN_CONTROLS},
     ui_layout::{HudControl, HudHeld, HudLayout, HudPointerRouter, HudRect, PlacedHudNode},
 };
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use rgine_runtime::{
     BuildMode, BundlePlayer, Defect, GpuWork, Input, Level, Lifecycle, Pointer, PointerPhase, Pool,
     Session, Viewport,
@@ -134,6 +134,7 @@ pub struct NativeHost {
     hud: Option<HudDocument>,
     hud_router: HudPointerRouter,
     hud_focus: HudFocus,
+    button_sounds: Vec<String>,
     turn_hint: TurnHint,
     fonts: Option<ProjectFonts>,
     /// Fingers that look around on the scene, with their last place.
@@ -189,6 +190,7 @@ impl NativeHost {
             hud: None,
             hud_router: HudPointerRouter::default(),
             hud_focus: HudFocus::default(),
+            button_sounds: Vec::new(),
             turn_hint: TurnHint::default(),
             fonts: None,
             drags: BTreeMap::new(),
@@ -300,9 +302,9 @@ impl NativeHost {
         Ok(ready)
     }
 
-    fn tick<A: AudioSink>(&mut self, display: Display, audio: Option<&mut A>) -> Result<bool> {
+    fn tick<A: AudioSink>(&mut self, display: Display, mut audio: Option<&mut A>) -> Result<bool> {
         let restoring = self.saved.is_some() || self.restoring;
-        if let Err(error) = self.simulate(display) {
+        if let Err(error) = self.simulate(display, audio.as_deref_mut()) {
             // The failed load or step is discarded. The next tick starts over.
             self.pending = false;
             if !restoring || self.game.session().is_none() {
@@ -324,13 +326,37 @@ impl NativeHost {
         self.commit(audio)
     }
 
-    fn simulate(&mut self, display: Display) -> Result<()> {
+    fn simulate(&mut self, display: Display, audio: Option<&mut impl AudioSink>) -> Result<()> {
         if self.pending || self.game.session().is_none() {
             self.pending = self.game.poll()?.is_pending();
         } else if self.idle() && self.lifecycle.is_some() {
             self.step_lifecycle(Some(display.viewport))?;
         } else {
             let input = self.input(display)?;
+            let sounds = std::mem::take(&mut self.button_sounds);
+            if let (Some(audio), Some(game)) = (audio, self.game.session()) {
+                audio.set_budget(game.memory_limits().audio);
+                let result = sounds.iter().try_for_each(|sound| {
+                    let bytes = if sound == "default" {
+                        crate::ui_button::click_wav()
+                    } else {
+                        game.assets
+                            .payload(sound)
+                            .context("button sound is missing")?
+                    };
+                    audio.play_wav(bytes, 1., 0.)
+                });
+                if let Err(error) = result {
+                    if error
+                        .downcast_ref::<Defect>()
+                        .is_some_and(|defect| defect.code == Defect::POOL)
+                    {
+                        self.game.pool_overflow(Pool::Audio);
+                    } else {
+                        self.environment(SILENT, "audio", &error);
+                    }
+                }
+            }
             self.pending = self.game.step(&input)?.is_pending();
         }
         Ok(())
@@ -353,6 +379,7 @@ impl NativeHost {
         let mut pointers = Vec::new();
         let mut held = HudHeld::default();
         let mut boost = false;
+        let tick = game.frame.tick;
         // A suspended game sees no input. Keep releases until it resumes.
         if !game.frame.suspended {
             let mapped = self.hud.as_ref().is_some_and(HudDocument::steers);
@@ -395,7 +422,12 @@ impl NativeHost {
                 let mouse = pointer.id == MOUSE;
                 // A captured mouse has no place on the screen.
                 let shown = layout.as_ref().filter(|_| !(mouse && self.captured));
-                let routed = self.hud_router.route(shown, pointer);
+                let routed = self.hud_router.route_at(shown, pointer, mouse, tick);
+                if let Some(sound) = routed.sound
+                    && self.button_sounds.len() < 16
+                {
+                    self.button_sounds.push(sound);
+                }
                 if let Some(tag) = routed.locale {
                     self.select_locale(tag);
                 }
@@ -622,6 +654,12 @@ impl NativeHost {
                             .iter()
                             .find(|button| &button.id == id)
                     {
+                        let tick = self.game.session().map_or(0, |game| game.frame.tick);
+                        if let Some(sound) = self.hud_router.button_tap(button, tick)
+                            && self.button_sounds.len() < 16
+                        {
+                            self.button_sounds.push(sound);
+                        }
                         if let Some(HudControl::Locale(tag)) = &button.control {
                             self.select_locale(tag.clone());
                         } else if let Some(action) = button.action.clone() {
@@ -883,6 +921,9 @@ impl NativeHost {
         }
         self.place_camera_areas(hud.as_ref(), display)?;
         self.hud_focus.refresh(hud.as_mut().filter(|_| focus));
+        if let (Some(layout), Some(game)) = (&mut hud, self.game.session()) {
+            self.hud_router.show_feedback(layout, game.frame.tick);
+        }
         let has_button = self.hud.as_ref().is_some_and(HudDocument::opens_controls);
         let hud = self.controls.decorate(hud, display, has_button)?;
         let Some(loading) = self.loading_layout(display, false)? else {

@@ -9,6 +9,8 @@ import tempfile
 import unittest
 import zlib
 
+from runner_space import free_runners
+
 ROOT = Path(__file__).resolve().parents[2]
 CLI = ROOT / "target/debug" / ("rgine.exe" if os.name == "nt" else "rgine")
 MODULE = '''[[modules]]
@@ -77,6 +79,7 @@ class ProjectCase(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name) / "game"
         self.root.mkdir()
+        self.addCleanup(free_runners)
         self.manifest = '''version = 1
 name = "Acceptance"
 description = "Isolated engine probe"
@@ -171,7 +174,7 @@ rgine-module-api = "1"
         args = ("modules", "build")
         if target:
             args += ("--target", target)
-        return self.invoke(*args, timeout=600)
+        return self.invoke(*args, timeout=1200)
 
     def copy_project(self, path, entry=None):
         shutil.copytree(ROOT / path, self.root, dirs_exist_ok=True,

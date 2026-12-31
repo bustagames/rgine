@@ -1,7 +1,7 @@
 import init, { Player, take_panic } from "./rgine_render.js";
 import {openSaves} from "./saves.js";
 import {errorWindow} from "./errors.js";
-import {queuePointer, validateControls, virtualControls} from "./controls.js";
+import {buttonFeedback, queuePointer, validateControls, virtualControls} from "./controls.js";
 import {soundMemory} from "./sounds.js";
 import {scaleHud, setUiScale} from "./ui-scale.js";
 import {addTextIcons, setText, setTextIcons} from "./text.js";
@@ -20,7 +20,7 @@ safeProbe.style.cssText = "position:fixed;left:0;top:0;width:0;height:0;box-sizi
     "var(--rgine-safe-bottom) var(--rgine-safe-left)";
 document.body.append(safeProbe);
 const allowedTags = new Set("div section span button strong em br p h1 h2 h3 small label output style".split(" "));
-const allowedAttributes = new Set("style class data-action data-bind data-capture data-release data-visible data-move data-stick data-deadzone data-floating data-button data-look data-l10n data-locale data-presentation data-prompt data-player data-controls data-fake-reward data-fake-review data-service-diagnostic data-safe-area data-camera-area data-image data-opacity data-reference data-shift data-selectable aria-label aria-live role".split(" "));
+const allowedAttributes = new Set("style class data-action data-bind data-capture data-release data-visible data-move data-stick data-deadzone data-floating data-button data-button-feedback data-button-sound data-look data-l10n data-locale data-presentation data-prompt data-player data-controls data-fake-reward data-fake-review data-service-diagnostic data-safe-area data-camera-area data-image data-opacity data-reference data-shift data-selectable aria-label aria-live role".split(" "));
 const OPEN_CONTROLS = "open controls";
 const fakeRewardStatuses = new Set(["accepted", "confirmed", "cancelled", "closed", "failed", "unavailable"]);
 const fakeReviewStatuses = new Set(["accepted", "cancelled", "closed", "failed", "unavailable"]);
@@ -411,7 +411,8 @@ async function start() {
     let pendingReview;
     const sounds = soundMemory(() => game.audio_limit(), used => { if (!host.panic) game.track_audio(used); });
     const spatialSources = new Map();
-    const controls = virtualControls(hud, action, activateAudio);
+    const controls = virtualControls(hud, action, activateAudio, playButtonSound);
+    const feedback = buttonFeedback(hud);
     const pointers = [];
     const look = [0, 0];
     let viewport;
@@ -506,6 +507,32 @@ async function start() {
             console.warn("Audio is unavailable", error);
             canvas.dataset.audio = "unavailable";
         });
+    }
+    let clickBuffer;
+    function playButtonSound(id) {
+        if (!id || id === "none") return;
+        activateAudio();
+        if (id !== "default") {
+            playSound(id).catch(fail);
+            return;
+        }
+        if (!clickBuffer) {
+            clickBuffer = audio.createBuffer(1, 720, 24000);
+            const samples = clickBuffer.getChannelData(0);
+            for (let i = 0; i < samples.length; i++) {
+                const p = i / samples.length;
+                samples[i] = Math.sin(2 * Math.PI * (35 * p - 9 * p * p)) * (1 - p) ** 4 * (4800 / 32768);
+            }
+        }
+        if (!holdSound(clickBuffer)) return;
+        const source = audio.createBufferSource();
+        source.buffer = clickBuffer;
+        source.connect(audio.destination);
+        source.onended = () => {
+            source.disconnect();
+            sounds.release(clickBuffer);
+        };
+        source.start();
     }
     function decodedSound(id, cache = true) {
         const bytes = game.payload(id);
@@ -686,6 +713,7 @@ async function start() {
         drags.clear();
         pointers.length = 0;
         controls.clear();
+        feedback.clear();
         // A panic leaves the game object unusable.
         if (!host.panic) game.input_clear();
         mouseDown = 0;
@@ -709,6 +737,7 @@ async function start() {
         const button = event.target.closest("[data-move]");
         if (!button) return;
         activateAudio();
+        if (button.localName === "button") playButtonSound(button.dataset.buttonSound ?? "default");
         button.setPointerCapture(event.pointerId);
         held.set(event.pointerId, button.dataset.move);
     });
@@ -731,6 +760,7 @@ async function start() {
         if (!button) return;
         if (event.detail > 0) button.blur();
         activateAudio();
+        playButtonSound(game.hud_button_tap(button.dataset.rgineCanvasButton));
         if (button.dataset.rgineLocale) selectHudLocale(button.dataset.rgineLocale);
         else if ("rgineControls" in button.dataset) inputMenu?.show();
         else if (button.dataset.rgineAction) action(button.dataset.rgineAction);
@@ -738,7 +768,14 @@ async function start() {
     hud.addEventListener("click", event => {
         // A button keeps the focus only when the keyboard pressed it. After a
         // click, Space and Enter belong to the game again.
-        if (event.detail > 0) event.target.closest("button")?.blur();
+        const feedbackButton = event.target.closest("button,[data-button]");
+        if (event.detail > 0) feedbackButton?.blur();
+        if (feedbackButton && !feedback.accepts(feedbackButton, event)) return;
+        if (feedbackButton && !(event.detail > 0 &&
+            feedbackButton.matches("[data-button],[data-move]"))) {
+            if (event.detail === 0) feedback.tap(feedbackButton);
+            playButtonSound(feedbackButton.dataset.buttonSound ?? "default");
+        }
         const fakeReward = event.target.closest("button[data-fake-reward]");
         if (fakeReward) {
             if (pendingReward && serviceCallbacks.length < 16) {
@@ -774,6 +811,13 @@ async function start() {
         }
     });
     canvas.addEventListener("contextmenu", event => event.preventDefault());
+    canvas.addEventListener("pointerleave", event => {
+        if (canvasHud && event.pointerType === "mouse" && !host.stopped) {
+            game.hud_pointer(JSON.stringify({
+                phase:"move", id:event.pointerId >>> 0, x:-1, y:-1
+            }), true);
+        }
+    });
     for (const phase of ["down", "move", "up", "cancel"]) {
         canvas.addEventListener("pointer" + phase, event => {
             const buttons = event.pointerType === "mouse" ? mouseButtons(event) : [];
@@ -783,13 +827,16 @@ async function start() {
                 const pointer = {phase, id:event.pointerId >>> 0,
                     x:(event.clientX - rect.left) * canvas.width / rect.width,
                     y:(event.clientY - rect.top) * canvas.height / rect.height};
-                const route = JSON.parse(game.hud_pointer(JSON.stringify(pointer)));
+                const route = JSON.parse(game.hud_pointer(JSON.stringify(pointer), event.pointerType === "mouse"));
                 if (route.consumed) {
                     if (phase === "down") {
                         activateAudio();
                         canvas.setPointerCapture(event.pointerId);
                     }
-                    if (route.action) action(route.action);
+                    playButtonSound(route.sound);
+                    if (route.locale) selectHudLocale(route.locale);
+                    if (route.action === OPEN_CONTROLS) inputMenu?.show();
+                    else if (route.action) action(route.action);
                     if (route.capture && event.pointerType === "mouse") {
                         canvas.requestPointerLock?.()?.catch(error => console.warn(error));
                     }
@@ -918,6 +965,7 @@ async function start() {
         const engineHud = game.canvas_hud();
         if (scene !== frame.scene || canvasHud !== engineHud) {
             controls.clear();
+            feedback.clear();
             held.clear();
             drags.clear();
             if (scene !== frame.scene) {
@@ -932,7 +980,7 @@ async function start() {
             if (pixelViews !== game.has_pixel_views() || hasPlayArea || game.has_play_area()) resize();
             const layout = game.payload("ui-" + scene);
             hud.replaceChildren();
-            canvasControls.replaceChildren();
+            if (!canvasHud) canvasControls.replaceChildren();
             if (layout && !canvasHud) {
                 const content = parseHud(layout, project.actions, project.localization);
                 if (content.querySelector("[data-opacity],[data-reference],[data-shift]")) {

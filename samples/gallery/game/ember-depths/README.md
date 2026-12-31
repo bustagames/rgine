@@ -4,6 +4,9 @@ A fast first-person shooter. Open it with **7** in the gallery menu. Find the
 blue, gold and red keys. Each opens the door of its colour, and the lift waits
 behind the red one. The best time is saved.
 
+Keypads match their door's color. Their displays turn from red to green when
+the passage opens.
+
 | Input | Action |
 | --- | --- |
 | WASD or arrow keys | Run |
@@ -25,6 +28,8 @@ to bite, and horned violet brutes fire three shots at once.
 | Part | How it works |
 | --- | --- |
 | Level | [level.py](source/level.py) turns one text map into the mesh, the solid walls, the items, the enemies and the wall cells that the script reads |
+| Wall fittings and scenery | The level builder adds player collision boxes using the bounds of the baked props |
+| Held weapons | The gun and muzzle flash draw over the level using [foreground meshes](../../../../docs/architecture.md#first-person-foreground-meshes). The HUD draws over both |
 | Surfaces | [surfaces.py](source/surfaces.py) joins the metal panels and the enemy textures into one atlas. Each area has its own wall, floor and ceiling |
 | Light | The ceiling lamps are baked into the vertex colours, with shadows from the map. The scene draws no shadow maps |
 | Shots | [lib.rs](gameplay/src/lib.rs) walks a ray through the wall cells and then checks each enemy as a box |

@@ -3,6 +3,7 @@ struct ImageVertex {
     @location(0) uv: vec2<f32>,
     @location(1) opacity: f32,
     @location(2) linear: f32,
+    @location(3) tint: f32,
 };
 
 @group(0) @binding(0) var image: texture_2d<f32>;
@@ -13,8 +14,9 @@ struct ImageVertex {
     @location(1) uv: vec2<f32>,
     @location(2) opacity: f32,
     @location(3) linear: f32,
+    @location(4) tint: f32,
 ) -> ImageVertex {
-    return ImageVertex(vec4<f32>(position, 0., 1.), uv, opacity, linear);
+    return ImageVertex(vec4<f32>(position, 0., 1.), uv, opacity, linear, tint);
 }
 
 @fragment fn fragment(input: ImageVertex) -> @location(0) vec4<f32> {
@@ -24,5 +26,5 @@ struct ImageVertex {
     // weakens dark translucent images, so raise the alpha of dark texels.
     let dark = 1. - max(texel.r, max(texel.g, texel.b));
     let raised = 1. - pow(1. - min(alpha, 1.), 2.2);
-    return vec4<f32>(texel.rgb, mix(alpha, raised, dark * input.linear));
+    return vec4<f32>(min(texel.rgb * input.tint, vec3<f32>(1.)), mix(alpha, raised, dark * input.linear));
 }

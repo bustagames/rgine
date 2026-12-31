@@ -347,6 +347,16 @@ fn runner(workspace: &Workspace) -> Result<PathBuf> {
     Ok(folder.join(program("rgine")))
 }
 
+/// A path without the `\\?\` that Windows puts before canonical paths. Shell
+/// scripts cannot open those, and Cargo does not match them when it hides the
+/// folders of this computer.
+fn plain(path: &Path) -> PathBuf {
+    path.to_str()
+        .and_then(|text| text.strip_prefix(r"\\?\"))
+        .filter(|rest| rest.as_bytes().get(1) == Some(&b':'))
+        .map_or_else(|| path.into(), PathBuf::from)
+}
+
 fn program(name: &str) -> String {
     format!("{name}{}", std::env::consts::EXE_SUFFIX)
 }
@@ -361,8 +371,8 @@ pub(crate) fn build_at(
     options: Build,
     revision: Option<&str>,
 ) -> Result<Value> {
-    let root = engine_root(engine);
-    let output = workspace.artifacts()?.join("modules");
+    let root = plain(&engine_root(engine));
+    let output = plain(&workspace.artifacts()?.join("modules"));
     fs::create_dir_all(&output)?;
     let turn = fs::File::create(output.join("build.lock"))?;
     turn.lock()?;
@@ -421,7 +431,7 @@ fn write(path: &Path, content: &str) -> Result<()> {
 fn local(path: &Path) -> Toml {
     Toml::Table(Table::from_iter([(
         "path".to_owned(),
-        Toml::String(path.display().to_string()),
+        Toml::String(plain(path).display().to_string()),
     )]))
 }
 
@@ -732,6 +742,32 @@ fn invalidate(folder: &Path) -> Result<()> {
     }
 }
 
+/// The Bash that comes with Git. Windows finds its launcher for Linux systems first
+/// when a program asks for `bash`.
+fn git_bash() -> Result<PathBuf> {
+    let output = Command::new("git").arg("--exec-path").output();
+    let git = output.ok().and_then(|output| {
+        let path = String::from_utf8(output.stdout).ok()?;
+        output.status.success().then(|| path.trim().into())
+    });
+    let programs = ["ProgramFiles", "ProgramFiles(x86)"];
+    let programs = programs.into_iter().filter_map(std::env::var_os);
+    let installed = programs.map(|folder| PathBuf::from(folder).join("Git"));
+    find_bash(git, installed)
+        .context("the player build needs Git for Windows, which contains the Bash that runs it")
+}
+
+fn find_bash(
+    git: Option<PathBuf>,
+    installed: impl IntoIterator<Item = PathBuf>,
+) -> Option<PathBuf> {
+    let folders = git.iter().flat_map(|path| path.ancestors());
+    let folders = folders.map(PathBuf::from).chain(installed);
+    folders
+        .flat_map(|folder| ["bin/bash.exe", "usr/bin/bash.exe"].map(|name| folder.join(name)))
+        .find(|bash| bash.is_file())
+}
+
 /// The engine's own build scripts make the player, with the generated crate in
 /// place of the engine's.
 fn build_player(
@@ -759,8 +795,9 @@ fn build_player(
     invalidate(&folder)?;
     let script = engine.join(format!("tools/build-{name}"));
     let mut command = if cfg!(windows) {
-        let mut command = Command::new("bash");
-        command.arg(script);
+        let mut command = Command::new(git_bash()?);
+        // Bash reads a backslash as an escape.
+        command.arg(script.to_string_lossy().replace('\\', "/"));
         command
     } else {
         Command::new(script)
@@ -774,7 +811,12 @@ fn build_player(
     if !features.is_empty() {
         command.arg(features);
     }
-    command.env("RGINE_GAME_MODULES", output);
+    if cfg!(windows) {
+        let output = output.to_string_lossy().replace('\\', "/");
+        command.env("RGINE_GAME_MODULES", output);
+    } else {
+        command.env("RGINE_GAME_MODULES", output);
+    }
     run(&mut command, "the player build")?;
     if !folder.is_dir() || export::list_files(&folder)?.is_empty() {
         bail!("the player build left no files in {}", folder.display());
@@ -785,6 +827,37 @@ fn build_player(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_builds_use_the_bash_of_git() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let git = temp.path().join("Git");
+        let installed = temp.path().join("Programs/Git");
+        for folder in [&git, &installed] {
+            fs::create_dir_all(folder.join("usr/bin"))?;
+            fs::write(folder.join("usr/bin/bash.exe"), "")?;
+        }
+        let tools = Some(git.join("mingw64/libexec/git-core"));
+        let find = |git| find_bash(git, [installed.clone()]);
+        assert_eq!(find(tools.clone()), Some(git.join("usr/bin/bash.exe")));
+        assert_eq!(find(None), Some(installed.join("usr/bin/bash.exe")));
+        assert_eq!(find_bash(None, []), None);
+        if cfg!(windows) {
+            assert!(git_bash()?.is_absolute());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn build_tools_get_paths_without_the_verbatim_prefix() {
+        for (path, expected) in [
+            (r"\\?\D:\games\one", r"D:\games\one"),
+            (r"\\?\UNC\server\games", r"\\?\UNC\server\games"),
+            ("/games/one", "/games/one"),
+        ] {
+            assert_eq!(plain(Path::new(path)), Path::new(expected));
+        }
+    }
 
     #[test]
     fn module_crates_name_the_interface_version() -> Result<()> {

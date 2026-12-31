@@ -66,6 +66,23 @@ interfaces in the world, animated characters, phone textures and compressed
 music. Cutscenes and ragdolls depend on the cameras and characters, so they
 follow later. See the [checklist](checklist.md).
 
+**0.6 development.** 0.5.27 has shipped and 0.6 work is underway. The
+[0.6 sample playtest backlog](sample-playtest-0.6.md) tracks the requested gallery
+changes alongside the engine work.
+
+**Minor version changes.** Start the next minor at the first development
+iteration after its predecessor ships. The builds numbered 0.5.28 through
+0.5.34 were already in the 0.6 development cycle. The development manifest
+switches to 0.6.0 with the button feedback work.
+
+**HUD button feedback.** Use a quiet synthesized click and a small scale
+animation on HUD buttons by default. Let games switch individual buttons to a
+tint, disable their animation, and replace or silence the sound independently.
+
+**Website updates.** Publish site changes automatically from `main`. The site
+deployments reuse the latest stable release's playable gallery. A gallery update
+goes through the engine release workflow.
+
 **Asset pack compression.** Support packs that ship in the game, which must be
 smaller without loading much slower, and packs that players download later,
 which must be as small as possible. The first kind compresses each payload with
@@ -459,7 +476,13 @@ same; the ears and muzzle change. The 2D games redraw her in their pixel style.
 
 **Mascot.** The owner chose the same white and gray cat as the [mascot of the
 engine](mascot.md). An earlier draft of a different cat was dropped before it
-reached the repository. The logo stays as it is, and the mascot has no name yet.
+reached the repository. The logo stays as it is. The owner later named her Mimi, as an internal
+name and for dialogue in games, not for branding.
+
+**Own marks.** The samples replace art that a script drew with free art by named
+authors. Mimi and the [Rgine Coin](../samples/gallery/game/shared/source/README.md#the-rgine-coin)
+are the exceptions. The owner keeps both as marks of Rgine, although scripts of the
+repository draw them.
 
 **Unified gallery samples.** The owner retired the Pocket Arcade grouping.
 Cloudstep, Cargo Cove, Prism Rush, Twin Posts, Pine Circuit, Foxglove, Sky

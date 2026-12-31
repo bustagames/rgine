@@ -30,6 +30,7 @@ mod test_contracts_game;
 pub mod text_icons;
 #[cfg(not(target_arch = "wasm32"))]
 mod turn_hint;
+mod ui_button;
 #[cfg(not(target_arch = "wasm32"))]
 mod ui_css;
 #[cfg(not(target_arch = "wasm32"))]

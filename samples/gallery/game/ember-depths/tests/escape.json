@@ -1,5 +1,5 @@
 {"seed":1,"steps":[
-{"input":{"actions":["7"]},"expect":{"/scene":"depths","/state/health":100}},
+{"input":{"actions":["7"]},"expect":{"/scene":"depths","/state/health":100,"/frames/reader-blue":0,"/frames/reader-gold":0,"/frames/reader-red":0}},
 {"ticks":5,"input":{"movement":[-0.83,-0.55],"look":[-45,0.0]}},
 {"ticks":5,"input":{"movement":[0.03,1.0],"look":[45,0.0]}},
 {"ticks":5,"input":{"movement":[0.0,1.0],"look":[2.0,0.0]}},
@@ -1002,7 +1002,7 @@
 {"ticks":5,"input":{"movement":[-0.0,0.45]}},
 {"ticks":5,"input":{"movement":[-0.0,0.45]}},
 {"ticks":5,"input":{"movement":[-0.0,0.45]}},
-{"ticks":5,"input":{"movement":[-0.0,0.45]},"expect":{"/state/won":true,"/state/kills":23,"/state/keys":["blue","gold","red"],"/state/saves/ember_depths/version":1}},
+{"ticks":5,"input":{"movement":[-0.0,0.45]},"expect":{"/state/won":true,"/state/kills":23,"/frames/reader-blue":1,"/frames/reader-gold":1,"/frames/reader-red":1,"/state/keys":["blue","gold","red"],"/state/saves/ember_depths/version":1}},
 {"input":{"actions":["Escape"]},"expect":{"/scene":"menu"}},
-{"input":{"actions":["7"]},"expect":{"/scene":"depths","/state/won":false,"/state/saves/ember_depths/version":1}}
+{"input":{"actions":["7"]},"expect":{"/scene":"depths","/state/won":false,"/state/saves/ember_depths/version":1,"/frames/reader-blue":0,"/frames/reader-gold":0,"/frames/reader-red":0}}
 ]}

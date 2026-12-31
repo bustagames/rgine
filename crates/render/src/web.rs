@@ -436,7 +436,7 @@ impl Player {
         Some(scale.factor(width, height))
     }
 
-    pub fn hud_pointer(&mut self, serialized: &str) -> Result<String, JsError> {
+    pub fn hud_pointer(&mut self, serialized: &str, mouse: bool) -> Result<String, JsError> {
         self.sync_hud().map_err(js_error)?;
         if !self.canvas_ui {
             return Ok(r#"{"consumed":false,"action":null}"#.into());
@@ -449,11 +449,32 @@ impl Player {
                 insets: self.hud_insets,
             })
             .map_err(js_error)?;
-        let route = self.hud_router.route(Some(&layout), pointer);
+        let route = self
+            .hud_router
+            .route_at(Some(&layout), pointer, mouse, self.game.frame.tick);
         Ok(
-            serde_json::json!({"consumed":route.pointer.is_none(),"action":route.action,"capture":route.capture})
+            serde_json::json!({"consumed":route.pointer.is_none(),"action":route.action,"capture":route.capture,"locale":route.locale,"sound":route.sound})
                 .to_string(),
         )
+    }
+
+    pub fn hud_button_tap(&mut self, id: &str) -> Result<Option<String>, JsError> {
+        self.sync_hud().map_err(js_error)?;
+        if !self.canvas_ui {
+            return Ok(None);
+        }
+        let layout = self
+            .canvas_layout(Viewport {
+                width: self.config.width,
+                height: self.config.height,
+                insets: self.hud_insets,
+            })
+            .map_err(js_error)?;
+        Ok(layout
+            .nodes
+            .iter()
+            .find(|node| node.id == id && node.focusable())
+            .and_then(|node| self.hud_router.button_tap(node, self.game.frame.tick)))
     }
 
     /// Whether the active canvas HUD shows an element that needs the cursor.
@@ -899,7 +920,7 @@ impl Player {
             self.renderer
                 .draw(&self.game, &view, [width, height], slot.map(|_| 0..2))?;
         if self.canvas_ui {
-            let hud = self.canvas_layout(Viewport {
+            let mut hud = self.canvas_layout(Viewport {
                 width,
                 height,
                 insets: self.hud_insets,
@@ -938,6 +959,8 @@ impl Player {
                 self.hud_buttons = buttons;
                 self.hud_buttons_changed = true;
             }
+            self.hud_router
+                .show_feedback(&mut hud, self.game.frame.tick);
             self.ui.draw(
                 &self.renderer.device,
                 &self.renderer.queue,

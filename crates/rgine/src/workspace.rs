@@ -266,15 +266,50 @@ fn persist(path: &Path, bytes: &[u8], new: bool) -> Result<()> {
     tmp.as_file().sync_all()?;
     if new {
         tmp.persist_noclobber(path)?;
-    } else {
-        tmp.persist(path)?;
+        return Ok(());
+    }
+    // Windows refuses to replace a file while another program reads or replaces it.
+    // Virus scanners and a second command on the same project both do for a moment.
+    let mut retries = if cfg!(windows) { 100 } else { 0 };
+    while let Err(failed) = tmp.persist(path) {
+        if retries == 0 || !is_busy(&failed.error) {
+            return Err(failed.into());
+        }
+        retries -= 1;
+        tmp = failed.file;
+        std::thread::sleep(std::time::Duration::from_millis(10));
     }
     Ok(())
+}
+
+/// Access denied or a sharing violation, which Windows reports for a file in use.
+fn is_busy(error: &std::io::Error) -> bool {
+    matches!(error.raw_os_error(), Some(5 | 32))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn programs_replace_and_read_one_file_at_once() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("test.log");
+        atomic_write(&path, b"0000").unwrap();
+        std::thread::scope(|scope| {
+            for digit in b'1'..=b'4' {
+                let path = &path;
+                scope.spawn(move || {
+                    for _ in 0..50 {
+                        atomic_write(path, &[digit; 4]).unwrap();
+                        if let Ok(bytes) = fs::read(path) {
+                            assert_eq!(bytes, [bytes[0]; 4]);
+                        }
+                    }
+                });
+            }
+        });
+    }
 
     #[test]
     fn generated_workspace_is_ignored_and_has_library_style_directories() {

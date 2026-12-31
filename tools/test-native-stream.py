@@ -7,6 +7,8 @@ from pathlib import Path
 import subprocess
 import tomllib
 
+from runner_space import free_runners
+
 TARGETS = ("web", "macos", "windows", "linux", "ios", "android")
 # These fixtures deliberately exercise worker decoding, even if content changes.
 MEDIA = {
@@ -82,14 +84,18 @@ def main():
     routes = [route for route in discover()
               if not args.project or route[0] == Path(args.project).as_posix()]
     assert routes, "no matching routes"
+    # Each project links its own program. Link-time optimization would compile the
+    # whole engine again for every one, which takes minutes on a small machine.
+    build = {**os.environ, "CARGO_PROFILE_RELEASE_LTO": "off"}
     for folder in dict.fromkeys(folder for folder, _, _ in routes):
         manifest = tomllib.loads((Path(folder) / "game.toml").read_text(encoding="utf8"))
         if manifest.get("modules"):
             options = [] if args.quick else ["--release"]
             subprocess.run([cli, "--project", folder, "modules", "build", *options],
-                           check=True, timeout=900, stdout=subprocess.DEVNULL)
+                           check=True, timeout=900, stdout=subprocess.DEVNULL, env=build)
         result = json.loads(subprocess.check_output([cli, "--project", folder, "validate"], timeout=180))
         assert set(result["scenarios"]) == set(manifest["tests"]), folder
+    free_runners()
     cooked = 0
     # Each route is its own process. The complete games take a minute in a debug
     # build, so every core plays one.

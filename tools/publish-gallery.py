@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Build the Rgine Gallery as a static site for GitHub Pages.
 
-The site goes to the ignored target/pages/site, with the home page from the
-repository root. The release workflow deploys it. This tool never commits or pushes.
+The site goes to the ignored target/pages/site. Build the gallery from this
+checkout or assemble the website around an existing gallery export.
 """
 import argparse
 import io
@@ -68,6 +68,22 @@ def build(itch_output=None):
             "--symbols", ROOT / "target/pages-symbols")
     run(*cli, "export", "--version-label", "--output", site / "play",
         "--symbols", ROOT / "target/pages-symbols")
+    return site
+
+
+def reuse_gallery(gallery):
+    site = WORK / "site"
+    if not all((gallery / name).is_file() for name in ("index.html", "project.json")):
+        raise SystemExit("Expected a gallery export containing index.html and project.json")
+    if gallery.is_relative_to(site.resolve()) or site.resolve().is_relative_to(gallery):
+        raise SystemExit("The gallery export must be separate from target/pages/site")
+    if site.exists():
+        shutil.rmtree(site)
+    shutil.copytree(gallery, site / "play")
+    return site
+
+
+def copy_website(site):
     # The empty .nojekyll makes Pages serve the repository files as they are.
     for name in ("index.html", ".nojekyll"):
         shutil.copyfile(ROOT / name, site / name)
@@ -75,16 +91,18 @@ def build(itch_output=None):
     (site / "assets/mascot").mkdir(parents=True)
     for name in ("logo.svg", "mascot/cat-walk.png"):
         shutil.copyfile(ROOT / "assets" / name, site / "assets" / name)
-    return site
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--itch", type=Path, help="also write a local itch.io ZIP from the pinned gallery")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--itch", type=Path, help="also write a local itch.io ZIP from the pinned gallery")
+    mode.add_argument("--gallery", type=Path, help="assemble the site around an existing play directory")
     args = parser.parse_args()
     os.chdir(ROOT)
-    site = build(args.itch)
+    site = reuse_gallery(args.gallery.resolve()) if args.gallery else build(args.itch)
+    copy_website(site)
     files, size = check_limits(site)
     label = json.loads((site / "play/project.json").read_text(encoding="utf8"))["versionLabel"]
     print(f"{label}: {files} files, {size / 1e6:.1f} MB in {site.relative_to(ROOT)}")

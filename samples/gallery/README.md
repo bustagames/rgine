@@ -30,7 +30,9 @@ and Simplified Chinese. The first start uses the language of the
 browser or system if it is one of these, and English otherwise. A choice stays
 after a restart. It changes the texts of the menu, the settings and the credits
 screen. The descriptions and the games are in English. The **Credits** button
-lists the work by other authors that the games use.
+lists the work by other authors that the games use. The menu and both screens carry
+the Rgine logo, the mascot walks on the menu and the credits, and the credits show
+the Busta Games logo.
 
 | Key | Game | Scenes | Replays |
 | --- | --- | --- | --- |

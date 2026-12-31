@@ -55,6 +55,8 @@ direction = "ltr"
 
 [localization.locales.en.messages]
 sample_title = "Rgine Gallery"
+made_with = "Made with Rgine"
+about = "Rgine and its sample games are made by Busta Games."
 settings = "Settings"
 credits = "Credits"
 credits_intro = "These games use work by other people. Thank you!"
@@ -86,6 +88,8 @@ direction = "rtl"
 
 [localization.locales.ar.messages]
 sample_title = "معرض Rgine"
+made_with = "صُنع باستخدام Rgine"
+about = "محرك Rgine وألعابه التجريبية من صنع Busta Games."
 settings = "الإعدادات"
 credits = "شكر وتقدير"
 credits_intro = "تستخدم هذه الألعاب أعمالاً لأشخاص آخرين. شكراً لهم!"
@@ -103,6 +107,8 @@ direction = "ltr"
 
 [localization.locales.ja.messages]
 sample_title = "Rgine ギャラリー"
+made_with = "Rgine で制作"
+about = "Rgine とサンプルゲームは Busta Games が制作しています。"
 settings = "設定"
 credits = "クレジット"
 credits_intro = "これらのゲームでは、ほかの方々の作品を使用しています。ありがとうございます！"
@@ -120,6 +126,8 @@ direction = "ltr"
 
 [localization.locales.pt-BR.messages]
 sample_title = "Galeria Rgine"
+made_with = "Feito com Rgine"
+about = "A Rgine e seus jogos de exemplo são feitos pela Busta Games."
 settings = "Configurações"
 credits = "Créditos"
 credits_intro = "Estes jogos usam trabalhos de outras pessoas. Obrigado!"
@@ -151,6 +159,8 @@ direction = "ltr"
 
 [localization.locales.es.messages]
 sample_title = "Galería Rgine"
+made_with = "Hecho con Rgine"
+about = "Rgine y sus juegos de ejemplo están hechos por Busta Games."
 settings = "Ajustes"
 credits = "Créditos"
 credits_intro = "Estos juegos usan trabajos de otras personas. ¡Gracias!"
@@ -182,6 +192,8 @@ direction = "ltr"
 
 [localization.locales.de.messages]
 sample_title = "Rgine-Galerie"
+made_with = "Erstellt mit Rgine"
+about = "Rgine und die Beispielspiele stammen von Busta Games."
 settings = "Einstellungen"
 credits = "Mitwirkende"
 credits_intro = "Diese Spiele verwenden Werke anderer Menschen. Vielen Dank!"
@@ -213,6 +225,8 @@ direction = "ltr"
 
 [localization.locales.fr.messages]
 sample_title = "Galerie Rgine"
+made_with = "Créé avec Rgine"
+about = "Rgine et ses jeux d’exemple sont créés par Busta Games."
 settings = "Paramètres"
 credits = "Crédits"
 credits_intro = "Ces jeux utilisent des œuvres d’autres personnes. Merci !"
@@ -244,6 +258,8 @@ direction = "ltr"
 
 [localization.locales.it.messages]
 sample_title = "Galleria Rgine"
+made_with = "Creato con Rgine"
+about = "Rgine e i suoi giochi di esempio sono creati da Busta Games."
 settings = "Impostazioni"
 credits = "Riconoscimenti"
 credits_intro = "Questi giochi usano opere di altre persone. Grazie!"
@@ -275,6 +291,8 @@ direction = "ltr"
 
 [localization.locales.ru.messages]
 sample_title = "Галерея Rgine"
+made_with = "Сделано на Rgine"
+about = "Rgine и примеры игр созданы Busta Games."
 settings = "Настройки"
 credits = "Авторы"
 credits_intro = "В этих играх использованы работы других людей. Спасибо!"
@@ -306,6 +324,8 @@ direction = "ltr"
 
 [localization.locales.zh-Hans.messages]
 sample_title = "Rgine 游戏库"
+made_with = "使用 Rgine 制作"
+about = "Rgine 及其示例游戏由 Busta Games 制作。"
 settings = "设置"
 credits = "致谢"
 credits_intro = "这些游戏使用了其他人的作品。谢谢！"
@@ -419,6 +439,9 @@ arcade_migration = "game/shared/tests/migration.json"
 ui-menu = { path = "game/menu/ui/menu.html" }
 ui-settings = { path = "game/menu/ui/settings.html" }
 ui-credits = { path = "game/menu/ui/credits.html" }
+brand-logo = { path = "game/menu/assets/textures/brand-logo.png" }
+brand-studio = { path = "game/menu/assets/textures/brand-studio.png" }
+brand-cat = { path = "game/menu/assets/textures/brand-cat.png" }
 cover-sunwake = { path = "game/menu/assets/textures/cover-sunwake.png" }
 cover-target-run = { path = "game/menu/assets/textures/cover-target-run.png" }
 cover-lantern-isles = { path = "game/menu/assets/textures/cover-lantern-isles.png" }
@@ -1045,6 +1068,12 @@ depths-door-gold = { path = "game/ember-depths/assets/models/depths-door-gold.rg
 depths-door-red = { path = "game/ember-depths/assets/models/depths-door-red.rgm" }
 depths-surfaces = { path = "game/ember-depths/assets/textures/depths-surfaces.png" }
 depths-level = { path = "game/ember-depths/assets/models/depths-level.rgm" }
+depths-reader-blue-locked = { path = "game/ember-depths/assets/models/depths-reader-blue-locked.rgm" }
+depths-reader-blue-unlocked = { path = "game/ember-depths/assets/models/depths-reader-blue-unlocked.rgm" }
+depths-reader-gold-locked = { path = "game/ember-depths/assets/models/depths-reader-gold-locked.rgm" }
+depths-reader-gold-unlocked = { path = "game/ember-depths/assets/models/depths-reader-gold-unlocked.rgm" }
+depths-reader-red-locked = { path = "game/ember-depths/assets/models/depths-reader-red-locked.rgm" }
+depths-reader-red-unlocked = { path = "game/ember-depths/assets/models/depths-reader-red-unlocked.rgm" }
 depths-lift-gate = { path = "game/ember-depths/assets/models/depths-lift-gate.rgm" }
 gun-pistol = { path = "game/ember-depths/assets/models/gun-pistol.rgm" }
 gun-flash = { path = "game/ember-depths/assets/models/gun-flash.rgm" }
@@ -1592,6 +1621,10 @@ pitch = [0.98, 1.02]
 clips = ["revolver-a", "revolver-b"]
 volume = [0.78, 0.86]
 pitch = [0.98, 1.02]
+
+[audio_cues.depths-plasma-burst]
+clips = ["boom"]
+volume = [0.32, 0.32]
 
 [audio_cues.range-miss]
 clips = ["range-miss-a", "range-miss-b"]

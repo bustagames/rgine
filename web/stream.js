@@ -261,9 +261,10 @@ async function fetchPack(entries, signal, consume, received) {
     }
 }
 
-async function fetchLoose(hash,signal,received) {
+// An error shows `name`, because the address of a file says nothing to a person.
+async function fetchLoose(hash,name,signal,received) {
     const response = await fetch("./"+hash,{signal});
-    if (!response.ok) throw Error("Could not load "+hash+" (HTTP "+response.status+")");
+    if (!response.ok) throw Error("Could not load "+name+" (HTTP "+response.status+")");
     return readBody(response,received);
 }
 
@@ -274,7 +275,7 @@ export async function fetchContent(project, hash, signal) {
     if (slice) {
         await fetchPack([{hash,slice}],signal,(_,payload)=>{ bytes = payload; });
     } else {
-        bytes = await fetchLoose(hash,signal);
+        bytes = await fetchLoose(hash,hash,signal);
     }
     return openMedia(project,hash,bytes);
 }
@@ -312,7 +313,7 @@ export async function fetchBatch(project, paths, signal, validate, received) {
         for (const entries of work) {
             const {hash,slice} = entries[0];
             if (slice) await fetchPack(entries,controller.signal,consume,received);
-            else await consume(hash,await fetchLoose(hash,controller.signal,received));
+            else await consume(hash,await fetchLoose(hash,addresses.get(hash)[0],controller.signal,received));
         }
     }
     try {

@@ -106,8 +106,8 @@ try {
         assert.equal(await roadmap.getAttribute('href'), 'site/roadmap.html');
         await roadmap.click();
         await page.waitForURL(`${base}${mount}site/roadmap.html`);
-        assert.deepEqual(await page.locator('.release-number').allTextContents(),
-            ['0.5','0.6','1.0']);
+        assert.deepEqual(await page.locator('.release-number').allTextContents(), ['0.6', '1.0']);
+        assert.equal(await page.locator('.release.current .release-number').textContent(), '0.6');
         for (const version of versions) {
             assert.equal(await page.locator('.release-number', {hasText:version}).count(), 1, `${version} is not on the roadmap`);
         }

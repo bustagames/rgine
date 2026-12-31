@@ -769,6 +769,9 @@ pub struct Components {
     /// An opaque static box that can conservatively hide geometry behind it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub occluder: bool,
+    /// Draw this movable mesh over the world in the main view.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub foreground: bool,
     #[serde(default)]
     pub material: Material,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -809,7 +812,8 @@ impl Components {
     /// Whether the entity draws solid geometry that can carry an outline.
     pub fn can_highlight(&self) -> bool {
         let boxed = self.bounds.is_some() && self.color.is_some();
-        self.water.is_none()
+        !self.foreground
+            && self.water.is_none()
             && self.custom_material.is_none()
             && self.material != Material::Water
             && (self.asset.is_some() || boxed)
@@ -1295,6 +1299,7 @@ fn resolve_entities(scene: &mut Scene, prefabs: &BTreeMap<String, Components>) -
             }
             components.lod_radius = components.lod_radius.or(base.lod_radius);
             components.occluder |= base.occluder;
+            components.foreground |= base.foreground;
             components.pbr = components.pbr.or(base.pbr);
             for (section, material) in &base.mesh_materials {
                 components
@@ -2119,6 +2124,22 @@ impl Project {
                 "{path}: scene foot IK chain limit exceeded"
             );
             for entity in &mut scene.entities {
+                let look = &entity.components;
+                ensure!(
+                    !look.foreground
+                        || (entity.movable
+                            && look.asset.as_ref().is_some_and(|id| {
+                                manifest
+                                    .assets
+                                    .get(id)
+                                    .is_some_and(|a| a.path.ends_with(".rgm"))
+                            })
+                            && look.custom_material.is_none()
+                            && look.water.is_none()
+                            && look.material != Material::Water),
+                    "{path}: foreground entity {} requires a movable solid mesh",
+                    entity.id
+                );
                 ensure!(
                     entity.foot_ik.is_empty() || (entity.skin.is_some() && has_ground_world),
                     "{path}: foot IK on {} requires a skinned mesh and 3D physics",

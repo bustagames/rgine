@@ -38,11 +38,22 @@ registry=${CARGO_HOME:-"$HOME/.cargo"}
 if [ -x .toolchain/cargo/bin/cargo ]; then
     registry="$PWD/.toolchain/cargo"
 fi
-separator=$(printf '\037')
-flags=${CARGO_ENCODED_RUSTFLAGS:-$(printf '%s' "${RUSTFLAGS:-}" | tr ' ' '\037')}
-export CARGO_ENCODED_RUSTFLAGS="${flags:+$flags$separator}--remap-path-prefix=$PWD=/engine${separator}--remap-path-prefix=$registry=/cargo"
+engine=$PWD
+game=
 if [ -n "${RGINE_GAME_MODULES:-}" ]; then
     game=$(cd "$RGINE_GAME_MODULES/../.." && pwd)
+fi
+# Git Bash on Windows has paths such as /d/game, which the compiler never sees.
+if command -v cygpath >/dev/null; then
+    engine=$(cygpath -m "$engine")
+    registry=$(cygpath -m "$registry")
+    game=${game:+$(cygpath -m "$game")}
+    export MSYS2_ENV_CONV_EXCL="CARGO_ENCODED_RUSTFLAGS${MSYS2_ENV_CONV_EXCL:+;$MSYS2_ENV_CONV_EXCL}"
+fi
+separator=$(printf '\037')
+flags=${CARGO_ENCODED_RUSTFLAGS:-$(printf '%s' "${RUSTFLAGS:-}" | tr ' ' '\037')}
+export CARGO_ENCODED_RUSTFLAGS="${flags:+$flags$separator}--remap-path-prefix=$engine=/engine${separator}--remap-path-prefix=$registry=/cargo"
+if [ -n "$game" ]; then
     CARGO_ENCODED_RUSTFLAGS="$CARGO_ENCODED_RUSTFLAGS${separator}--remap-path-prefix=$game=/game"
 fi
 # Function names and lines go to a file that exports keep out of the package.

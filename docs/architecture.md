@@ -95,7 +95,7 @@ several working trees stay distinguishable. A build from modified files ends in
 | Part | When it goes up |
 | --- | --- |
 | Major | From 0 to 1 when the [checklist](checklist.md) is complete. It stays 0 while the engine is incomplete |
-| Minor | When a package of features is finished. The patch returns to 0 |
+| Minor | When development starts on the next feature package. The patch returns to 0 |
 | Patch | On each iteration within the same package that enters `main` |
 
 Run `tools/bump-version.py patch`, `minor` or `major` once, right before the
@@ -192,7 +192,7 @@ subpath with `node tools/test-pages.mjs`.
 
 The root `index.html` is the engine's home page. Keep it short: details belong in
 the pages in `site/`, which also holds the shared style and images. These are
-ordinary source files that the release workflow copies into the Pages artifact.
+ordinary source files from `main` that the website workflow copies into the Pages artifact.
 The home page reads the latest published engine release from GitHub and the
 samples build label from the site's `play/project.json`. These versions can differ. Add
 each version to `site/changelog.html`, with a download link once its GitHub
@@ -213,24 +213,35 @@ The home page and its subpages use the Small page of `assets/logo.svg` as
 their favicon. Fresh gallery exports package the Small PNG as `favicon.png`.
 `assets/logo-cyan.svg` and `assets/logo-cyan.png` are alternatives.
 
-The `release` branch workflow builds the gallery from its clean source commit,
-checks it under the published subpath, and deploys the generated site to GitHub
-Pages. The label shows the version. Configure **Settings → Pages → Build and
-deployment → Source** as **GitHub Actions**, and allow the `release` branch to
-deploy to the `github-pages` environment. A push to `release` also builds the
-CLI and native player hosts on Linux, macOS and Windows, runs the quick lane,
-and creates a GitHub Release tagged `vMAJOR.MINOR.PATCH`. Each ZIP has
+The [Publish website workflow](../.github/workflows/website.yml) runs when website
+files change on `main` and after a successful engine release. It combines the
+current website from `main` with `play/` from the latest published stable
+release's `rgine-gallery.zip`. For releases without that archive, it builds the
+gallery from the published tag. It tests the combined site on WebGPU and WebGL2
+before deploying. Website updates can also be retried through **Actions →
+Publish website → Run workflow**, using `main`.
+
+On GitHub, set **Settings → Pages → Build and deployment → Source** to
+**GitHub Actions**. Under **Settings → Environments → github-pages**, if
+deployment branches are restricted to selected branches, allow both `main`
+and `release`. The workflows use the built-in token and Pages permissions.
+
+A push to `release` runs the quick lane, builds the gallery and the CLI and
+native player hosts on Linux, macOS and Windows, and creates a GitHub Release
+tagged `vMAJOR.MINOR.PATCH`. The gallery ZIP contains the playable web export.
+Each engine ZIP has
 the CLI, one native host, its build receipt, license notices and the full source
 commit. The matching source checkout is still needed for authoring and module
 builds; follow the archive README to install its host. The workflow does not
 commit the generated `play/` folder. Pages may keep serving the previous files for
 about ten minutes after deployment.
 
-`main` is the development branch. Its pushes run the checks and publish nothing.
-To release, the owner moves `release` to a checked commit of `main`.
+`main` is the development branch. To release the engine and gallery, the owner
+moves `release` to a checked commit of `main`.
 
-`tools/publish-gallery.py` builds the same site in the ignored `target/pages/site`
-for a local check. The tool stops
+`tools/publish-gallery.py` builds the site in the ignored `target/pages/site`
+for a local check. Pass `--gallery PATH/TO/PLAY` to assemble the website around
+an existing gallery export. The tool stops
 at the Pages limits of 100 MB for a file and 1 GB for the site. The player
 needs no special HTTP headers and uses relative URLs, so it works in a
 subpath. Symbols stay in the ignored `target/pages-symbols` for
@@ -652,6 +663,15 @@ used across all scenes. Each variant has its own directory and notices under
 `target/web-host`. Browser preview and export select that variant automatically.
 Restart browser preview after changing the set of dimensions.
 
+
+### First-person foreground meshes
+
+Set `components.foreground` on a movable solid mesh such as a held item or
+its muzzle flash. Keep positioning it through the usual pose API. The main
+world view draws the foreground after the world with cleared depth, so
+foreground meshes still depth-test against one another. The HUD comes last.
+Foreground meshes are excluded from reflections, shadow casters and secondary
+cameras. A foreground mesh's placement and animation remain game-owned.
 
 ### Motion between ticks
 
@@ -1526,6 +1546,28 @@ A `data-bind` value can also be a list of `#{text, color}` parts for coloured te
 
 A HUD is one file. Validation, planned edits, live preview and exports reject `<link>`, `<img>`, `@import` and any `url()` other than a `data:` address, in the HUD of every scene. They also reject a `data-image` that does not name a PNG asset listed by its scene. A `data-capture` button captures the mouse on the canvas path too.
 
+#### Button feedback
+
+HUD buttons play a short built-in click when activated. A mouse hover grows
+the button slightly. Holding it shrinks it over about 230 ms. Releasing a hold
+or moving the pointer outside restores the size at the same rate. A quick
+click or tap gives a shorter down-and-up animation. These effects leave the
+authored layout in place. A `data-button="press"` or `data-button="hold"`
+control plays the sound once on contact.
+
+```html
+<button data-action="accept">Accept</button>
+<button data-action="retry" data-button-feedback="tint"
+        data-button-sound="soft-tap">Retry</button>
+<button data-action="back" data-button-feedback="none"
+        data-button-sound="none">Back</button>
+```
+
+`data-button-feedback` accepts `scale` (the default), `tint`, or `none`.
+Tint brightens on hover and darkens on contact. `data-button-sound` accepts
+`default`, `none`, or a WAV asset ID. List a replacement clip in the scene's
+`required` assets. These options apply independently.
+
 #### UI scale
 
 HUD lengths are logical pixels, so a denser screen of the same size shows the HUD at the same size and sharper. A screen with more logical pixels, such as a tablet or a phone with a small display zoom, leaves the HUD smaller in proportion. To enlarge it with the screen, name the screen that the HUDs were designed for in `game.toml`:
@@ -1905,6 +1947,8 @@ Rgine uses the MIT license. Runtime, toolchain and platform dependencies must us
 | `capture` | Pictures and videos of our own games | `source` |
 | `ai` | Output of an AI service | `tool`, `terms` |
 | `third-party` | Work of others | `author`, `url`, `license`, `checked` |
+
+The samples use free art by named authors instead of art that a script draws. Two marks of Rgine are exceptions and stay `generated`: [Mimi](mascot.md), the mascot, in every version in the samples, and the [Rgine Coin](../samples/gallery/game/shared/source/README.md#the-rgine-coin).
 
 List files one by one. Only models that a script writes may use a pattern. Accepted licenses for work of others are CC0-1.0, CC-BY-3.0, CC-BY-4.0, OFL-1.1, MIT, Apache-2.0, BSD-3-Clause and Zlib. CC-BY needs a visible credit in the game and its package. Licenses with NC, ND or SA terms, GPL, "personal use" and store licenses that forbid sharing the source files are not accepted.
 

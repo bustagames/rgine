@@ -39,6 +39,7 @@ struct Shape {
     // Corner radius, blur, gradient row and count of stops. For a glyph field, its
     // reach and how much its strokes grow, both in texels.
     @location(8) detail: vec4<f32>,
+    @location(9) tint: f32,
 }
 
 struct Fragment {
@@ -53,6 +54,7 @@ struct Fragment {
     @location(5) @interpolate(flat) border_color: vec4<f32>,
     @location(6) @interpolate(flat) gradient: vec4<f32>,
     @location(7) @interpolate(flat) detail: vec4<f32>,
+    @location(8) @interpolate(flat) tint: f32,
 }
 
 @vertex
@@ -73,6 +75,7 @@ fn vertex(@builtin(vertex_index) index: u32, shape: Shape) -> Fragment {
     output.border_color = shape.border_color;
     output.gradient = shape.gradient;
     output.detail = shape.detail;
+    output.tint = shape.tint;
     return output;
 }
 
@@ -137,7 +140,8 @@ fn shadow(point: vec2<f32>, half: vec2<f32>, corner: f32, sigma: f32) -> f32 {
     return clamp(total * 0.39894228 / sigma, 0., 1.);
 }
 
-fn target_color(color: vec4<f32>) -> vec4<f32> {
+fn target_color(paint: vec4<f32>, tint: f32) -> vec4<f32> {
+    let color = vec4<f32>(min(paint.rgb * tint, vec3<f32>(paint.a)), paint.a);
     if screen.linear == 0. || color.a <= 0. {
         return color;
     }
@@ -206,13 +210,13 @@ fn fragment(input: Fragment) -> @location(0) vec4<f32> {
     if kind == GLYPH {
         let size = vec2<f32>(textureDimensions(glyphs));
         let coverage = textureSampleLevel(glyphs, smooth_sampler, input.point / size, 0.).r;
-        return target_color(premultiplied(input.color) * coverage * opacity);
+        return target_color(premultiplied(input.color) * coverage * opacity, input.tint);
     }
     if kind == FIELD {
-        return target_color(premultiplied(input.color) * field_coverage(input) * opacity);
+        return target_color(premultiplied(input.color) * field_coverage(input) * opacity, input.tint);
     }
     if kind == ICON {
-        return target_color(icon_color(input) * opacity);
+        return target_color(icon_color(input) * opacity, input.tint);
     }
     if kind == SHADOW {
         // `rect` is the shadow. `gradient` is the box, which hides it.
@@ -226,7 +230,7 @@ fn fragment(input: Fragment) -> @location(0) vec4<f32> {
             let edge = distance_to(input.point, center, half, vec2<f32>(radius));
             coverage = clamp(0.5 - edge / pixel, 0., 1.);
         }
-        return target_color(premultiplied(input.color) * coverage * visible * opacity);
+        return target_color(premultiplied(input.color) * coverage * visible * opacity, input.tint);
     }
     var fill = premultiplied(input.color);
     if kind == LINEAR {
@@ -253,5 +257,5 @@ fn fragment(input: Fragment) -> @location(0) vec4<f32> {
         let border = premultiplied(input.border_color) * (1. - inner);
         fill = border + fill * (1. - border.a);
     }
-    return target_color(fill * outer * opacity);
+    return target_color(fill * outer * opacity, input.tint);
 }

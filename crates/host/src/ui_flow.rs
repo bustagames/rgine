@@ -35,6 +35,7 @@ pub type Matrix = [f32; 6];
 pub struct Paint {
     pub matrix: Matrix,
     pub opacity: f32,
+    pub tint: f32,
     /// Only the part inside this rectangle of the screen shows.
     pub clip: Option<HudRect>,
     pub shape: Shape,
@@ -363,6 +364,7 @@ impl Flow {
                 nodes: Vec::new(),
                 scrolls: Vec::new(),
                 areas: BTreeMap::new(),
+                button_paint: BTreeMap::new(),
                 clip: None,
             };
             let [x, y] = origin.map(|at| at as f32);
@@ -371,6 +373,7 @@ impl Flow {
             output.nodes = painter.nodes;
             output.scrolls = painter.scrolls;
             output.areas = painter.areas;
+            output.button_paint = painter.button_paint;
         }
         *last = Some((origin, screen, states, output.clone()));
         Ok(output)
@@ -1531,6 +1534,7 @@ impl Span {
 struct Painter<'a> {
     builder: &'a Builder<'a>,
     paint: Vec<Paint>,
+    button_paint: BTreeMap<String, std::ops::Range<usize>>,
     nodes: Vec<PlacedHudNode>,
     scrolls: Vec<HudScroll>,
     areas: BTreeMap<String, HudRect>,
@@ -1643,6 +1647,7 @@ impl Painter<'_> {
         self.paint.push(Paint {
             matrix,
             opacity,
+            tint: 1.,
             clip: self.clip,
             shape,
         });
@@ -1660,6 +1665,7 @@ impl Painter<'_> {
             action: controls.or_else(|| attribute("data-action").cloned()),
             capture: attribute("data-capture").is_some(),
             press: attribute("data-button").is_some_and(|kind| kind == "press"),
+            button: crate::ui_button::Button::read(&element.tag, &element.attributes),
             control: HudControl::read(&element.attributes),
             opacity,
             clip: self.clip,
@@ -1699,6 +1705,7 @@ impl Painter<'_> {
         }
         let opacity = opacity * style.opacity;
         let matrix = self.transform(style, rect, matrix);
+        let first = self.paint.len();
         if style.visible {
             let attributes = element.map(|element| &builder.elements[element].attributes);
             let image = attributes.and_then(|attributes| attributes.get("data-image"));
@@ -1754,6 +1761,12 @@ impl Painter<'_> {
             self.push(matrix, opacity * 0.4, Shape::Box(thumb));
         }
         self.clip = outer;
+        if let Some(element) = element.map(|index| &builder.elements[index])
+            && (element.tag == "button" || element.attributes.contains_key("data-button"))
+        {
+            self.button_paint
+                .insert(element.id.clone(), first..self.paint.len());
+        }
         Ok(())
     }
 

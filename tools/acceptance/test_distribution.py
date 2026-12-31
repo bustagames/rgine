@@ -11,6 +11,7 @@ import struct
 import subprocess
 import sys
 import uuid
+import wave
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 import zipfile
@@ -861,6 +862,32 @@ state["strength"] = json!(if x > 0.45 && x < 0.55 { "half" } else { "other" });'
         self.invoke("export", "--development", "--output", output)
         subprocess.run(["node", "tools/test-canvas-hud.mjs", output], cwd=ROOT,
                        check=True, timeout=90)
+
+    def test_m1_4_button_feedback(self):
+        self.manifest += ('\n[assets.ui-stage]\npath = "hud.html"\n'
+                          '[assets.tap]\npath = "tap.wav"\n')
+        self.scene["required"] = ["ui-stage", "tap"]
+        self.write()
+        with wave.open(str(self.root / "tap.wav"), "wb") as audio:
+            audio.setparams((1, 2, 24000, 0, "NONE", "not compressed"))
+            audio.writeframes(b"\0\0" * 1920)
+        for form in ("canvas", "dom"):
+            # A held virtual button requires DOM rendering in the web player.
+            hold = ' data-button="hold"' if form == "dom" else ''
+            virtual_style = ('button{border:0}[data-button]{width:100px;height:60px;background:#ff0000;'
+                             'border:0;border-radius:0}' if form == "dom" else '')
+            (self.root / "hud.html").write_text(
+                '<style>section{position:absolute;inset:0;background:#0000ff}'
+                'button{position:absolute;left:20px;width:100px;height:60px;'
+                f'background:#ff0000;color:#ffffff}}{virtual_style}</style>'
+                '<section><button data-action="begin" style="top:20px">Default</button>'
+                '<button data-action="retry" data-button-feedback="none" data-button-sound="none" style="top:100px">Off</button>'
+                f'<button data-action="begin"{hold} data-button-feedback="tint" data-button-sound="tap" style="top:180px">Tint</button>'
+                '</section>', encoding="utf8")
+            output = self.root / f".rgine/builds/buttons-{form}"
+            self.invoke("export", "--development", "--output", output)
+            subprocess.run(["node", "tools/test-button-feedback.mjs", output, form],
+                           cwd=ROOT, check=True, timeout=90)
 
     def test_m1_4_canvas_state_hud(self):
         self.manifest += '\n[assets.ui-stage]\npath = "hud.html"\n'

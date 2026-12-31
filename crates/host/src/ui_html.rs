@@ -33,6 +33,8 @@ const ATTRIBUTES: &[&str] = &[
     "data-deadzone",
     "data-floating",
     "data-button",
+    "data-button-feedback",
+    "data-button-sound",
     "data-look",
     "data-l10n",
     "data-locale",
@@ -497,6 +499,8 @@ impl HudDocument {
                             | "data-visible"
                             | "data-capture"
                             | "data-button"
+                            | "data-button-feedback"
+                            | "data-button-sound"
                             | "data-image"
                             | "data-opacity"
                             | "data-reference"
@@ -819,6 +823,21 @@ impl Parser<'_> {
 
 /// The rules of the web player for sticks, held buttons and languages.
 fn check_control(tag: &str, attributes: &BTreeMap<String, String>) -> Result<()> {
+    for name in ["data-button-feedback", "data-button-sound"] {
+        if let Some(value) = attributes.get(name) {
+            ensure!(
+                tag == "button" || attributes.contains_key("data-button"),
+                "{name} needs a button"
+            );
+            ensure!(!value.is_empty(), "{name} needs a value");
+        }
+    }
+    if let Some(effect) = attributes.get("data-button-feedback") {
+        ensure!(
+            matches!(effect.as_str(), "scale" | "tint" | "none"),
+            "data-button-feedback must be scale, tint or none"
+        );
+    }
     if let Some(kind) = attributes.get("data-stick") {
         let zone = attributes
             .get("data-deadzone")
@@ -1320,6 +1339,37 @@ pub fn check_project(project: &Project) -> Result<()> {
                 asset.path
             );
         }
+        fn check_sounds(
+            nodes: &[HudNode],
+            project: &Project,
+            scene: &str,
+            required: &[String],
+        ) -> Result<()> {
+            for node in nodes {
+                if let Some(sound) = node
+                    .button
+                    .as_ref()
+                    .and_then(crate::ui_button::Button::sound)
+                    && !matches!(sound.as_str(), "default" | "none")
+                {
+                    ensure!(
+                        project
+                            .manifest
+                            .assets
+                            .get(&sound)
+                            .is_some_and(|asset| asset.path.ends_with(".wav")),
+                        "scene {scene}: data-button-sound=\"{sound}\" must name a WAV asset"
+                    );
+                    ensure!(
+                        required.contains(&sound),
+                        "scene {scene}: list button sound {sound} in required assets"
+                    );
+                }
+                check_sounds(&node.children, project, scene, required)?;
+            }
+            Ok(())
+        }
+        check_sounds(&document.nodes, project, scene, &declared.required)?;
     }
     Ok(())
 }
@@ -1570,6 +1620,7 @@ fn layout_nodes(markup: &[HudMarkupNode], rules: &[CssRule]) -> Vec<HudNode> {
                     format!("{prefix}.{index}")
                 };
                 let mut node = HudNode::new(&id, computed_style(element, rules).0);
+                node.button = crate::ui_button::Button::read(&element.tag, &element.attributes);
                 node.action = element.attributes.get("data-action").cloned();
                 node.capture = element.attributes.contains_key("data-capture");
                 node.release = element.attributes.contains_key("data-release");

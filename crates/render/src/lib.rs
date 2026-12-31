@@ -232,6 +232,7 @@ struct MaterialTexture {
 struct ActorBatch {
     vertices: std::ops::Range<u32>,
     smooth: bool,
+    foreground: bool,
     asset: String,
     skin_entity: Option<usize>,
     skin_tick: Option<u64>,
@@ -375,6 +376,13 @@ struct GeometryStats {
     vertices: u32,
     draws: u32,
     instances: u32,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum GeometryPass {
+    World,
+    UnculledWorld,
+    Foreground,
 }
 
 impl MaterialTexture {
@@ -803,7 +811,7 @@ impl Renderer {
         view: &View,
         bindings: &wgpu::BindGroup,
         smooth_pipeline: Option<&wgpu::RenderPipeline>,
-        visible_only: bool,
+        layer: GeometryPass,
     ) -> GeometryStats {
         let mut stats = GeometryStats::default();
         if let (Some(vertices), Some(poses)) = (&self.vertices, &view.poses) {
@@ -814,7 +822,8 @@ impl Renderer {
             if let (Some(_), Some(basis)) = (smooth_pipeline, &self.basis) {
                 pass.set_vertex_buffer(2, basis.slice(..));
             }
-            if self.static_count > 0 {
+            let visible_only = layer != GeometryPass::UnculledWorld;
+            if layer != GeometryPass::Foreground && self.static_count > 0 {
                 pass.set_vertex_buffer(1, poses.slice(..size_of::<lod::Place>() as u64));
                 if smooth_pipeline.is_some() || visible_only && !view.hidden_static.is_empty() {
                     let mut parts = self
@@ -854,7 +863,7 @@ impl Renderer {
                 &view.instances
             };
             for (batch, instances) in self.actors.iter().zip(instances) {
-                if instances.is_empty() {
+                if batch.foreground != (layer == GeometryPass::Foreground) || instances.is_empty() {
                     continue;
                 }
                 if let Some(smooth) = smooth_pipeline {
@@ -1104,6 +1113,7 @@ impl Renderer {
                     material,
                     components.mesh_materials.clone(),
                     skin_entity,
+                    components.foreground,
                 ))
                 .or_insert_with(|| {
                     let start = vertices.len() as u32;
@@ -1123,6 +1133,7 @@ impl Renderer {
                     self.actors.push(ActorBatch {
                         vertices: start..vertices.len() as u32,
                         smooth: !mesh.normals.is_empty(),
+                        foreground: components.foreground,
                         asset: asset.to_owned(),
                         skin_entity,
                         skin_tick: None,

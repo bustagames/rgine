@@ -5,5 +5,5 @@
   "gameplay": "gallery-menu",
   "fixed_camera": true,
   "music": {"asset": "music-menu", "gain": 0.17},
-  "required": ["ui-settings", "turn"]
+  "required": ["ui-settings", "brand-logo", "turn"]
 }

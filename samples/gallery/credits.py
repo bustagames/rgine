@@ -26,6 +26,13 @@ main{background:radial-gradient(ellipse at top,#34406e,#141830 72%);color:#f6f3f
 .page{display:flex;flex-direction:column;align-items:center;gap:18px;padding:18px 4% 30px}
 .bar{display:flex;flex:none;align-items:center;justify-content:space-between;width:100%}
 h1{margin:0;font:800 24px/1 system-ui}
+.brand{display:flex;align-items:center;gap:12px;min-width:0}
+.logo{flex:none;width:48px;height:48px}
+.studio{margin-top:5px;font:600 13px/1.2 system-ui;color:#ffd27a}
+.about{display:flex;align-items:center;gap:18px;margin:0 0 18px;padding:14px 18px;border:1px solid #6f7bb0;border-radius:10px;background:#2b3560}
+.about .cat{flex:none;width:66px;height:110px}
+.about p{margin:4px 0 0}
+.about .games{flex:none;width:121px;height:90px;margin-inline-start:auto}
 .back{padding:6px 14px;border:1px solid #6f7bb0;border-radius:8px;background:#232a4c;color:#f6f3ff;font:600 13px system-ui;cursor:pointer}
 .credits{min-height:0;width:100%;max-width:760px;overflow-y:auto;pointer-events:auto}
 .credits>p{margin:0 0 14px;color:#d5daf2}
@@ -38,6 +45,7 @@ h2{margin:0;font:700 17px/1.3 system-ui}
 .used{color:#b7bfe6;font-size:13px}
 button:focus-visible{outline:3px solid #fff2c9;outline-offset:3px}
 @media(max-height:520px){.page{gap:10px;padding:10px 4%}}
+@media(max-aspect-ratio:1/1){.about{gap:12px;padding:14px}.about .games{width:78px;height:58px}}
 </style>
 """
 
@@ -153,9 +161,16 @@ def entry_html(source, license_id, entry):
 def screen():
     entries = "".join(entry_html(*key, entry) for key, entry in collect())
     return (STYLE + '<div class="page" data-safe-area>\n'
-            '<div class="bar"><h1 data-l10n="credits">Credits</h1>'
+            '<div class="bar"><div class="brand"><div class="logo" data-image="brand-logo"></div>'
+            '<div><h1 data-l10n="credits">Credits</h1>'
+            '<div class="studio">Busta Games</div></div></div>'
             '<button class="back" data-action="Escape" data-l10n="back">Back</button></div>\n'
             '<div class="credits">\n'
+            '<div class="about"><div class="cat" data-image="brand-cat"></div>'
+            '<div><h2 data-l10n="made_with">Made with Rgine</h2>'
+            '<p data-l10n="about">Rgine and its sample games are made by Busta Games.</p>'
+            '<p class="link">busta.games/rgine</p></div>'
+            '<div class="games" data-image="brand-studio"></div></div>\n'
             '<p data-l10n="credits_intro">These games use work by other people. Thank you!</p>\n'
             f'<div class="entries" data-selectable>\n{entries}</div>\n</div>\n</div>\n')
 

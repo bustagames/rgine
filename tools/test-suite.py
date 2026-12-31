@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """Run Rgine checks from a checkout, with isolated outputs and a JSON result per lane."""
 import argparse
+import collections
 import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import traceback
 import zipfile
@@ -56,13 +59,56 @@ def run(*args, capture=False, timeout=1800):
     if os.name == "nt" and command[0] in {"tools/cargo", "tools/build-web", "tools/build-windows", "tools/check"}:
         command.insert(0, git_bash())
     print("+", " ".join(command), flush=True)
+    if os.environ.get("GITHUB_ACTIONS") == "true" and not capture:
+        return run_hosted(command, timeout)
     result = subprocess.run(command, check=True, text=True, timeout=timeout,
                             stdout=subprocess.PIPE if capture else None)
     return result.stdout
 
 
+def annotate(command, reason, lines):
+    """Show why a step failed on the page of the run, which needs no sign-in."""
+    text = "\n".join(line[:300] for line in lines)
+    # Colours only add noise, and a workflow command escapes these characters.
+    # GitHub cuts the end of a longer message, which is the part that names the failure.
+    text = "\n".join([reason, re.sub(r"\x1b\[[0-9;]*m", "", text)[-3500:]])
+    text = text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+    title = " ".join(command[-6:]).replace("%", "%25").replace(",", "%2C").replace(":", "%3A")
+    print(f"::error title={title}::{text}", flush=True)
+
+
+def run_hosted(command, timeout):
+    """Run a step on GitHub Actions and keep its last lines for an annotation."""
+    lines = collections.deque(maxlen=80)
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+
+    def follow():
+        for raw in process.stdout:
+            sys.stdout.buffer.write(raw)
+            sys.stdout.buffer.flush()
+            lines.append(raw.decode("utf8", "replace").rstrip())
+
+    # Programs that the step left behind can hold the pipe open, so never wait for its end.
+    reader = threading.Thread(target=follow, daemon=True)
+    reader.start()
+    try:
+        code = process.wait(timeout)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+        reader.join(5)
+        annotate(command, f"timed out after {timeout} seconds", list(lines))
+        raise
+    reader.join(5)
+    if code:
+        annotate(command, f"exit code {code}", list(lines))
+        raise subprocess.CalledProcessError(code, command)
+    return None
+
+
 def quick():
-    run("tools/check")
+    # The whole list takes 20 minutes with four cores, and a hosted Mac has three.
+    run("tools/check", timeout=3600)
 
 
 def native():
@@ -75,15 +121,16 @@ def native():
     run("tools/cargo", "test", "--locked", "-p", "rgine-render",
         "--features", "desktop-player", "--lib", "native_")
     if sys.platform != "win32":
-        # Pixel checks that ordinary test runs skip for lack of an adapter.
+        # Pixel checks that ordinary test runs skip for lack of an adapter. Each opens a
+        # device of its own, and the Vulkan loader of Ubuntu 26.04 crashes when several do at once.
         run("tools/cargo", "test", "--locked", "-p", "rgine-render", "--features", "game-modules",
-            "--lib", "--", "--ignored")
+            "--lib", "--", "--ignored", "--test-threads=1")
     desktop = {"darwin": "macos", "linux": "linux", "win32": "windows"}.get(sys.platform)
     if desktop:
         run("tools/cargo", "clippy", "--locked", "-p", "rgine-render",
             "--features", "desktop-player", "--bin", "rgine-player", "--", "-D", "warnings")
         run(f"tools/build-{desktop}")
-        run(PYTHON, "tools/test-next.py", "--lane", f"native-{desktop}")
+        run(PYTHON, "tools/test-next.py", "--lane", f"native-{desktop}", timeout=3600)
         run(PYTHON, "tools/test-modules.py", "--desktop", timeout=3600)
 
 
@@ -211,6 +258,8 @@ def main():
             failures.append(name)
             entry.update(status="failed", error=f"{type(error).__name__}: {error}")
             traceback.print_exc()
+            if os.environ.get("GITHUB_ACTIONS") == "true":
+                annotate([name], f"{type(error).__name__}: {error}", [])
         finally:
             entry["seconds"] = round(time.monotonic() - started, 2)
             report.write_text(json.dumps(results, indent=2) + "\n")

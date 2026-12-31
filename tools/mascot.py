@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the mascot's models and her transparent pictures with the standard library.
+"""Build the models of Mimi, the mascot, and her transparent pictures with the standard library.
 
 She is the cat of the sample games, waving and walking. See docs/mascot.md."""
 import math

@@ -15,6 +15,7 @@ web m1_3_live_sprite_selection
 web m1_4_safe_area_container
 web m1_4_ui_scale
 web m1_4_canvas_hud
+web m1_4_button_feedback
 web m1_4_canvas_state_hud
 web m1_4_canvas_localized_hud
 web m1_4_live_localized_hud

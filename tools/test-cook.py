@@ -62,7 +62,7 @@ interface = "v1"
 state_version = 1
 scenes = ["stage"]
 capabilities = ["presentation"]
-""")
+""", newline="\n")  # The replacements below match whole lines.
     (root / "stage.json").write_text(json.dumps(dict(
         version=1, id="stage", gameplay="fixture-cook", streamed=["tone"], atlas="sheet")))
     crate = root / "gameplay"

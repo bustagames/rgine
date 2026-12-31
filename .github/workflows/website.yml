@@ -1,0 +1,126 @@
+name: Publish website
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - index.html
+      - .nojekyll
+      - site/**
+      - assets/logo.svg
+      - assets/mascot/cat-walk.png
+      - tools/publish-gallery.py
+      - tools/test-pages.mjs
+      - .github/workflows/website.yml
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# Each queued deployment assembles the current main and latest published gallery.
+concurrency:
+  group: rgine-pages-deploy
+  cancel-in-progress: false
+
+jobs:
+  assemble:
+    if: github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/release' && github.event_name == 'push')
+    runs-on: ubuntu-latest
+    env:
+      RGINE_SOFTWARE_GPU: "1"
+    steps:
+      - uses: actions/checkout@v6.0.3
+        with:
+          ref: refs/heads/main
+          path: website
+          persist-credentials: false
+      - name: Select the latest published release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          release=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" \
+            --jq '[.tag_name, any(.assets[]; .name == "rgine-gallery.zip" and .state == "uploaded")] | @tsv')
+          IFS=$'\t' read -r tag has_archive <<< "$release"
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Expected a published vMAJOR.MINOR.PATCH release"
+            exit 1
+          fi
+          printf 'tag=%s\nhas_archive=%s\n' "$tag" "$has_archive" >> "$GITHUB_OUTPUT"
+      - name: Download the published gallery
+        if: steps.release.outputs.has_archive == 'true'
+        working-directory: website
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern rgine-gallery.zip --dir "$RUNNER_TEMP"
+          python3 tools/check-tree.py --zip "$RUNNER_TEMP/rgine-gallery.zip"
+          python3 -m zipfile -e "$RUNNER_TEMP/rgine-gallery.zip" "$RUNNER_TEMP/released-gallery"
+      - name: Check out the source of a release without a gallery archive
+        if: steps.release.outputs.has_archive == 'false'
+        uses: actions/checkout@v6.0.3
+        with:
+          ref: refs/tags/${{ steps.release.outputs.tag }}
+          path: released-engine
+          persist-credentials: false
+      - name: Rebuild the gallery from the published tag
+        if: steps.release.outputs.has_archive == 'false'
+        working-directory: released-engine
+        run: |
+          python3 tools/check-tree.py --staged
+          rustup target add wasm32-unknown-unknown
+          bindgen_version=$(python3 - <<'PY'
+          import tomllib
+          with open("Cargo.lock", "rb") as lock:
+              packages = tomllib.load(lock)["package"]
+          print(next(package["version"] for package in packages if package["name"] == "wasm-bindgen"))
+          PY
+          )
+          cargo install wasm-bindgen-cli --version "$bindgen_version" --locked
+          python3 tools/publish-gallery.py
+      - name: Assemble the site and check the gallery version
+        working-directory: website
+        env:
+          HAS_ARCHIVE: ${{ steps.release.outputs.has_archive }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          python3 tools/check-tree.py --staged
+          gallery="$RUNNER_TEMP/released-gallery/play"
+          if [[ "$HAS_ARCHIVE" == 'false' ]]; then
+            gallery="$GITHUB_WORKSPACE/released-engine/target/pages/site/play"
+          fi
+          python3 tools/publish-gallery.py --gallery "$gallery"
+          python3 - "$RELEASE_TAG" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          label = json.loads(Path("target/pages/site/play/project.json").read_text())["versionLabel"]
+          expected = f"RGine {sys.argv[1].removeprefix('v')}"
+          if label != expected:
+              raise SystemExit(f"Expected gallery {expected}, got {label}")
+          PY
+      - name: Check the combined site in Chrome
+        working-directory: website
+        run: |
+          sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
+          npm install --prefix .toolchain --no-save playwright-core@1.66.0
+          node tools/test-pages.mjs
+      - uses: actions/upload-pages-artifact@v5.0.1
+        with:
+          path: website/target/pages/site
+
+  deploy:
+    needs: assemble
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5.0.1

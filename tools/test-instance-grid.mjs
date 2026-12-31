@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {createInterface} from "node:readline";
 
+// Eight floats place an instance: the three axes, the turn and the lean.
+const INSTANCE = 32;
+
 const project=process.argv[2]??"fixtures/instance-grid";
 const server=spawn("target/debug/rgine",["--project",project,"preview"],{
     stdio:["ignore","pipe","inherit"]
@@ -53,7 +56,7 @@ try{
         assert.deepEqual(stats.presentationPool,{capacity:8,active:2,highWater:2,overflows:0});
         assert.equal(stats.meshInstances,256,mode+" should submit all active actors");
         assert.equal(stats.meshDrawCalls,2,mode+" should use one static and one instanced mesh draw");
-        assert.equal(stats.instanceUploadBytes,256*20,mode+" should upload each changed transform once");
+        assert.equal(stats.instanceUploadBytes,256*INSTANCE,mode+" should upload each changed transform once");
         assert.equal(stats.gpuAssets.geometryBytes,72*36,
             mode+" should keep one shared marker mesh alongside the static ground");
         assert.equal(stats.gpuAssets.poseBytes,257*32);
@@ -75,14 +78,14 @@ try{
         await page.evaluate(()=>window.advance(31));
         stats=await readStats();
         assert.equal(stats.meshInstances,240,"hidden actors should be removed from the compact instance list");
-        assert.equal(stats.instanceUploadBytes,240*20,
+        assert.equal(stats.instanceUploadBytes,240*INSTANCE,
             "compaction should upload only the visible transform records");
 
         await page.locator('[data-action="hide_row"]').click();
         await page.evaluate(()=>window.advance(31));
         stats=await readStats();
         assert.equal(stats.meshInstances,256);
-        assert.equal(stats.instanceUploadBytes,256*20);
+        assert.equal(stats.instanceUploadBytes,256*INSTANCE);
 
         await page.locator('[data-action="freeze"]').click();
         await page.evaluate(()=>window.advance(31));

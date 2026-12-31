@@ -27,10 +27,10 @@ pieces into one atlas.
 
 ## Made for these samples
 
-The [Rgine coin](source/README.md#the-rgine-coin) comes from [coin.py](source/coin.py).
+The [Rgine Coin](source/README.md#the-rgine-coin) comes from [coin.py](source/coin.py).
 The first level of Cloudstep is a design of the owner of Rgine, from an earlier
 platform game of theirs. Only its layout came from there, and the pictures come from the
-pack above. The generators still draw the cat, the gulls, the bridges, falling water, water glints and foam,
+pack above. The generators still draw [Mimi](../../../../docs/mascot.md) the cat, the gulls, the bridges, falling water, water glints and foam,
 the race track and its lights, the sword stroke, the night sky and small effects.
 The poses of the cat are redrawn from those of the fox in the same pack.
 

@@ -16,6 +16,7 @@ struct Vertex {
     opacity: f32,
     /// 1 when the target blends linear colours.
     linear: f32,
+    tint: f32,
 }
 
 pub(crate) struct ImageOverlay {
@@ -43,7 +44,7 @@ impl ImageOverlay {
                 buffers: &[wgpu::VertexBufferLayout {
                     array_stride: std::mem::size_of::<Vertex>() as u64,
                     step_mode: wgpu::VertexStepMode::Vertex,
-                    attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32, 3 => Float32],
+                    attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32, 3 => Float32, 4 => Float32],
                 }],
             },
             primitive: wgpu::PrimitiveState {
@@ -139,6 +140,7 @@ impl ImageOverlay {
                     position,
                     uv,
                     opacity: node.opacity,
+                    tint: node.image_tint,
                     linear: f32::from(self.texture_format.is_srgb()),
                 });
             }

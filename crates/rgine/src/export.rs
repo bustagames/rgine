@@ -442,6 +442,8 @@ pub(crate) fn web_page(project: Option<&rgine_runtime::Project>) -> Result<Strin
 }
 
 fn inspector_player(player: &str) -> Result<String> {
+    // An engine that Git for Windows checked out has CRLF here.
+    let player = player.replace("\r\n", "\n");
     let mut source = format!("import {{createInspector}} from './inspector.js';\n{player}");
     for (anchor, replacement) in [
         (

@@ -11,9 +11,10 @@ No gallery game uses it at the moment. It needs Blender 5.0.1.
 blender -b GAME/source/GAME.blend --python-exit-code 1 --python samples/gallery/game/shared/source/export_models.py
 ```
 
-## The Rgine coin
+## The Rgine Coin
 
-Every coin in the samples is the same gold coin with the R of the engine's logo.
+Every coin in the samples is the Rgine Coin, a gold coin with the R of the engine's logo.
+It is one of Rgine's own marks, so free art does not replace it.
 [coin.py](coin.py) builds all of its versions from one profile, so change it there.
 
 | File in `shared/assets/` | Use it for |

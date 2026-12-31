@@ -71,7 +71,9 @@ export async function openSample(page, key, step) {
 // is much faster. Other switches leave WebGPU canvases blank. Leave the variable unset
 // on a computer with a GPU, so the tests cover the real driver.
 const SOFTWARE_GPU = ["--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader",
-    "--enable-features=Vulkan", "--use-vulkan=swiftshader", "--use-angle=vulkan"];
+    "--enable-features=Vulkan", "--use-vulkan=swiftshader", "--use-angle=vulkan",
+    // Otherwise Chrome ends its GPU process when one frame of a large scene takes too long.
+    "--disable-gpu-watchdog"];
 
 const softwareGpu = process.env.RGINE_SOFTWARE_GPU === "1";
 

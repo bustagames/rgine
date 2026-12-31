@@ -7,6 +7,7 @@ import shutil
 import signal
 import sqlite3
 import subprocess
+import tempfile
 import time
 
 from project import CLI, ProjectCase
@@ -96,12 +97,18 @@ class Player:
 
 
 class Failures(ProjectCase):
+    exported = None
+
     def package(self, profile):
-        if not getattr(self, "exported", None):
+        # Both profiles start from one export, because its optimized player takes minutes.
+        if not self.exported:
             self.copy_project("fixtures/failures")
-            self.invoke("modules", "build", "--target", "linux")
-            self.exported = self.root / ".rgine/builds/linux"
-            self.invoke("export", "--development", "--target", "linux", "--output", self.exported)
+            self.build_modules("linux")
+            folder = tempfile.TemporaryDirectory(prefix="rgine-failures-")
+            self.addClassCleanup(folder.cleanup)
+            exported = Path(folder.name) / "linux"
+            self.invoke("export", "--development", "--target", "linux", "--output", exported)
+            type(self).exported = exported
         package = self.root / f".rgine/builds/{profile}"
         shutil.copytree(self.exported, package)
         # A release export needs a clean pinned engine. The player reads only this field.
@@ -201,7 +208,7 @@ class Failures(ProjectCase):
     def test_m2_24_linux_error_lookup(self):
         """Explain copied text from a stripped player with the archive of its build."""
         self.copy_project("fixtures/failures")
-        self.invoke("modules", "build", "--target", "linux")
+        self.build_modules("linux")
         package, archives = self.root / ".rgine/builds/linux", self.root / "kept"
         report = self.invoke(
             "export", "--development", "--target", "linux",
