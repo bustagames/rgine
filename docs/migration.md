@@ -210,3 +210,97 @@ with each image. A world-only image cannot verify title or HUD parity. The
 current MCP `preview_snapshot` GPU capture draws the scene without the browser
 HTML layer and needs a host graphics adapter; report either limitation rather
 than treating an incomplete or unavailable capture as visual acceptance.
+
+## UI layout import
+
+Adapter 1 has two authoring steps. It reads text-serialized UI prefabs into
+a reusable library, then composes a screen from selected entries. A project
+chooses all directories, assets, fonts, action names and screen geometry.
+The converter runs on the development machine. The player reads the generated
+HUD and its registered resources.
+
+Use Python 3.11 or later with PyYAML and Pillow. The migration tests use
+PyYAML 6.0.3 and Pillow 11.3.0. Set `RGINE_IMPORT_PYTHON` to the interpreter
+in a virtual environment if necessary. The adapter runs in isolated mode.
+
+### Build the library
+
+Set `SOURCE` to a project-relative directory with text `.prefab` files,
+original PNGs and their `.meta` sidecars. The adapter walks the directory
+recursively and resolves references by GUID. A `.mat` with a main texture
+can supply a particle sprite. Set `LIBRARY` to a new, dedicated directory
+elsewhere in the project. Run commands from the project root.
+
+```sh
+rgine --project . import-ui --adapter-version 1 --source "$SOURCE" --output "$LIBRARY" --plan
+rgine --project . import-ui --adapter-version 1 --source "$SOURCE" --output "$LIBRARY" --apply
+```
+
+For static text drawn from one supplied glyph atlas, pass both `--font`
+and `--font-atlas` on the library commands. Their values are relative to
+`SOURCE`. The metrics file must have face, glyph and character tables.
+Without these options the screen uses HUD text. Dynamic labels use HUD
+bindings in either case. Use a glyph atlas or a binding for labels containing
+ampersands or angle brackets. Keep action labels plain and short.
+
+Review `report.json` for missing references and approximations. The library
+contains the original images and one tree per prefab. `catalog.json` maps
+image GUIDs to relative paths and borders, and prefab names to trees.
+Duplicate prefab names use their GUIDs. Each tree retains serialized file IDs,
+draw order, nested instance IDs, overrides, rectangles and control metadata.
+
+### Compose a screen
+
+Set `LAYOUT` to a project-relative JSON file. A minimal layout needs only
+design dimensions and a list of items. Here is a screen with a dynamic label
+and an action.
+
+```json
+{
+  "reference": [640, 360],
+  "items": [
+    {"id":"count", "bind":"score", "box":[220,60,200,44]},
+    {"id":"go", "text":"Start", "action":"start", "box":[220,152,200,56]}
+  ]
+}
+```
+
+Use a unique lowercase `id` per item. The box is left, top, width and
+height in design pixels. Use `prefab` with a catalog key or `sprite` with a
+catalog image path to draw artwork. The box sets the root size. Children
+resolve their anchors, pivot and layout against it. Set `overrides` by
+child file ID, instance ID or name to edit attributes such as `text`,
+`color`, `sprite`, `action` and `hide`. Use `visible` and `bind` for state
+keys and `fill` for a fraction or a state key. Set `OUTPUT` to another
+dedicated directory.
+
+```sh
+rgine --project . import-ui --adapter-version 1 --source "$LIBRARY" --layout "$LAYOUT" --output "$OUTPUT" --plan
+rgine --project . import-ui --adapter-version 1 --source "$LIBRARY" --layout "$LAYOUT" --output "$OUTPUT" --apply
+```
+
+Register `hud.html` as a project asset and put its ID in the scene's `required`
+list. Register the images from `bindings.json` relative to the output directory.
+Merge its scene fields for required resources and any particle emitters.
+Declare the listed actions and handle them in the game module.
+
+Keep edits in the layout and source assets. Each apply stages a replacement,
+checks the input and destination and preserves the previous directory until
+the swap succeeds. A destination must be absent or match the revision in
+its `.rgine-ui.json`. The CLI can enforce a previous plan with
+`--source-hash`, `--revision` and `--next-revision`. Both
+[MCP tools](mcp.md) use the same adapter. MCP apply requires all three values.
+
+### Coverage and limits
+
+The synthetic migration case exercises a nested rectangle override,
+a nine-slice image, a live slider, text, actions, relocation and edit
+protection. The rendered cases compose a screen through MCP, register its
+assets, and check pixels in the native capture and the packaged player.
+The browser case clicks the imported button and checks its live fill in
+portrait and landscape on WebGPU and WebGL2. The first adapter resolves
+common layout groups, approximates
+masks with rectangular clips and reduces particle curves to endpoints.
+Custom shaders, animation tracks, input editing, scrolling and source scripts
+need manual work. Check fonts, clipping, control states, hit areas and effects
+on target screens. A successful import alone does not verify visual parity.

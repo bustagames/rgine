@@ -89,6 +89,8 @@ fn tools() -> Value {
         tool::<SourceCommit>("project_apply_source","Atomically write a planned HTML or WGSL edit using its original revision and a unique operation ID. Call preview_reload to activate."),
         tool::<crate::import::Request>("import_plan","Plan a scene import from a project-relative Godot text scene, Unity text scene or prefab, or Unreal glTF export. Returns source IDs, findings and revisions."),
         tool::<crate::import::Apply>("import_apply","Apply a planned scene import with its original request, source hash, and project and candidate revisions."),
+        tool::<crate::import::ui::Request>("ui_import_plan","Plan UI prefab library conversion or HUD composition. Returns source and output revisions and findings."),
+        tool::<crate::import::ui::Apply>("ui_import_apply","Write the planned UI library or HUD to its dedicated output directory. Rejects edited files."),
         tool::<Start>("preview_start","Start a headless preview with an optional scene, seed and saved checkpoint. Restart the MCP server after building changed Rust code."),
         tool::<Empty>("preview_reload","Validate the working copy and apply it to the current preview, keeping compatible state."),
         tool::<Input>("preview_input","Advance one tick with input. Movement is [right,forward], look is [yaw,pitch] in degrees. Pointers are applied in order. Players holds input by player number in projects with several players."),
@@ -227,7 +229,7 @@ impl Server {
                 "operations":[
                     "project_create","project_recover","project_inspect","project_plan_batch","project_apply_batch","project_plan_edit","project_apply_edit",
                     "project_plan_prefab_edit","project_apply_prefab_edit",
-                    "project_read_source","project_plan_source","project_apply_source","import_plan","import_apply",
+                    "project_read_source","project_plan_source","project_apply_source","import_plan","import_apply","ui_import_plan","ui_import_apply",
                     "preview_start","preview_reload","preview_input","preview_step",
                     "preview_snapshot","preview_stop","test_run","profile_run","asset_cook","lightmap_bake","icon_preview","android_device","error_explain",
                     "build_export","build_export_profile","job_start","job_status","job_cancel"
@@ -299,6 +301,8 @@ impl Server {
             "project_apply_source" => workspace.apply_source(serde_json::from_value(args)?),
             "import_plan" => crate::import::plan(workspace, serde_json::from_value(args)?),
             "import_apply" => crate::import::apply(workspace, serde_json::from_value(args)?),
+            "ui_import_plan" => crate::import::ui::plan(workspace, serde_json::from_value(args)?),
+            "ui_import_apply" => crate::import::ui::apply(workspace, serde_json::from_value(args)?),
             "build_export" => self
                 .jobs
                 .submit(serde_json::from_value::<jobs::Build>(args)?.into()),

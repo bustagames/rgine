@@ -114,6 +114,8 @@ enum Command {
     },
     /// Plan or apply a versioned text scene import.
     Import(import::Options),
+    /// Convert a text UI prefab library or compose an editable HUD from a layout.
+    ImportUi(import::ui::Options),
     /// List the project's named build profiles.
     BuildProfiles,
     /// Build all selected targets of a named project profile.
@@ -500,6 +502,7 @@ pub fn main() -> Result<()> {
             command: modules::Request::Build(options),
         } => modules::build(&workspace, &engine_status, options)?,
         Command::Import(options) => import::run(&workspace, options)?,
+        Command::ImportUi(options) => import::ui::run(&workspace, options)?,
         Command::Build { .. } => unreachable!("handled before ordinary project verification"),
         Command::BuildProfiles => {
             let project = workspace.load()?;

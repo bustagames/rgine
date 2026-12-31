@@ -105,7 +105,7 @@ impl GameModuleV1 for Parking {
         };
         let whole = |name: &str| state.whole(name).filter(|_| !enter).unwrap_or(0);
         let mut view = whole("view") as usize % VIEWS.len();
-        if !enter && input.action("c") {
+        if !enter && (input.action("camera") || input.action("c")) {
             view = (view + 1) % VIEWS.len();
         }
         let mut crashed = !fresh && state.get("crashed").and_then(Value::as_bool) == Some(true);

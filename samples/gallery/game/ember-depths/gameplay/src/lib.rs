@@ -492,7 +492,7 @@ impl GameModuleV1 for EmberDepths {
             }
         }
         let level = s["level"].clone();
-        if input.action("p") && !yes(&s["dead"]) && !yes(&s["won"]) {
+        if (input.action("pause") || input.action("p")) && !yes(&s["dead"]) && !yes(&s["won"]) {
             s["paused"] = json!(!yes(&s["paused"]));
         }
         let mut active = BTreeMap::new();

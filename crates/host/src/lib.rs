@@ -33,6 +33,7 @@ mod turn_hint;
 mod ui_button;
 #[cfg(not(target_arch = "wasm32"))]
 mod ui_css;
+mod ui_fill;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ui_flow;
 pub mod ui_font;

@@ -297,7 +297,13 @@ impl NativeControls {
         if let (Some(mapper), Some(screen)) = (&self.mapper, &mut self.screen) {
             return screen.layout(display, &mapper.report()).map(Some);
         }
-        if !TOUCH || has_button || !self.configurable() {
+        if !TOUCH
+            || has_button
+            || !self
+                .mapper
+                .as_ref()
+                .is_some_and(InputMapper::show_default_menu_button)
+        {
             return Ok(hud);
         }
         let style = HudStyle {

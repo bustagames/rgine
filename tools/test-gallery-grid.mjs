@@ -25,6 +25,27 @@ const scales=await Promise.all(scenes.map(async scene=>{
     const {width,height}=JSON.parse(await readFile(`samples/gallery/game/${scene}.json`)).view_style;
     return Math.floor(Math.min(view.width/width,view.height/height));
 }));
+async function manualClock(page,maxTicks=1) {
+    await page.addInitScript(maxTicks=>{
+        let frame,now;
+        window.requestAnimationFrame=callback=>{frame=callback;};
+        window.frameReady=()=>typeof frame==="function";
+        window.advance=async ticks=>{
+            if(now===undefined){now=performance.now();performance.now=()=>now;}
+            while(ticks>0){
+                const count=Math.min(maxTicks,ticks);
+                now+=count*16.667;
+                await frame(now);
+                await window.gpuIdle?.();
+                ticks-=count;
+            }
+        };
+    },maxTicks);
+}
+// The renderer selects a backend before controls and saved settings finish loading.
+const waitForFrame=page=>page.waitForFunction(
+    ()=>document.querySelector("canvas")?.dataset.backend && window.frameReady(),
+    null,{polling:50,timeout:30000*patience});
 const {server,base} = process.argv[2].startsWith("http:") ? {base:process.argv[2]} : await hostBuild(process.argv[2]);
 let browser;
 try {
@@ -36,28 +57,22 @@ try {
         page.on("pageerror",error=>errors.push(String(error)));
         page.on("console",msg=>{if(msg.type()==="error" && !msg.text().includes("404")) errors.push(msg.text());});
         await page.addInitScript(()=>{
-            let frame,now;
-            window.requestAnimationFrame=callback=>{frame=callback;};
-            window.advance = async ticks => {
-                if (now===undefined) {
-                    now = performance.now();
-                    performance.now = () => now;
-                }
-                while(ticks>0){
-                    const count=Math.min(6,ticks);
-                    now += count * 16.667;
-                    await frame(now);
-                    await window.gpuIdle?.();
-                    ticks-=count;
-                }
-            };
+            navigator.getGamepads=()=>window.galleryPad ? [{
+                connected:true,index:0,id:"Test controller",mapping:"standard",axes:[0,0,0,0],
+                buttons:Array.from({length:17},(_,index)=>({pressed:window.galleryPad.includes(index)})),
+            }] : [];
         });
+        await manualClock(page,6);
         const step=n=>page.evaluate(n=>window.advance(n),n);
         const press=async key=>{await page.keyboard.press(key);await step(1);};
         // The menu loads its covers again, so it can take more than one frame.
+        const waitForMenu=async()=>{
+            for(let i=0;i<200&&!await page.locator(".grid").count();i++){await page.waitForTimeout(20);await step(1);}
+            await page.locator(".grid").waitFor();
+        };
         const menu=async()=>{
             await press("Escape");
-            for(let i=0;i<200&&!await page.locator(".grid").count();i++){await page.waitForTimeout(20);await step(1);}
+            await waitForMenu();
         };
         const hold=async (key,n)=>{
             await page.keyboard.down(key);
@@ -117,7 +132,7 @@ try {
                 }
             });
             await page.goto(base+"/?backend="+mode);
-            await page.waitForFunction(()=>document.querySelector("canvas").dataset.backend,null,{polling:50});
+            await waitForFrame(page);
             await step(4);
             await page.locator('canvas[data-save="saved"]').waitFor();
             const migrated=await loadProgress();
@@ -140,6 +155,34 @@ try {
             await page.locator('[data-action="filter_racing"]').click();await step(1);
             assert.equal(await cards(),19,"toggling the selected tag restores all games");
             await shot("menu");
+            await page.locator("[data-controls]").click();
+            const controls=page.locator("#rgine-input-settings");
+            const bindings=await controls.locator('[data-capture="gamepad"]').evaluateAll(buttons=>
+                Object.fromEntries(buttons.map(button=>[button.dataset.id,button.textContent])));
+            assert.deepEqual(Object.keys(bindings).sort(),[
+                "1","2","3","4","Escape","camera","interact","jump","look.stick","move.back",
+                "move.forward","move.left","move.right","move.stick","pause","restart","start",
+            ]);
+            assert(Object.values(bindings).every(binding=>binding!=="Unassigned"));
+            await controls.evaluate(dialog=>{
+                window.controlsClosed=new Promise(resolve=>dialog.addEventListener("close",()=>resolve(),{once:true}));
+            });
+            await controls.locator("[data-close]").click();
+            await page.evaluate(()=>window.controlsClosed);
+
+            await press("6");
+            await page.locator(".grid").waitFor({state:"detached"});
+            assert.equal(await page.locator("#rgine-controls").isVisible(),false);
+            await menu();
+            await openSample(page,"racers",step);
+            await press("j");
+            assert.equal(await page.locator('[data-bind="key1"]').textContent(),"J");
+            await page.evaluate(()=>{window.galleryPad=[];});
+            await step(1);
+            await page.evaluate(()=>{window.galleryPad=[1];});
+            await step(1);
+            await waitForMenu();
+            await page.evaluate(()=>{window.galleryPad=null;});
             for(let i=1;i<=9;i++){
                 await openSample(page,"retro_"+i,step);
                 await step(1);
@@ -167,7 +210,7 @@ try {
                 await press("r");
                 assert.equal(await page.locator(".win").isVisible(),false);
                 await menu();
-                assert.equal(await page.locator("h1").textContent(),"Rgine Gallery");
+                assert.equal(await page.locator("main h1").textContent(),"Rgine Gallery");
                 assert.deepEqual((await loadProgress()).payload.games.arcade.completed,["push"],
                     "returning to the menu preserves migrated progress");
             }
@@ -178,7 +221,7 @@ try {
                 saves.close();
             });
             await page.reload({timeout:30000 * patience});
-            await page.locator("canvas[data-backend]").waitFor();
+            await waitForFrame(page);
             await step(4);
             assert.deepEqual((await loadProgress()).payload.games.arcade.completed,["push","jump"]);
             // The game opens the furthest level, and the buttons go back to earlier ones.
@@ -315,20 +358,13 @@ try {
     ]) {
         const page=await browser.newPage({viewport:{width:768,height:672}});
         page.setDefaultTimeout(6000 * patience);
-        await page.addInitScript(()=>{
-            let frame,now;
-            window.requestAnimationFrame=callback=>{frame=callback;};
-            window.advance=async ticks=>{
-                if(now===undefined){now=performance.now();performance.now=()=>now;}
-                while(ticks-->0){now+=16.667;await frame(now);await window.gpuIdle?.();}
-            };
-        });
+        await manualClock(page);
         await page.goto(base+"/?locale="+tag);
-        await page.waitForFunction(()=>document.querySelector("canvas").dataset.backend,null,{polling:50});
+        await waitForFrame(page);
         await page.evaluate(()=>window.advance(2));
         assert.equal(await page.locator("html").getAttribute("lang"),tag);
         assert.equal(await page.locator("main").getAttribute("dir"),direction);
-        assert.equal(await page.locator("h1").textContent(),title);
+        assert.equal(await page.locator("main h1").textContent(),title);
         assert.equal(await page.locator('.filters [data-l10n="genre_platformer"]').textContent(),platformer,
             "missing locale key should use the configured fallback catalog");
         await page.close();
@@ -351,7 +387,7 @@ try {
         }
         await page.goto(base+"/");
         await page.waitForFunction(()=>document.querySelector("canvas").dataset.backend,null,{timeout:30000*patience});
-        await page.locator("h1").waitFor({timeout:30000*patience});
+        await page.locator("main h1").waitFor({timeout:30000*patience});
         assert.equal(await page.locator("html").getAttribute("lang"),expected,`${preferred} with ${saved} saved`);
         await context.close();
     }
@@ -367,21 +403,14 @@ try {
     await seedPage.close();
     const switchPage=await saveContext.newPage();
     switchPage.setDefaultTimeout(6000 * patience);
-    await switchPage.addInitScript(()=>{
-        let frame,now;
-        window.requestAnimationFrame=callback=>{frame=callback;};
-        window.advance=async ticks=>{
-            if(now===undefined){now=performance.now();performance.now=()=>now;}
-            while(ticks-->0){now+=16.667;await frame(now);await window.gpuIdle?.();}
-        };
-    });
+    await manualClock(switchPage);
     await switchPage.goto(base+"/");
-    await switchPage.waitForFunction(()=>document.querySelector("canvas").dataset.backend,null,{polling:50});
+    await waitForFrame(switchPage);
     const enter=async()=>{
         await switchPage.evaluate(()=>window.advance(2));
     };
     await enter();
-    assert.equal(await switchPage.locator("h1").textContent(),"Rgine ギャラリー",
+    assert.equal(await switchPage.locator("main h1").textContent(),"Rgine ギャラリー",
         "legacy locale preference should migrate before the first HUD frame");
     assert.deepEqual(await switchPage.evaluate(async()=>{
         const {openSaves}=await import("./saves.js");
@@ -390,9 +419,9 @@ try {
     }),{version:3,payload:{tag:"ja"}});
     await switchPage.locator('[data-action="settings"]').click();
     await enter();
-    assert.equal(await switchPage.locator("h1").textContent(),"設定");
+    assert.equal(await switchPage.locator("main h1").textContent(),"設定");
     await switchPage.locator('[data-locale="ar"]').click();
-    assert.equal(await switchPage.locator("h1").textContent(),"الإعدادات");
+    assert.equal(await switchPage.locator("main h1").textContent(),"الإعدادات");
     assert.equal(await switchPage.locator('[data-locale="ar"]').getAttribute("aria-pressed"),"true");
     await switchPage.waitForFunction(async()=>{
         const {openSaves}=await import("./saves.js");
@@ -402,17 +431,17 @@ try {
     });
     await switchPage.locator('[data-action="Escape"]').click();
     await enter();
-    assert.equal(await switchPage.locator("h1").textContent(),"معرض Rgine");
+    assert.equal(await switchPage.locator("main h1").textContent(),"معرض Rgine");
     await switchPage.locator('.grid [data-action="retro_1"]').click();
     await switchPage.evaluate(()=>window.advance(2));
     await switchPage.locator(".top [data-action=Escape]").click();
     await switchPage.evaluate(()=>window.advance(2));
-    assert.equal(await switchPage.locator("h1").textContent(),"معرض Rgine",
+    assert.equal(await switchPage.locator("main h1").textContent(),"معرض Rgine",
         "the selected locale should survive scene changes");
     await switchPage.reload();
-    await switchPage.waitForFunction(()=>document.querySelector("canvas").dataset.backend,null,{polling:50});
+    await waitForFrame(switchPage);
     await enter();
-    assert.equal(await switchPage.locator("h1").textContent(),"معرض Rgine",
+    assert.equal(await switchPage.locator("main h1").textContent(),"معرض Rgine",
         "the selected locale should survive reloads");
     await saveContext.close();
     console.log("Arabic RTL, Japanese CJK and per-key fallback passed");

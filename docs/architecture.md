@@ -1546,6 +1546,29 @@ A `data-bind` value can also be a list of `#{text, color}` parts for coloured te
 
 A HUD is one file. Validation, planned edits, live preview and exports reject `<link>`, `<img>`, `@import` and any `url()` other than a `data:` address, in the HUD of every scene. They also reject a `data-image` that does not name a PNG asset listed by its scene. A `data-capture` button captures the mouse on the canvas path too.
 
+#### HUD image fills
+
+Add `data-image-fill` to a HUD image to reveal part of the sprite without
+stretching or moving it. The values `left`, `right`, `top`, and `bottom` fix
+the edge where a horizontal or vertical fill starts. The opposite edge is
+where it ends. `radial` starts at the image center and sweeps clockwise by
+default. Set `data-fill-angle` in degrees with 0 at the top and 90 at the right.
+Use `data-fill-sweep="counterclockwise"` to reverse the sweep.
+
+```html
+<div data-image="timer-overlay" data-image-fill="radial"
+     data-fill-angle="0" data-fill-sweep="clockwise"
+     data-fill-amount="cooldownFraction"></div>
+```
+
+`data-fill-amount` accepts a number or a HUD state key. Values clamp between
+0 (empty) and 1 (full). Omitting the amount shows the whole image. An amount
+bound to a nonnumeric value shows an empty image. Use the fraction of ticks
+remaining for a fill that drains, or subtract it from 1 for one that grows.
+The angle is measured in normalized image coordinates, so a rectangular
+sprite stretches the sweep with the image. The mask affects only the sprite.
+The box, text, and button hit area keep their full size.
+
 #### Button feedback
 
 HUD buttons play a short built-in click when activated. A mouse hover grows
@@ -2179,6 +2202,8 @@ player shows a button for it and native desktop players open it with F1. A HUD
 button with `data-controls` opens it on every platform and replaces the web
 player's button. iOS and Android players show their own button when the HUD has
 none. The game keeps running without input while the menu is open.
+Set `input.hide_default_menu_button = true` when the game places its own button
+on selected HUDs. Desktop players still accept F1.
 
 Projects can override the defaults of every control. Each device list is
 optional. An empty list removes its default assignments.
@@ -2282,6 +2307,8 @@ another device of that player also ends the state.
 
 - `remap_targets` selects another style for single targets, for example free on desktop and fixed layout on consoles.
 - Controls in `menu` keep their default inputs. In the free style a player can add one more, and in the fixed layout they stay in place. A player cannot lock themselves out of the settings.
+- Set `input.physical_controls` to list the controls that players can bind. It accepts built-in and declared control names or individual channels such as `look.stick`. Other declared actions remain available to HUDs and replays. Omitting the list keeps the default channels.
+- `[input.keyboard_shortcuts]` maps physical codes such as `KeyQ` to button actions that can stay outside the remapping menu. The shortcuts produce presses and held input for player 1 with automatic joining, or global input with press-to-join. They reserve their keys across players and pause with gameplay input when the Controls menu is open.
 - An HTML element with `data-prompt="jump"` shows the input of that control on the device in use. `data-player="2"` shows another player's.
 - Replays record virtual controller values by player, so changing a mapping does not invalidate a replay. A step with only the single-player fields still means player 1 in a project with one player.
 - In a replay, `held` and `movement` last for all ticks of a step. `actions` and `pointers` apply to its first tick.

@@ -3,8 +3,70 @@ name = "Rgine Gallery"
 description = "Nineteen games in one project. Choose a cover or filter the gallery by tag. Escape returns to the menu."
 entry = "menu"
 save_id = "rgine.gallery"
-actions = ["1", "2", "3", "4", "5", "6", "7", "retro_1", "retro_2", "retro_3", "retro_4", "retro_5", "retro_6", "retro_7", "retro_8", "retro_9", "monsters", "parking", "filter_all", "filter_2d", "filter_3d", "filter_fps", "filter_platformer", "filter_puzzle", "filter_racing", "filter_first_person", "filter_third_person", "filter_rpg", "filter_strategy", "filter_pocket", "level_prev", "level_next", "touch_jump", "settings", "credits", "Escape", "start", "restart", "interact", "jump", "p", "claim", "upgrade", "service_request", "review_request", "next", "shift_1", "shift_2", "shift_3", "sell_1", "sell_2", "sell_3", "dig", "bees", "gift", "close", "racers", "laps_less", "laps_more", "skill", "camera", "seat_1", "seat_2", "seat_3", "seat_4", "gas_1", "gas_2", "gas_3", "gas_4", "c", "b", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "q", "t", "u", "v", "x", "y", "z", "steer_left", "steer_right", "gas", "reverse"]
+actions = ["1", "2", "3", "4", "5", "6", "7", "retro_1", "retro_2", "retro_3", "retro_4", "retro_5", "retro_6", "retro_7", "retro_8", "retro_9", "monsters", "parking", "filter_all", "filter_2d", "filter_3d", "filter_fps", "filter_platformer", "filter_puzzle", "filter_racing", "filter_first_person", "filter_third_person", "filter_rpg", "filter_strategy", "filter_pocket", "level_prev", "level_next", "touch_jump", "settings", "credits", "Escape", "start", "restart", "interact", "jump", "pause", "p", "claim", "upgrade", "service_request", "review_request", "next", "shift_1", "shift_2", "shift_3", "sell_1", "sell_2", "sell_3", "dig", "bees", "gift", "close", "racers", "laps_less", "laps_more", "skill", "camera", "seat_1", "seat_2", "seat_3", "seat_4", "gas_1", "gas_2", "gas_3", "gas_4", "c", "b", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "q", "t", "u", "v", "x", "y", "z", "steer_left", "steer_right", "gas", "reverse"]
 parameters = ["game"]
+
+[input]
+hide_default_menu_button = true
+physical_controls = [
+    "move", "look.stick", "start", "Escape", "jump", "interact", "restart", "pause", "camera",
+    "1", "2", "3", "4",
+]
+
+# Gallery shortcuts and the letter keys players can pick for their slot cars.
+[input.keyboard_shortcuts]
+Digit5 = "5"
+Digit6 = "6"
+Digit7 = "7"
+Numpad5 = "5"
+Numpad6 = "6"
+Numpad7 = "7"
+KeyB = "b"
+KeyF = "f"
+KeyG = "g"
+KeyH = "h"
+KeyI = "i"
+KeyJ = "j"
+KeyK = "k"
+KeyL = "l"
+KeyM = "m"
+KeyN = "n"
+KeyO = "o"
+KeyQ = "q"
+KeyT = "t"
+KeyU = "u"
+KeyV = "v"
+KeyX = "x"
+KeyY = "y"
+KeyZ = "z"
+
+[input.bindings.Escape]
+keyboard = ["Escape"]
+gamepad = [{ mapping = "standard", button = 1 }]
+
+[input.bindings.pause]
+keyboard = ["KeyP"]
+gamepad = [{ mapping = "standard", button = 8 }]
+
+[input.bindings.camera]
+keyboard = ["KeyC"]
+gamepad = [{ mapping = "standard", button = 11 }]
+
+[input.bindings."1"]
+keyboard = ["Digit1", "Numpad1"]
+gamepad = [{ mapping = "standard", button = 4 }]
+
+[input.bindings."2"]
+keyboard = ["Digit2", "Numpad2"]
+gamepad = [{ mapping = "standard", button = 5 }]
+
+[input.bindings."3"]
+keyboard = ["Digit3", "Numpad3"]
+gamepad = [{ mapping = "standard", button = 6 }]
+
+[input.bindings."4"]
+keyboard = ["Digit4", "Numpad4"]
+gamepad = [{ mapping = "standard", button = 7 }]
 
 # Every game opens in landscape. The menu and Monster Match choose their own in their scenes.
 [distribution]
@@ -58,6 +120,7 @@ sample_title = "Rgine Gallery"
 made_with = "Made with Rgine"
 about = "Rgine and its sample games are made by Busta Games."
 settings = "Settings"
+controls = "Controls"
 credits = "Credits"
 credits_intro = "These games use work by other people. Thank you!"
 language = "Language"
@@ -91,6 +154,7 @@ sample_title = "معرض Rgine"
 made_with = "صُنع باستخدام Rgine"
 about = "محرك Rgine وألعابه التجريبية من صنع Busta Games."
 settings = "الإعدادات"
+controls = "التحكم"
 credits = "شكر وتقدير"
 credits_intro = "تستخدم هذه الألعاب أعمالاً لأشخاص آخرين. شكراً لهم!"
 language = "اللغة"
@@ -110,6 +174,7 @@ sample_title = "Rgine ギャラリー"
 made_with = "Rgine で制作"
 about = "Rgine とサンプルゲームは Busta Games が制作しています。"
 settings = "設定"
+controls = "操作設定"
 credits = "クレジット"
 credits_intro = "これらのゲームでは、ほかの方々の作品を使用しています。ありがとうございます！"
 language = "言語"
@@ -129,6 +194,7 @@ sample_title = "Galeria Rgine"
 made_with = "Feito com Rgine"
 about = "A Rgine e seus jogos de exemplo são feitos pela Busta Games."
 settings = "Configurações"
+controls = "Controles"
 credits = "Créditos"
 credits_intro = "Estes jogos usam trabalhos de outras pessoas. Obrigado!"
 language = "Idioma"
@@ -162,6 +228,7 @@ sample_title = "Galería Rgine"
 made_with = "Hecho con Rgine"
 about = "Rgine y sus juegos de ejemplo están hechos por Busta Games."
 settings = "Ajustes"
+controls = "Controles"
 credits = "Créditos"
 credits_intro = "Estos juegos usan trabajos de otras personas. ¡Gracias!"
 language = "Idioma"
@@ -195,6 +262,7 @@ sample_title = "Rgine-Galerie"
 made_with = "Erstellt mit Rgine"
 about = "Rgine und die Beispielspiele stammen von Busta Games."
 settings = "Einstellungen"
+controls = "Steuerung"
 credits = "Mitwirkende"
 credits_intro = "Diese Spiele verwenden Werke anderer Menschen. Vielen Dank!"
 language = "Sprache"
@@ -228,6 +296,7 @@ sample_title = "Galerie Rgine"
 made_with = "Créé avec Rgine"
 about = "Rgine et ses jeux d’exemple sont créés par Busta Games."
 settings = "Paramètres"
+controls = "Commandes"
 credits = "Crédits"
 credits_intro = "Ces jeux utilisent des œuvres d’autres personnes. Merci !"
 language = "Langue"
@@ -261,6 +330,7 @@ sample_title = "Galleria Rgine"
 made_with = "Creato con Rgine"
 about = "Rgine e i suoi giochi di esempio sono creati da Busta Games."
 settings = "Impostazioni"
+controls = "Comandi"
 credits = "Riconoscimenti"
 credits_intro = "Questi giochi usano opere di altre persone. Grazie!"
 language = "Lingua"
@@ -294,6 +364,7 @@ sample_title = "Галерея Rgine"
 made_with = "Сделано на Rgine"
 about = "Rgine и примеры игр созданы Busta Games."
 settings = "Настройки"
+controls = "Управление"
 credits = "Авторы"
 credits_intro = "В этих играх использованы работы других людей. Спасибо!"
 language = "Язык"
@@ -327,6 +398,7 @@ sample_title = "Rgine 游戏库"
 made_with = "使用 Rgine 制作"
 about = "Rgine 及其示例游戏由 Busta Games 制作。"
 settings = "设置"
+controls = "操作设置"
 credits = "致谢"
 credits_intro = "这些游戏使用了其他人的作品。谢谢！"
 language = "语言"

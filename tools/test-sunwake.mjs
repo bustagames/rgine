@@ -43,7 +43,7 @@ try {
             await page.keyboard.up(key);
         };
         const press = async key => { await page.keyboard.press(key); await step(2); };
-        const text = selector => page.locator(selector).textContent();
+        const text = selector => page.locator("main").locator(selector).textContent();
         const shot = async name => {
             const png = await page.screenshot({path:captures+"/"+mode+"-"+name+".png"});
             const colors = await page.evaluate(async png => {

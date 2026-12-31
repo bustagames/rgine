@@ -16,6 +16,8 @@ web m1_4_safe_area_container
 web m1_4_ui_scale
 web m1_4_canvas_hud
 web m1_4_button_feedback
+web m1_4_hud_image_fill
+gpu m1_4_native_capture_image_fill
 web m1_4_canvas_state_hud
 web m1_4_canvas_localized_hud
 web m1_4_live_localized_hud
@@ -38,6 +40,7 @@ quick m2_10_activation_updates_collision_and_target
 quick m2_15_seeded_audio_variation
 quick gallery_scores
 quick gallery_tag_filters
+quick gallery_controls_fit_standard_gamepad
 quick gallery_credits_are_current
 quick gallery_credits_join_games
 quick gallery_huds_work_without_a_browser
@@ -161,3 +164,6 @@ gpu m3_9_scene_change_switches_the_target_format
 gpu m3_9_local_lights_cast_shadows
 gpu m3_9_gpu_particles_match_the_portable_tier
 gpu m3_9_baked_light_matches_the_runtime
+migration v0_6_ui_layout_import
+web v0_6_imported_hud_in_browser
+gpu v0_6_capture_imported_hud

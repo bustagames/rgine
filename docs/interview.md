@@ -61,7 +61,7 @@ bundle. Verify that the bundled gallery meets the itch.io file limit and
 preserves on-demand loading and release of unused assets.
 
 **Scope of 0.5 and 0.6.** Decided on 2026-12-30: close 0.5 with the work already
-in progress and no other features. 0.6 has five engine features: smart cameras,
+in progress and no other features. The original 0.6 scope covered smart cameras,
 interfaces in the world, animated characters, phone textures and compressed
 music. Cutscenes and ragdolls depend on the cameras and characters, so they
 follow later. See the [checklist](checklist.md).
@@ -69,6 +69,10 @@ follow later. See the [checklist](checklist.md).
 **0.6 development.** 0.5.27 has shipped and 0.6 work is underway. The
 [0.6 sample playtest backlog](sample-playtest-0.6.md) tracks the requested gallery
 changes alongside the engine work.
+
+**UI layout importer.** Include reusable UI layout imports in the 0.6 backlog.
+Keep the conversion in the versioned importer. Use serialized source files
+and independent fixtures to test HUD layout, controls and repeat imports.
 
 **Minor version changes.** Start the next minor at the first development
 iteration after its predecessor ships. The builds numbered 0.5.28 through
@@ -78,6 +82,10 @@ switches to 0.6.0 with the button feedback work.
 **HUD button feedback.** Use a quiet synthesized click and a small scale
 animation on HUD buttons by default. Let games switch individual buttons to a
 tint, disable their animation, and replace or silence the sound independently.
+
+**HUD image fills.** Start a linear fill at a chosen edge or a radial fill
+at a chosen angle and sweep direction. A fill amount can follow game state,
+and the fill leaves the image layout and input area in place.
 
 **Website updates.** Publish site changes automatically from `main`. The site
 deployments reuse the latest stable release's playable gallery. A gallery update
@@ -303,6 +311,11 @@ for native action edges and held movement, sharing the browser binding defaults
 and overrides. Preserve the older direct character actions only for projects
 without an explicit input table. Controller preference storage and physical
 device compatibility remain separate validation work.
+
+**Gallery controls.** Share a standard controller layout across the samples.
+Keep the gallery and sample HUD actions available through their buttons. The
+numbered gallery shortcuts and the slot cars' selectable letter keys retain
+fixed bindings where they fall outside the shared layout.
 
 **Gallery sound direction.** Use natural effects with recognizable materials
 and original instrumental music for every playable demo. Document each sound

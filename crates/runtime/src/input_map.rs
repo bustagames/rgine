@@ -102,8 +102,8 @@ pub struct InputMapper {
     bindings: Vec<Bindings>,
     /// Keys that are down. Repeats of an ignored press move, but press nothing.
     keys: BTreeMap<Key, bool>,
-    /// Typed actions whose key is still down.
-    typing: BTreeMap<Key, String>,
+    /// Fixed shortcuts and legacy typed actions whose key is still down.
+    held_shortcuts: BTreeMap<Key, String>,
     pads: BTreeMap<u32, Pad>,
     /// Which player uses each set of keys.
     seats: Vec<Option<u8>>,
@@ -147,7 +147,7 @@ impl InputMapper {
             bindings: defaults.clone(),
             defaults,
             keys: BTreeMap::new(),
-            typing: BTreeMap::new(),
+            held_shortcuts: BTreeMap::new(),
             pads: BTreeMap::new(),
             seats: vec![None; count],
             slots: (0..count).map(|_| Slot::default()).collect(),
@@ -173,6 +173,10 @@ impl InputMapper {
     /// Whether the project declares controls that a player can change.
     pub fn configurable(&self) -> bool {
         !self.typed
+    }
+
+    pub fn show_default_menu_button(&self) -> bool {
+        self.configurable() && !self.settings.hide_default_menu_button
     }
 
     pub fn players(&self) -> u8 {
@@ -204,12 +208,16 @@ impl InputMapper {
 
     fn change(&mut self, key: Key, text: Option<&str>, down: bool, repeat: bool) -> bool {
         if !down {
-            self.typing.remove(&key);
+            self.held_shortcuts.remove(&key);
             return self.keys.remove(&key).is_some();
         }
         if self.menu_open {
             return self.menu_key(key, repeat);
         }
+        let shortcut = match &key {
+            Key::Code(code) => self.settings.keyboard_shortcuts.get(code),
+            Key::Mouse(_) => None,
+        };
         let bound: Vec<(usize, Channel)> = (0..self.seats.len())
             .filter_map(|seat| Some((seat, self.owner(seat, &key)?.clone())))
             .collect();
@@ -218,7 +226,14 @@ impl InputMapper {
             self.keys.insert(key.clone(), !repeat);
         }
         if known || repeat {
-            return !bound.is_empty();
+            return shortcut.is_some() || !bound.is_empty();
+        }
+        if let Some(action) = shortcut.cloned() {
+            let player = (self.join == Join::Automatic).then_some(1);
+            self.active(player, DeviceClass::Keyboard);
+            self.press(&action, "keyboard".into(), player);
+            self.held_shortcuts.insert(key, action);
+            return true;
         }
         for (seat, channel) in &bound {
             if self.seats[*seat].is_none() {
@@ -249,7 +264,7 @@ impl InputMapper {
             .map(str::to_owned);
             if let Some(action) = action {
                 self.press(&action, "keyboard".into(), Some(1));
-                self.typing.insert(key, action);
+                self.held_shortcuts.insert(key, action);
                 return true;
             }
         }
@@ -297,7 +312,8 @@ impl InputMapper {
     /// Whether any player's controls use this physical key.
     pub fn uses_key(&self, code: &str) -> bool {
         let key = Key::Code(code.to_owned());
-        (0..self.seats.len()).any(|seat| self.owner(seat, &key).is_some())
+        self.settings.keyboard_shortcuts.contains_key(code)
+            || (0..self.seats.len()).any(|seat| self.owner(seat, &key).is_some())
     }
 
     /// Take the state of every connected controller.
@@ -528,7 +544,7 @@ impl InputMapper {
     /// stay down must be released before they act again.
     pub fn clear(&mut self) {
         self.keys.clear();
-        self.typing.clear();
+        self.held_shortcuts.clear();
         self.pressed.clear();
         self.touch = Touch::default();
         for pad in self.pads.values_mut() {
@@ -567,9 +583,12 @@ impl InputMapper {
                 }
             }
         }
-        if !self.typing.is_empty() {
-            let held = &mut sums.entry(1).or_default().held;
-            held.extend(self.typing.values().cloned());
+        if !self.held_shortcuts.is_empty() {
+            let held = &mut sums
+                .entry(u8::from(self.join == Join::Automatic))
+                .or_default()
+                .held;
+            held.extend(self.held_shortcuts.values().cloned());
         }
         for pad in self.pads.values() {
             let bindings = &self.bindings[usize::from(pad.player.unwrap_or(1)) - 1];
@@ -900,7 +919,7 @@ impl InputMapper {
                 }
             }
         }
-        validate(&self.channels, &bindings)?;
+        validate(&self.channels, &bindings, &self.settings.keyboard_shortcuts)?;
         self.bindings = bindings;
         self.changed = true;
         Ok(())
@@ -1085,7 +1104,7 @@ impl InputMapper {
                 self.check_layout(own, &self.defaults[index])?;
             }
         }
-        validate(&self.channels, &bindings)?;
+        validate(&self.channels, &bindings, &self.settings.keyboard_shortcuts)?;
         self.bindings = bindings;
         Ok(())
     }

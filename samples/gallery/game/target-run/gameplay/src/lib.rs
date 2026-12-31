@@ -169,7 +169,7 @@ impl GameModuleV1 for TargetRun {
             s = fresh(saves, best, &level);
             s["level"] = level.clone();
         }
-        if input.action("p") && !yes(&s["over"]) {
+        if (input.action("pause") || input.action("p")) && !yes(&s["over"]) {
             s["paused"] = json!(!yes(&s["paused"]));
         }
         let mut sound: Option<&str> = None;

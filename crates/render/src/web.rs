@@ -826,6 +826,10 @@ impl Player {
         self.inputs.set_menu_open(open);
     }
 
+    pub fn controls_default_button(&self) -> bool {
+        self.inputs.show_default_menu_button()
+    }
+
     pub fn controls_report(&self) -> Result<String, JsError> {
         Ok(serde_json::to_string(&self.inputs.report())?)
     }

@@ -15,6 +15,12 @@
       --rgine-safe-top:env(safe-area-inset-top,0px);--rgine-safe-right:env(safe-area-inset-right,0px);
       --rgine-safe-bottom:env(safe-area-inset-bottom,0px);--rgine-safe-left:env(safe-area-inset-left,0px)}
     main {position:fixed; inset:0; pointer-events:none}
+    :where(main [data-image-fill]) {position:relative;isolation:isolate}
+    :where(main [data-image-fill])::before {
+      content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:inherit;
+      background:var(--rgine-fill-image) 0 0 / 100% 100% no-repeat;
+      clip-path:var(--rgine-fill-clip,inset(0))
+    }
     /* Only controls take the pointer. The rest of a HUD lets it through to the game. */
     :where(button,[data-action],[data-move]) {pointer-events:auto}
     #canvas-controls {position:fixed;inset:0;pointer-events:none}

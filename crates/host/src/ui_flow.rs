@@ -76,6 +76,7 @@ pub enum Fill {
     Image {
         asset: String,
         pixelated: bool,
+        fill: [f32; 4],
     },
 }
 
@@ -121,6 +122,7 @@ pub(crate) struct State {
     pub text: Option<String>,
     /// Colours for parts of `text`.
     pub runs: Runs,
+    pub image_fill: [f32; 4],
 }
 
 /// Where a HUD reads its state from.
@@ -154,6 +156,9 @@ impl Source<'_> {
         let attribute = |name: &str| element.attributes.get(name);
         let contacts = self.contacts.filter(|_| !element.id.is_empty());
         let mut state = State {
+            image_fill: crate::ui_fill::ImageFill::read(&element.attributes)?
+                .as_ref()
+                .map_or(crate::ui_fill::FULL, |fill| fill.values(self.state)),
             contact: contacts.and_then(|contacts| contacts.get(&element.id).copied()),
             scroll: self
                 .scrolls
@@ -1709,7 +1714,8 @@ impl Painter<'_> {
         if style.visible {
             let attributes = element.map(|element| &builder.elements[element].attributes);
             let image = attributes.and_then(|attributes| attributes.get("data-image"));
-            self.decorate(style, image, rect, matrix, opacity);
+            let fill = element.map_or(crate::ui_fill::FULL, |i| builder.states[i].image_fill);
+            self.decorate(style, image.map(|id| (id, fill)), rect, matrix, opacity);
             if let Some(name) = attributes.and_then(|all| all.get("data-camera-area")) {
                 crate::ui_layout::add_area(&mut self.areas, name, bounds(matrix, rect));
             }
@@ -1797,7 +1803,7 @@ impl Painter<'_> {
     fn decorate(
         &mut self,
         style: &Computed,
-        image: Option<&String>,
+        image: Option<(&String, [f32; 4])>,
         rect: HudRect,
         matrix: Matrix,
         opacity: f32,
@@ -1826,10 +1832,11 @@ impl Painter<'_> {
             fills.push(Fill::Color(color));
         }
         let inside = style.padding_box(rect);
-        if let Some(asset) = image {
+        if let Some((asset, fill)) = image {
             fills.push(Fill::Image {
                 asset: asset.clone(),
                 pixelated: style.pixelated,
+                fill,
             });
         } else {
             fills.extend(style.gradients.iter().rev().map(|g| gradient(g, inside)));
@@ -1927,7 +1934,14 @@ impl Painter<'_> {
                 let attributes = &self.builder.elements[*element].attributes;
                 let image = attributes.get("data-image");
                 if style.visible {
-                    self.decorate(style, image, span, matrix, opacity * style.opacity);
+                    let fill = self.builder.states[*element].image_fill;
+                    self.decorate(
+                        style,
+                        image.map(|id| (id, fill)),
+                        span,
+                        matrix,
+                        opacity * style.opacity,
+                    );
                 }
                 places
                     .entry(*element)

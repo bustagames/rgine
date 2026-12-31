@@ -22,6 +22,7 @@ pub fn schemas() -> Value {
     schemas["physicsCheckpoint"] = rgine_runtime::physics_checkpoint_schema();
     schemas["batch"] = json!(schemars::schema_for!(Batch));
     schemas["batchCommit"] = json!(schemars::schema_for!(BatchCommit));
+    schemas["uiImport"] = json!(schemars::schema_for!(crate::import::ui::Request));
     schemas
 }
 

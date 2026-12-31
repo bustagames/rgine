@@ -34,6 +34,13 @@ lists the work by other authors that the games use. The menu and both screens ca
 the Rgine logo, the mascot walks on the menu and the credits, and the credits show
 the Busta Games logo.
 
+Open **Controls** from the gallery menu or press **F1** in the native desktop
+player. The shared layout uses both sticks, the D-pad, and eleven buttons for
+movement, look, gameplay, and navigation. **B** returns to the gallery or to the
+sample's setup screen. The bumpers and triggers match number keys **1–4**. The
+remaining gallery shortcuts and Tabletop Circuit's letter-key pedals keep their
+fixed keyboard assignments.
+
 | Key | Game | Scenes | Replays |
 | --- | --- | --- | --- |
 | 1 | [Sunwake](game/sunwake/README.md), light puzzles, exploration and a saved crossing | `sunwake-title`, `hall`, `court`, `sunrise` | `crossing`, `resume`, `first_save`, `sunwake_join` |

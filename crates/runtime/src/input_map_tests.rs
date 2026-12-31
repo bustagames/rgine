@@ -31,6 +31,60 @@ fn one() -> Result<InputMapper> {
     mapper("['jump','fire','confirm']", ONE)
 }
 
+#[test]
+fn hud_actions_stay_available_without_a_control_row() -> Result<()> {
+    let mut mapper = mapper(
+        "['confirm','open_card','choose_seat']",
+        "[input]\nphysical_controls = ['move','look.stick','confirm']\n\
+         [input.keyboard_shortcuts]\nKeyJ = 'choose_seat'\n",
+    )?;
+    let report = mapper.report();
+    let ids: Vec<_> = report.players[0]
+        .controls
+        .iter()
+        .map(|row| row.id.as_str())
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "move.left",
+            "move.right",
+            "move.forward",
+            "move.back",
+            "move.stick",
+            "look.stick",
+            "confirm"
+        ]
+    );
+    mapper.touch_action("open_card");
+    assert_eq!(mapper.take().actions, ["open_card"]);
+
+    assert!(mapper.key("KeyJ", "j", true, false));
+    let input = mapper.take();
+    assert_eq!(input.actions, ["choose_seat"]);
+    assert_eq!(input.held, ["choose_seat"]);
+    assert!(mapper.key("KeyJ", "j", true, true));
+    assert!(mapper.take().actions.is_empty());
+    mapper.key("KeyJ", "j", false, false);
+    assert!(mapper.take().held.is_empty());
+
+    mapper.set_menu_open(true);
+    mapper.begin_capture(1, "confirm", DeviceClass::Keyboard)?;
+    mapper.key("KeyJ", "j", true, false);
+    assert!(mapper.message().contains("reserved by a keyboard shortcut"));
+    assert!(mapper.take().actions.is_empty());
+    assert!(
+        mapper
+            .restore(
+                2,
+                &serde_json::json!({ "1": { "confirm": { "keyboard": ["KeyJ"] } } })
+            )
+            .is_err()
+    );
+    assert!(row(&mapper, 1, "confirm").keyboard.is_empty());
+    Ok(())
+}
+
 fn two(extra: &str) -> Result<InputMapper> {
     mapper(
         "['jump','fire']",

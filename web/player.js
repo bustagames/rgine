@@ -20,7 +20,7 @@ safeProbe.style.cssText = "position:fixed;left:0;top:0;width:0;height:0;box-sizi
     "var(--rgine-safe-bottom) var(--rgine-safe-left)";
 document.body.append(safeProbe);
 const allowedTags = new Set("div section span button strong em br p h1 h2 h3 small label output style".split(" "));
-const allowedAttributes = new Set("style class data-action data-bind data-capture data-release data-visible data-move data-stick data-deadzone data-floating data-button data-button-feedback data-button-sound data-look data-l10n data-locale data-presentation data-prompt data-player data-controls data-fake-reward data-fake-review data-service-diagnostic data-safe-area data-camera-area data-image data-opacity data-reference data-shift data-selectable aria-label aria-live role".split(" "));
+const allowedAttributes = new Set("style class data-action data-bind data-capture data-release data-visible data-move data-stick data-deadzone data-floating data-button data-button-feedback data-button-sound data-look data-l10n data-locale data-presentation data-prompt data-player data-controls data-fake-reward data-fake-review data-service-diagnostic data-safe-area data-camera-area data-image data-image-fill data-fill-amount data-fill-angle data-fill-sweep data-opacity data-reference data-shift data-selectable aria-label aria-live role".split(" "));
 const OPEN_CONTROLS = "open controls";
 const fakeRewardStatuses = new Set(["accepted", "confirmed", "cancelled", "closed", "failed", "unavailable"]);
 const fakeReviewStatuses = new Set(["accepted", "cancelled", "closed", "failed", "unavailable"]);
@@ -75,6 +75,34 @@ function parseHud(bytes, actions, localization) {
 }
 
 const LOCALE_VERSION = 3;
+
+function imageFillClip(mode, amount, degrees, backwards) {
+    if (amount === 0) return "inset(100%)";
+    if (amount === 1) return "inset(0)";
+    const rest = (1 - amount) * 100 + "%";
+    switch (mode) {
+        case "left": return `inset(0 ${rest} 0 0)`;
+        case "right": return `inset(0 0 0 ${rest})`;
+        case "top": return `inset(0 0 ${rest} 0)`;
+        case "bottom": return `inset(${rest} 0 0 0)`;
+    }
+    const direction = backwards ? -1 : 1;
+    const turn = angle => ((angle % 1) + 1) % 1;
+    const start = turn(degrees / 360);
+    const edge = angle => {
+        const radians = 2 * Math.PI * angle;
+        const x = Math.sin(radians), y = -Math.cos(radians);
+        const length = 50 / Math.max(Math.abs(x), Math.abs(y));
+        return [50 + x * length, 50 + y * length];
+    };
+    const corners = [.125, .375, .625, .875]
+        .map(angle => ({angle, along:turn((angle - start) * direction)}))
+        .filter(({along}) => along > 0 && along < amount)
+        .sort((a, b) => a.along - b.along);
+    const points = [[50,50], edge(start), ...corners.map(({angle}) => edge(angle)),
+        edge(start + amount * direction)];
+    return "polygon(" + points.map(([x,y]) => `${x}% ${y}%`).join(",") + ")";
+}
 
 function localizeHud(root, localization, selectedTag) {
     const elements = root.querySelectorAll("[data-l10n]");
@@ -909,8 +937,12 @@ async function start() {
                 const address = URL.createObjectURL(blob);
                 current.push(address);
                 for (const node of targets) {
-                    node.style.background = `url("${address}") 0 0 / 100% 100% no-repeat, ` +
-                        getComputedStyle(node).backgroundColor;
+                    if (node.hasAttribute("data-image-fill")) {
+                        node.style.setProperty("--rgine-fill-image", `url("${address}")`);
+                    } else {
+                        node.style.background = `url("${address}") 0 0 / 100% 100% no-repeat, ` +
+                            getComputedStyle(node).backgroundColor;
+                    }
                 }
             });
         }
@@ -996,6 +1028,16 @@ async function start() {
         }
         // A key of the view state comes first, as in the native players.
         const hudValue = key => frame.viewState && key in frame.viewState ? frame.viewState[key] : frame.state[key];
+        for (const node of hud.querySelectorAll("[data-image-fill]")) {
+            const {imageFill, fillAmount = "1", fillAngle = "0", fillSweep} = node.dataset;
+            const literal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(fillAmount);
+            const value = literal ? Number(fillAmount) : hudValue(fillAmount);
+            const amount = typeof value === "number" ? Math.min(1, Math.max(0, value)) : 0;
+            const clip = imageFillClip(imageFill, amount, Number(fillAngle), fillSweep === "counterclockwise");
+            if (node.style.getPropertyValue("--rgine-fill-clip") !== clip) {
+                node.style.setProperty("--rgine-fill-clip", clip);
+            }
+        }
         for (const element of hud.querySelectorAll("[data-visible]")) {
             element.hidden = !hudValue(element.dataset.visible);
         }

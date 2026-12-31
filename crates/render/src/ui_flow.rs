@@ -89,7 +89,12 @@ pub(crate) struct FlowOverlay {
 
 impl FlowOverlay {
     pub(crate) fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
-        let shader = device.create_shader_module(wgpu::include_wgsl!("ui_flow.wgsl"));
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("HUD document"),
+            source: wgpu::ShaderSource::Wgsl(
+                concat!(include_str!("ui_fill.wgsl"), include_str!("ui_flow.wgsl")).into(),
+            ),
+        });
         let texture = |binding, filterable| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -556,8 +561,13 @@ impl List {
                             }
                             self.stops.resize(row + STOPS as usize, [0.; 4]);
                         }
-                        Fill::Image { asset, pixelated } => {
+                        Fill::Image {
+                            asset,
+                            pixelated,
+                            fill,
+                        } => {
                             instance.place[3] = IMAGE;
+                            instance.gradient = *fill;
                             image = Some((asset.clone(), *pixelated));
                         }
                     }

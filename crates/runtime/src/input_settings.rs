@@ -25,6 +25,15 @@ pub struct InputSettings {
     /// Controls whose default inputs a player cannot remove or reuse.
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub menu: BTreeSet<String>,
+    /// The game provides its own button for the Controls menu.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hide_default_menu_button: bool,
+    /// Controls or individual channels that the player can bind.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub physical_controls: Option<BTreeSet<String>>,
+    /// Fixed keyboard codes mapped to button actions outside the controls menu.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub keyboard_shortcuts: BTreeMap<String, String>,
     /// Named controls besides the project's actions, which are buttons.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub controls: BTreeMap<String, Control>,
@@ -43,6 +52,9 @@ impl Default for InputSettings {
             remap_targets: BTreeMap::new(),
             layouts: [Layout::StandardGamepad, Layout::Keyboard].into(),
             menu: BTreeSet::new(),
+            hide_default_menu_button: false,
+            physical_controls: None,
+            keyboard_shortcuts: BTreeMap::new(),
             controls: BTreeMap::new(),
             bindings: BTreeMap::new(),
             players: BTreeMap::new(),
@@ -344,6 +356,11 @@ impl InputSettings {
                 }
             }
         }
+        if let Some(physical) = &self.physical_controls {
+            channels.retain(|channel| {
+                physical.contains(&channel.control) || physical.contains(&channel.id)
+            });
+        }
         channels
     }
 
@@ -369,6 +386,21 @@ impl InputSettings {
             );
         }
         let channels = self.channels(actions);
+        for name in self.physical_controls.iter().flatten() {
+            ensure!(
+                channels
+                    .iter()
+                    .any(|channel| &channel.control == name || &channel.id == name),
+                "input.physical_controls names an unknown control or channel {name}"
+            );
+        }
+        for (key, action) in &self.keyboard_shortcuts {
+            ensure!(valid_key(key), "invalid keyboard shortcut code {key:?}");
+            ensure!(
+                self.is_button(actions, action),
+                "keyboard shortcut {key} names an unknown button action {action}"
+            );
+        }
         let mut first = Bindings::new();
         for channel in &channels {
             ensure!(
@@ -410,7 +442,7 @@ impl InputSettings {
             }
             players.push(bindings);
         }
-        validate(&channels, &players)?;
+        validate(&channels, &players, &self.keyboard_shortcuts)?;
         let fixed = std::iter::once(&self.remap)
             .chain(self.remap_targets.values())
             .any(|style| *style == RemapStyle::FixedLayout);
@@ -467,13 +499,15 @@ fn add_defaults(bindings: &mut Bindings) {
         ("move.forward", ["KeyW", "ArrowUp"], 12),
         ("move.back", ["KeyS", "ArrowDown"], 13),
     ] {
-        let binding = bindings.get_mut(name).expect("engine control");
-        binding.keyboard = keyboard.map(str::to_owned).into();
-        binding.gamepad = vec![ControllerInput::button(None, button)];
+        if let Some(binding) = bindings.get_mut(name) {
+            binding.keyboard = keyboard.map(str::to_owned).into();
+            binding.gamepad = vec![ControllerInput::button(None, button)];
+        }
     }
     for (name, stick) in [("move.stick", Stick::Left), ("look.stick", Stick::Right)] {
-        let binding = bindings.get_mut(name).expect("engine control");
-        binding.gamepad = vec![ControllerInput::stick(stick)];
+        if let Some(binding) = bindings.get_mut(name) {
+            binding.gamepad = vec![ControllerInput::stick(stick)];
+        }
     }
     let inspect = bindings.contains_key("inspect");
     let use_key = if inspect { "inspect" } else { "interact" };
@@ -515,7 +549,11 @@ fn apply(bindings: &mut Bindings, authored: &BTreeMap<String, Binding>) -> Resul
 
 /// Check every list and reject an input with two owners. The players share one
 /// keyboard and mouse. Each has its own controller.
-pub(crate) fn validate(channels: &[Channel], players: &[Bindings]) -> Result<()> {
+pub(crate) fn validate(
+    channels: &[Channel],
+    players: &[Bindings],
+    shortcuts: &BTreeMap<String, String>,
+) -> Result<()> {
     let mut keys = BTreeMap::new();
     let mut mouse = BTreeMap::new();
     for (player, bindings) in (1..).zip(players) {
@@ -541,6 +579,10 @@ pub(crate) fn validate(channels: &[Channel], players: &[Bindings]) -> Result<()>
                 ensure!(
                     valid_key(key),
                     "invalid physical keyboard code {key:?} for {name}"
+                );
+                ensure!(
+                    !shortcuts.contains_key(key),
+                    "keyboard code {key} is reserved by a keyboard shortcut"
                 );
                 if let Some((previous, other)) = keys.insert(key, (name, player)) {
                     bail!(

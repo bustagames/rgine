@@ -1,5 +1,6 @@
 //! Versioned source adapters prepare ordinary revision-checked project edits.
 mod godot;
+pub mod ui;
 mod unity;
 mod unreal;
 

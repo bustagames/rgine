@@ -863,6 +863,33 @@ state["strength"] = json!(if x > 0.45 && x < 0.55 { "half" } else { "other" });'
         subprocess.run(["node", "tools/test-canvas-hud.mjs", output], cwd=ROOT,
                        check=True, timeout=90)
 
+    def test_m1_4_hud_image_fill(self):
+        self.manifest += '\n[assets.ui-stage]\npath = "hud.html"\n[assets.fill]\npath = "fill.png"\n'
+        self.scene["required"] = ["ui-stage", "fill"]
+        self.scene["ambient"] = [0, 0, 1]
+        self.rust('''if input.phase == PhaseV1::Enter { state = json!({"amount":0.25}); }
+if input.action("begin") { state["amount"] = json!(0.75); }''')
+        self.write()
+        (self.root / "fill.png").write_bytes(solid_png(255, 0, 0))
+        for form in ("canvas", "dom"):
+            boxes = []
+            for i, mode in enumerate(("left", "right", "top", "bottom", "radial", "radial")):
+                x, y = 20 + i % 2 * 110, 20 + i // 2 * 60
+                radial = '' if i < 4 else ' data-fill-angle="90"'
+                sweep = ' data-fill-sweep="counterclockwise"' if i == 5 else ''
+                boxes.append(f'<div data-image="fill" data-image-fill="{mode}" data-fill-amount="amount"'
+                             f'{radial}{sweep} style="position:absolute;left:{x}px;top:{y}px;'
+                             'width:80px;height:40px"></div>')
+            rich = '<style>section{display:flex}</style>' if form == "dom" else ''
+            (self.root / "hud.html").write_text(
+                rich + ''.join(boxes) + '<button data-action="begin" data-button-sound="none" '
+                'style="position:absolute;left:20px;top:200px;width:70px;height:40px">Update</button>',
+                encoding="utf8")
+            output = self.root / f".rgine/builds/image-fill-{form}"
+            self.invoke("export", "--development", "--output", output)
+            subprocess.run(["node", "tools/test-hud-image-fill.mjs", output, form],
+                           cwd=ROOT, check=True, timeout=150)
+
     def test_m1_4_button_feedback(self):
         self.manifest += ('\n[assets.ui-stage]\npath = "hud.html"\n'
                           '[assets.tap]\npath = "tap.wav"\n')

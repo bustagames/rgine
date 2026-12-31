@@ -5,10 +5,29 @@ import subprocess
 import struct
 import zlib
 
-from project import ProjectCase, ROOT, png_rows
+from project import ProjectCase, ROOT, png_rows, solid_png
 
 
 class Workloads(ProjectCase):
+    def test_m1_4_native_capture_image_fill(self):
+        self.manifest += '\n[assets.ui-stage]\npath = "hud.html"\n[assets.fill]\npath = "fill.png"\n'
+        self.scene["required"] = ["ui-stage", "fill"]
+        self.rust('state = json!({"amount":0.25});')
+        self.write()
+        (self.root / "fill.png").write_bytes(solid_png(255, 0, 0))
+        for form in ("simple", "document"):
+            rich = '<style>section{display:flex}</style>' if form == "document" else ''
+            (self.root / "hud.html").write_text(
+                rich + '<div style="position:absolute;inset:0;background:#0000ff"></div>'
+                '<div data-image="fill" data-image-fill="radial" data-fill-angle="90" '
+                'data-fill-amount="amount" style="position:absolute;left:20px;top:20px;'
+                'width:80px;height:40px"></div>', encoding="utf8")
+            output = self.root / f".rgine/captures/fill-{form}.png"
+            self.invoke("capture", "--output", output)
+            _, _, rows = png_rows(output.read_bytes())
+            self.assertEqual(rows[52][80*4:80*4+4], bytes([255, 0, 0, 255]))
+            self.assertEqual(rows[28][80*4:80*4+4], bytes([0, 0, 255, 255]))
+
     def test_m1_4_native_capture_hud(self):
         self.manifest += '\n[assets.ui-stage]\npath = "hud.html"\n'
         self.scene["required"] = ["ui-stage"]

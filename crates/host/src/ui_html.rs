@@ -48,6 +48,10 @@ const ATTRIBUTES: &[&str] = &[
     "data-safe-area",
     "data-camera-area",
     "data-image",
+    "data-image-fill",
+    "data-fill-amount",
+    "data-fill-angle",
+    "data-fill-sweep",
     "data-opacity",
     "data-reference",
     "data-shift",
@@ -231,6 +235,11 @@ impl HudDocument {
                         if let Some(key) = element.attributes.get(attribute) {
                             keys.push((attribute, key.clone()));
                         }
+                    }
+                    if let Some(key) = element.attributes.get("data-fill-amount")
+                        && key.parse::<f64>().is_err()
+                    {
+                        keys.push(("data-fill-amount", key.clone()));
                     }
                     collect(&element.children, keys);
                 }
@@ -502,6 +511,10 @@ impl HudDocument {
                             | "data-button-feedback"
                             | "data-button-sound"
                             | "data-image"
+                            | "data-image-fill"
+                            | "data-fill-amount"
+                            | "data-fill-angle"
+                            | "data-fill-sweep"
                             | "data-opacity"
                             | "data-reference"
                             | "data-shift"
@@ -823,6 +836,7 @@ impl Parser<'_> {
 
 /// The rules of the web player for sticks, held buttons and languages.
 fn check_control(tag: &str, attributes: &BTreeMap<String, String>) -> Result<()> {
+    crate::ui_fill::ImageFill::read(attributes)?;
     for name in ["data-button-feedback", "data-button-sound"] {
         if let Some(value) = attributes.get(name) {
             ensure!(
@@ -1640,6 +1654,8 @@ fn layout_nodes(markup: &[HudMarkupNode], rules: &[CssRule]) -> Vec<HudNode> {
                 node.message = element.attributes.get("data-l10n").cloned();
                 node.visible = element.attributes.get("data-visible").cloned();
                 node.image = element.attributes.get("data-image").cloned();
+                node.image_fill = crate::ui_fill::ImageFill::read(&element.attributes)
+                    .expect("validated HUD image fill");
                 node.opacity = element.attributes.get("data-opacity").cloned();
                 node.area = element.attributes.get("data-camera-area").cloned();
                 node.shift = element.attributes.get("data-shift").cloned();

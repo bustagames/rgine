@@ -240,7 +240,12 @@ fn fragment(input: Fragment) -> @location(0) vec4<f32> {
         let at = length((input.point - input.gradient.xy) / input.gradient.zw);
         fill = gradient_color(i32(input.detail.z), i32(input.detail.w), at);
     } else if kind == IMAGE {
-        fill = premultiplied(textureSampleLevel(image, image_sampler, (input.point - inside_low) / inside_size, 0.));
+        let uv = (input.point - inside_low) / inside_size;
+        if hud_image_filled(uv, input.gradient) {
+            fill = premultiplied(textureSampleLevel(image, image_sampler, uv, 0.));
+        } else {
+            fill = vec4<f32>(0.);
+        }
     }
     let edge = distance_to(input.point, center, half, vec2<f32>(radius));
     let outer = clamp(0.5 - edge / pixel, 0., 1.);

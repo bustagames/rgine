@@ -154,12 +154,14 @@ adapter to check the 256-instance level-of-detail profile. The required web
 lane checks live mesh switches and triangle counts on both browser backends.
 Run `python3 tools/test-next.py --lane model-tools` with Blender available to
 exercise source model conversion and live preview recovery.
+The `v0_6_imported_hud_in_browser` and `v0_6_capture_imported_hud` cases also
+need the migration lane's Python packages.
 
 | Lane | Prerequisites | Coverage |
 | --- | --- | --- |
 | quick | Python 3.11+, Git, Bash, Rust with rustfmt and Clippy | `tools/check`, distribution checks, license policy, default and optional runtime tests, CLI, MCP, recovery, preview, cooking, all registered authored routes |
 | native | Same host toolchain | Release CLI, repeatable authored runs and six cooked profiles per route. macOS also compiles the audio device feature and exercises conversion. |
-| migration | Rust, Python and PyYAML 6.0.3 | Unity and Godot text imports, Unreal glTF and GLB imports, source IDs, hierarchy, fidelity reports, re-import conflicts and transaction recovery |
+| migration | Rust, Python, PyYAML 6.0.3 and Pillow 11.3.0 | Unity and Godot text imports, Unreal glTF and GLB imports, source IDs, hierarchy, fidelity reports, re-import conflicts and transaction recovery |
 | model-tools | Blender and localhost HTTP access | FBX and Blender cold cooks, asset packaging, dependency invalidation, preview recovery |
 | web | Rust Wasm target, matching wasm-bindgen CLI, Node, Playwright Core and Chrome | Four player builds, module notices, real-host jobs, static/ZIP equality, ZIP checks, local iframe, WebGPU/WebGL2 gameplay and pixels, streaming, workers, saves, input, reload and instancing |
 
@@ -256,7 +258,7 @@ check scroll clipping, inertia, keyboard focus, and input routing under the
 rotation hint. Device checks cover reported orientations and cutout insets.
 | M2.2 | Static triangle meshes, physics checkpoints, PCM block equivalence, spatial audio, pool reuse, rendering and asset lifetime. Native mixer and device-command tests cover live spatial updates and retirement. The packaged `native-macos` PCM probe checks a right-biased cue through the player submission path | Long-running checkpoints, physical device playback, audio queue latency under stalls and accessibility need separate coverage |
 | M2.3 | Correlated fake reward and review outcomes, rejected-tick rollback, callback diagnostics in replay/CLI/MCP snapshots, browser review controls and save recovery | Add platform SDK cases as providers are selected |
-| M2.4 | Unity, Godot and Unreal plan, apply and stable re-import. Godot transaction recovery, Unity sidecar identity, and Unreal GLB and reordering checks | Extend resource conversion and test additional versions and representative ports |
+| M2.4 | Unity, Godot and Unreal plan, apply and stable re-import. Godot transaction recovery, Unity sidecar identity, and Unreal GLB and reordering checks. The [UI adapter](migration.md#ui-layout-import) has synthetic tests for nested overrides, resizing, bindings and reimport. Packaged browser checks exercise an imported button and live fill, and the native capture checks initial HUD pixels | Verify imported clipping, draw order and native input. Test additional versions and representative ports |
 | M2.5 | CLI profile metadata, incompatible profile comparison rejection, and package size enforcement. Quick `m2_5_native_size_budgets` checks the exact limit with synthetic Linux, macOS and Windows players. Quick `m2_5_performance_budgets` checks met, missed and unmeasured limits | Accept release limits on reference devices, and set the API/data compatibility policy |
 | M2.6 | Sunwake browser route and headless replays | Keep visual landmarks matched to the sample |
 | M2.7 | Arcade routes, locale and gameplay persistence, checkpoint migration, RTL, fallback and touch | Verify bundled fonts, layout and controls on physical devices |

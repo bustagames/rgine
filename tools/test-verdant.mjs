@@ -25,7 +25,7 @@ await mkdir(captures,{recursive:true});
 const {server,base} = await hostBuild(directory);
 let browser;
 try {
-    // The checks follow live volume changes, which stop when the sound device does.
+    // Exercise the Web Audio graph without depending on a physical sound device.
     browser = await launchChrome({args:["--disable-audio-output"]});
     for (const backend of ["webgpu","webgl2"]) {
         const page = await browser.newPage({viewport:{width:1280,height:720}});
@@ -37,7 +37,15 @@ try {
             window.spatialClips = [];
             const connect = AudioNode.prototype.connect;
             const start = AudioBufferSourceNode.prototype.start;
+            const target = AudioParam.prototype.setTargetAtTime;
             const outputs = new WeakMap();
+            const clipsByGain = new WeakMap();
+            AudioParam.prototype.setTargetAtTime = function(value, ...args) {
+                const result = target.call(this, value, ...args);
+                const clip = clipsByGain.get(this);
+                if (clip) clip.peak = Math.max(clip.peak, value);
+                return result;
+            };
             AudioNode.prototype.connect = function(to, ...args) {
                 outputs.set(this, to);
                 return connect.call(this, to, ...args);
@@ -46,8 +54,10 @@ try {
                 const pan = outputs.get(this);
                 if (pan instanceof StereoPannerNode) {
                     const gain = outputs.get(pan).gain;
-                    spatialClips.push({duration:this.buffer.duration, pan:pan.pan.value,
-                        start:gain.value, gain, channels:this.buffer.numberOfChannels});
+                    const clip = {duration:this.buffer.duration, pan:pan.pan.value,
+                        start:gain.value, peak:gain.value, channels:this.buffer.numberOfChannels};
+                    clipsByGain.set(gain, clip);
+                    spatialClips.push(clip);
                 }
                 return start.apply(this, args);
             };
@@ -120,16 +130,27 @@ try {
         }), loops);
         assert(falls.channels===1 && falls.pan>0 && falls.start>0, "waterfall on the right");
         assert(hive.channels===1 && hive.pan<0 && hive.start>0, "hive on the left");
-        // The water gets louder on the way. A four second recording also follows the walk
-        // while it plays, but only a little when software draws a few frames in that time.
+        // Check the gain targets sent to the playing voice. A snapshot of the
+        // smoothed gain can miss a peak between frames on a software GPU.
         await page.keyboard.down("KeyW");
-        await page.waitForFunction(([falls, , wings]) =>
-            spatialClips.some(clip => Math.abs(clip.duration - wings) < 0.002 && clip.start > 0)
-            && (falling => falling.some(clip => clip.gain.value > falling[0].start * 1.05)
-                && falling.some(clip => clip.gain.value > clip.start * 1.001))(
-                spatialClips.filter(clip => Math.abs(clip.duration - falls) < 0.002)),
-        durations);
-        await page.keyboard.up("KeyW");
+        try {
+            await page.waitForFunction(([falls, , wings]) =>
+                spatialClips.some(clip => Math.abs(clip.duration - wings) < 0.002 && clip.start > 0)
+                && (falling => falling.some(clip => clip.peak > falling[0].start * 1.05)
+                    && falling.some(clip => clip.peak > clip.start * 1.001))(
+                    spatialClips.filter(clip => Math.abs(clip.duration - falls) < 0.002)),
+            durations, {polling:100});
+        } catch (cause) {
+            const audio = await page.evaluate(durations => ({
+                state: document.querySelector("canvas")?.dataset.audio,
+                clips: durations.map(duration => spatialClips
+                    .filter(clip => Math.abs(clip.duration - duration) < 0.002)
+                    .slice(-8))
+            }), durations);
+            throw Error(`${backend}: walking audio check timed out. ${JSON.stringify(audio)}`, {cause});
+        } finally {
+            await page.keyboard.up("KeyW");
+        }
         await page.mouse.click(640,360);
         await page.mouse.move(700,360);
         await page.waitForTimeout(250);

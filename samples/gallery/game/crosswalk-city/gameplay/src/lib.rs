@@ -158,7 +158,7 @@ impl GameModuleV1 for CrosswalkCity {
                 choose(&mut s, name, up);
             }
         }
-        if !enter && input.action("p") {
+        if !enter && (input.action("pause") || input.action("p")) {
             s["paused"] = json!(s["paused"] != true);
         }
         let ((people, ..), (cars, ..)) = (option(&s, "people"), option(&s, "cars"));

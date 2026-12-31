@@ -35,3 +35,14 @@ class GalleryMenu(unittest.TestCase):
         assertions = sum(len(step.get("expect", {})) for step in json.loads(scenario.read_text())["steps"])
         report = json.loads(self.invoke("test", "--scenario", "filters"))
         self.assertEqual(report["assertions"], assertions)
+
+    def test_gallery_controls_fit_standard_gamepad(self):
+        manifest = tomllib.loads((ROOT / "samples/gallery/game.toml").read_text(encoding="utf8"))
+        settings = manifest["input"]
+        self.assertEqual(set(settings["physical_controls"]), {
+            "move", "look.stick", "start", "Escape", "jump", "interact", "restart", "pause", "camera",
+            "1", "2", "3", "4",
+        })
+        self.assertEqual(settings["keyboard_shortcuts"]["Digit7"], "7")
+        self.assertEqual(settings["keyboard_shortcuts"]["KeyJ"], "j")
+        self.invoke("validate")

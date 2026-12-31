@@ -13,7 +13,7 @@ The falls started without interaction. Their spatial gain rose from
 The [browser probe](../../../../tools/test-verdant.mjs) ran in Chrome at
 1280 × 720 on WebGPU and WebGL2. Each backend matched all 21 native
 snapshots across both routes, including the final cooked asset counts.
-The probe checks foliage, trail shadows, moving water and the Web Audio nodes for the falls, bees and wings. Close views
+The probe checks foliage, trail shadows, moving water and the Web Audio nodes for the falls, bees and wings. The walking check records the gain targets sent to active waterfall voices so it can verify increases even when a slow frame skips over the smoothed gain peak. Close views
 show the stones under the water and bees at the hive. The native render
 check covers three frames with no warmup. These are functional checks.
 Speaker playback, phone testing and a new performance profile remain open.

@@ -16,6 +16,7 @@ export async function inputSettings(game, saves, clearInput) {
     const trigger = document.createElement("button");
     trigger.id = "rgine-controls";
     trigger.textContent = "Controls";
+    trigger.hidden = !game.controls_default_button();
     const dialog = document.createElement("dialog");
     dialog.id = "rgine-input-settings";
     dialog.setAttribute("aria-labelledby", "rgine-input-heading");
@@ -232,7 +233,7 @@ export async function inputSettings(game, saves, clearInput) {
         get open() { return dialog.open; },
         show,
         // A HUD with its own button for this menu hides the page's button.
-        follow(hasButton) { trigger.hidden = hasButton; },
+        follow(hasButton) { trigger.hidden = hasButton || !game.controls_default_button(); },
         keydown(event) {
             if (capture?.device !== "keyboard" || event.code === "Escape") return;
             event.preventDefault();

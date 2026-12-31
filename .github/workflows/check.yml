@@ -48,7 +48,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6.0.3
-      - run: python3 -m pip install --target .toolchain/python PyYAML==6.0.3
+      - run: python3 -m pip install --target .toolchain/python PyYAML==6.0.3 Pillow==11.3.0
       - run: python3 tools/test-suite.py migration
       - if: always() && inputs.candidate
         uses: actions/upload-artifact@v7.0.2
@@ -69,6 +69,7 @@ jobs:
       - run: tools/cargo check --locked --target wasm32-unknown-unknown -p rgine-runtime --features physics-2d,physics-3d
       - run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
       - run: npm install --prefix .toolchain --no-save playwright-core@1.66.0
+      - run: python3 -m pip install --target .toolchain/python PyYAML==6.0.3 Pillow==11.3.0
       - if: inputs.candidate
         run: .toolchain/node_modules/.bin/playwright-core install --with-deps firefox webkit
       - run: python3 tools/test-suite.py web

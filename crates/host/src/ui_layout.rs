@@ -91,6 +91,7 @@ pub struct HudNode {
     pub text: Option<String>,
     /// Asset ID of a project PNG stretched over the node.
     pub image: Option<String>,
+    pub(crate) image_fill: Option<crate::ui_fill::ImageFill>,
     /// State key of a number from 0 to 1 for the node and its descendants.
     pub opacity: Option<String>,
     /// State key of an `[x, y]` list that moves the node by authored pixels.
@@ -117,6 +118,7 @@ impl HudNode {
             prompt: None,
             text: None,
             image: None,
+            image_fill: None,
             opacity: None,
             shift: None,
             reference: None,
@@ -250,6 +252,7 @@ pub struct PlacedHudNode {
     pub pixelated: bool,
     pub opacity: f32,
     pub image_tint: f32,
+    pub image_fill: [f32; 4],
 }
 
 /// An element whose content is taller than itself. All lengths are physical.
@@ -326,6 +329,7 @@ impl PlacedHudNode {
             pixelated: false,
             opacity: 1.,
             image_tint: 1.,
+            image_fill: crate::ui_fill::FULL,
         }
     }
 }
@@ -1055,6 +1059,10 @@ fn place(
         pixelated: node.style.pixelated,
         opacity,
         image_tint: 1.,
+        image_fill: node
+            .image_fill
+            .as_ref()
+            .map_or(crate::ui_fill::FULL, |fill| fill.values(context.state)),
     });
     for child in &node.children {
         place(

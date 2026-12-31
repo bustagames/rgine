@@ -176,7 +176,7 @@ impl Game {
                 out.go = Some(format!("racers-{}", self.track + 1));
                 return;
             }
-        } else if input.action("p") {
+        } else if input.action("pause") || input.action("p") {
             self.paused = !self.paused;
             out.sound(3, "turn");
         }
