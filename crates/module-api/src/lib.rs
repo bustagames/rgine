@@ -6,11 +6,13 @@
 //! things differ between targets: the iteration order of `HashMap`, so use
 //! [`Map`] and [`Set`], and functions such as `f32::sin`, so use [`math`].
 #![forbid(unsafe_code)]
+mod big_number;
 pub mod math;
 mod output;
 mod random;
 mod state;
 
+pub use big_number::BigNumber;
 pub use output::{
     CameraFitV1, ClipPlayV1, CommandV1, CrowdControlV1, CrowdFigureV1, MaterialParamV1,
     ParticleBurstV1, PhysicsCommandV1, PhysicsOpV1, PresentationCueV1, ServiceRequestV1, SpriteV1,

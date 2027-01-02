@@ -18,6 +18,18 @@ fn numbers_survive_a_browser_save() {
 }
 
 #[test]
+fn large_signed_amounts_round_trip_through_module_state() {
+    let debit = -BigNumber::new(1.2345, 120).unwrap();
+    let balance = BigNumber::new(2.5, 120).unwrap();
+    let saved =
+        normalized(json!({"debit": debit.to_json(), "balance": balance.to_json()})).unwrap();
+    let restored: Value = serde_json::from_str(&saved.to_string()).unwrap();
+    assert_eq!(BigNumber::from_json(&restored["debit"]), Some(debit));
+    assert_eq!(BigNumber::from_json(&restored["balance"]), Some(balance));
+    assert_eq!((balance + debit).to_string(), "1.27el");
+}
+
+#[test]
 fn states_have_a_shape_size_and_depth() {
     assert!(
         normalized(json!([1]))

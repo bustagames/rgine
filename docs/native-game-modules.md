@@ -244,6 +244,18 @@ remain bound to the scene. Scene exit, checkpoint restore, and restart clear
 pending timers. Keep durable sequence progress in versioned module state and
 schedule its next step when restoring a save.
 
+### Large resource amounts
+
+Use `rgine_module_api::BigNumber` for signed quantities that can grow beyond the
+range of a floating-point number. It stores a finite mantissa and an exponent
+in powers of 1,000. Arithmetic preserves the available mantissa precision.
+With very different magnitudes, a small change can round away.
+
+Save the compact pair with `to_json()` and restore it with `from_json()`.
+Use the checked operations when an input could exceed the exponent range or
+divide by zero. Format the amount with `Display` for compact resource labels.
+Enforce game rules such as nonnegative stock and storage limits separately.
+
 ### Scene asset waits
 
 Declare `asset-waits` in the module's `capabilities`. A batch can name up to
