@@ -44,7 +44,7 @@ def exercise(process, root, host):
     def succeed(job):
         done = until(job)
         assert done["status"] == "succeeded" and not done["error"], done
-        assert done["result"]["revision"] == done["revision"]
+        assert done["result"].get("sourceRevision", done["result"]["revision"]) == done["revision"]
         assert tool("job_cancel", jobId=done["jobId"]) == done
         return done["result"]
 
@@ -90,11 +90,13 @@ targets = ["android", "ios"]
     build["revision"] = new
     failed = until(tool("build_export", operation="no-pin", **dict(build, profile="release")))
     assert failed["status"] == "failed" and "rgine.lock" in failed["error"], failed
-    builds = root / ".rgine/builds"
+    builds = root / "builds/web"
+    before = project_file.read_bytes()
     running = until(tool("build_export", operation="interrupt", **build), "compress")
     assert running["progress"]["total"] > 0
     assert until(tool("job_cancel", jobId=running["jobId"]))["status"] == "cancelled"
-    assert not list(builds.iterdir()), "failed or cancelled jobs leaked output or staging"
+    assert not list(builds.glob("*")), "failed or cancelled jobs leaked output or staging"
+    assert project_file.read_bytes() == before, "cancelled build advanced the version"
 
     for task in (dict(kind="cook",target="android"), dict(kind="test",scenario="jobs",target="web"),
                  dict(kind="profile",scenario="jobs",frames=15,warmup=1)):
@@ -113,10 +115,13 @@ targets = ["android", "ios"]
     assert static.parent.samefile(builds) and (static/"index.html").exists()
     builds = static.parent
     manifest = json.loads((static/"project.json").read_bytes())
-    assert manifest["revision"] == new and manifest["buildProfile"] == "development"
-    queued = tool("build_export", operation="zip", **build)
+    assert manifest["revision"] != new and manifest["buildProfile"] == "development"
+    assert manifest["revision"] == tool("project_inspect")["revision"]
+    assert manifest["applicationVersion"] == "1.0.1" and manifest["buildNumber"] == 2
+    build["revision"] = manifest["revision"]
+    queued = tool("build_export", operation="zip", keepVersion=True, **build)
     result = succeed(queued)
-    assert tool("build_export", operation="zip", **build)["jobId"] == queued["jobId"]
+    assert tool("build_export", operation="zip", keepVersion=True, **build)["jobId"] == queued["jobId"]
     uri = result["manifestUri"]
     assert uri in {resource["uri"] for resource in rpc("resources/list")["resources"]}
     package = Path(result["path"])
@@ -134,23 +139,24 @@ targets = ["android", "ios"]
                 assert archive.read(name) == (static / name).read_bytes()
     hardened = succeed(tool("build_export", operation="protected", encryptAssets=True, **build))
     compact_package = Path(hardened["path"])
+    build["revision"] = hardened["revision"]
     compact_manifest = json.loads(rpc("resources/read", uri=hardened["manifestUri"])["contents"][0]["text"])
     assert compact_manifest["protection"] == hardened["protection"]
     assert hardened["protection"]["sealedPayloadCount"] > 0
     with zipfile.ZipFile(compact_package) as archive:
         assert "gameplay/src/lib.rs" not in compact_manifest["files"]
         assert archive.read(compact_manifest["files"]["click.wav"])[:4] != b"RIFF"
-    named = dict(revision=new, operation="named", profileName="playtest", target="itch-html5-zip")
+    named = dict(revision=build["revision"], operation="named", profileName="playtest", target="itch-html5-zip")
     named_job = tool("build_export_profile", **named)
     named_result = succeed(named_job)
     named_manifest = json.loads(rpc("resources/read", uri=named_result["manifestUri"])["contents"][0]["text"])
     assert named_result["buildProfileName"] == named_manifest["buildProfileName"] == "playtest"
     assert "gameplay/src/lib.rs" not in named_manifest["files"]
-    wrong_target = until(tool("build_export_profile", **dict(named, operation="named-invalid", target="web-static")))
+    wrong_target = until(tool("build_export_profile", **dict(named, revision=named_result["revision"], operation="named-invalid", target="web-static")))
     assert wrong_target["status"] == "failed" and "not in build profile" in wrong_target["error"]
     published = {static, package, compact_package, Path(named_result["path"])}
     # A later edit must not change the manifest of a finished build.
-    tool("project_apply_edit", edit=dict(edit,value=4), revision=new, operation="restore")
+    tool("project_apply_edit", edit=dict(edit,value=4), revision=named_result["revision"], operation="restore")
     assert tool("build_export_profile", **named)["jobId"] == named_job["jobId"]
     stale_profile = until(tool("build_export_profile", **dict(named, operation="named-stale")))
     assert stale_profile["status"] == "failed" and "revision conflict" in stale_profile["error"]
@@ -209,7 +215,7 @@ def main():
             finally:
                 process.stdin.close()
                 assert process.wait(timeout=15) == 0
-        assert {path.name for path in (root/".rgine/builds").iterdir()} == keep, "disconnect leaked staging"
+        assert {path.name for path in (root/"builds/web").iterdir()} == keep, "disconnect leaked staging"
         print("MCP background work, live editing, retry, cancellation and publication passed.")
 
 

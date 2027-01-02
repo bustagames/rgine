@@ -48,6 +48,7 @@ quick settings_offer_every_language
 web m2_15_browser_audio_variation
 model-tools m2_16_blender_models
 quick m2_18_named_build_profiles
+quick versioned_game_builds
 quick m2_38_version_label
 quick m2_38_version_bumps
 quick m2_18_build_manager

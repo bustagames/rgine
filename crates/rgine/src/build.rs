@@ -4,7 +4,7 @@ use crate::{
     export::WebBuild,
     jobs::Progress,
     modules, toolchain,
-    workspace::Workspace,
+    workspace::{Workspace, atomic_write},
 };
 use anyhow::{Context, Result, ensure};
 use rgine_runtime::{BuildMode, BuildOptions, ExportTarget, Project};
@@ -12,7 +12,9 @@ use serde_json::{Value, json};
 use std::{
     fs,
     path::{Path, PathBuf},
+    sync::Arc,
 };
+use toml_edit::{DocumentMut, value};
 
 pub(crate) const PENDING_EXPORT_TARGETS: [ExportTarget; 0] = [];
 
@@ -81,29 +83,49 @@ impl<'a> Selection<'a> {
             .collect())
     }
 
-    pub fn suffix(&self) -> &'static str {
+    fn platform(&self) -> &'static str {
         match self.target {
-            ExportTarget::ItchHtml5Zip => ".zip",
-            ExportTarget::Macos | ExportTarget::Ios => ".app",
-            _ => "",
-        }
-    }
-
-    pub fn output_name(&self) -> &'static str {
-        match self.target {
-            ExportTarget::WebStatic => "web",
-            ExportTarget::ItchHtml5Zip => "itch-html5.zip",
-            ExportTarget::Macos => "Game.app",
+            ExportTarget::WebStatic | ExportTarget::ItchHtml5Zip => "web",
+            ExportTarget::Macos => "macos",
             ExportTarget::Linux => "linux",
             ExportTarget::Windows => "windows",
-            ExportTarget::Android => "android",
-            ExportTarget::AndroidBundle => "android-bundle",
-            ExportTarget::Ios => "Game-ios.app",
-            ExportTarget::IosDevice => "ios-device",
+            ExportTarget::Android | ExportTarget::AndroidBundle => "android",
+            ExportTarget::Ios | ExportTarget::IosDevice => "ios",
         }
     }
 
-    pub fn export(
+    fn filename(&self, project: &Project) -> String {
+        let distribution = project.manifest.distribution.clone().unwrap_or_default();
+        let name = project
+            .manifest
+            .save_id
+            .as_deref()
+            .unwrap_or(&project.manifest.name);
+        let slug = name
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join("-")
+            .to_ascii_lowercase();
+        let mut slug = slug.trim_matches('-');
+        slug = &slug[..slug.len().min(96)];
+        let slug = if slug.is_empty() { "game" } else { slug };
+        let suffix = match self.target {
+            ExportTarget::ItchHtml5Zip => ".zip",
+            ExportTarget::Macos | ExportTarget::Ios => ".app",
+            ExportTarget::IosDevice => ".ipa",
+            ExportTarget::Android => ".apk",
+            ExportTarget::AndroidBundle => ".aab",
+            _ => "",
+        };
+        format!(
+            "{slug}-{}-build{}{suffix}",
+            distribution.application_version(),
+            distribution.application_build_number()
+        )
+    }
+
+    fn export(
         &self,
         workspace: &Workspace,
         project: &Project,
@@ -126,13 +148,11 @@ impl<'a> Selection<'a> {
             .symbols
             .clone()
             .or_else(|| release.then(|| workspace.0.join("symbols")));
-        let warnings = |output: &Path| Vec::from_iter(workspace.export_warning(output));
         let Some(folder) = folder else {
             let mut report = self.package(workspace, project, engine, &host, output, progress)?;
             if let Some(modules) = modules {
                 report["nativeModules"] = modules;
             }
-            report["warnings"] = json!(warnings(output));
             return Ok(report);
         };
         ensure!(
@@ -163,7 +183,6 @@ impl<'a> Selection<'a> {
             file.is_file().then_some(file.as_path()),
         )?;
         report["symbols"] = json!(symbols);
-        report["warnings"] = json!(warnings(output));
         Ok(report)
     }
 
@@ -254,12 +273,177 @@ impl<'a> Selection<'a> {
     }
 }
 
+pub(crate) fn build_directory(workspace: &Workspace, project: &Project) -> PathBuf {
+    workspace.0.join(
+        project
+            .manifest
+            .distribution
+            .as_ref()
+            .map_or("builds", |d| d.build_directory()),
+    )
+}
+
+fn bump_project(project: &Project) -> Result<Project> {
+    let distribution = project.manifest.distribution.clone().unwrap_or_default();
+    let (series, patch) = distribution.application_version().rsplit_once('.').unwrap();
+    let patch = patch
+        .parse::<u16>()?
+        .checked_add(1)
+        .context("patch version limit reached")?;
+    let number = i64::from(distribution.application_build_number()) + 1;
+    let mut manifest: DocumentMut = std::str::from_utf8(&project.sources["game.toml"])?.parse()?;
+    manifest["distribution"]["version"] = value(format!("{series}.{patch}"));
+    manifest["distribution"]["build_number"] = value(number);
+    let manifest: Arc<[u8]> = manifest.to_string().into_bytes().into();
+    Project::read_cached(Some(project), |path| {
+        if path == "game.toml" {
+            return Ok(manifest.clone());
+        }
+        project
+            .sources
+            .get(path)
+            .cloned()
+            .with_context(|| format!("missing source {path}"))
+    })
+}
+
+pub(crate) struct PublishOptions<'a> {
+    pub host: Option<&'a Path>,
+    pub output: Option<&'a Path>,
+    pub keep_version: bool,
+}
+
+/// Build into private siblings so package failures leave the last build and
+/// version intact. Advance the version once, even for multi-target profiles.
+pub(crate) fn publish(
+    workspace: &Workspace,
+    source: &Project,
+    builds: &[Selection<'_>],
+    engine: &Value,
+    options: PublishOptions<'_>,
+    progress: &Progress,
+) -> Result<Vec<Value>> {
+    let PublishOptions {
+        host,
+        output,
+        keep_version,
+    } = options;
+    let bump = !keep_version
+        && source
+            .manifest
+            .distribution
+            .as_ref()
+            .and_then(|d| d.auto_increment)
+            != Some(false);
+    let versioned = bump.then(|| bump_project(source)).transpose()?;
+    let project = versioned.as_ref().unwrap_or(source);
+    let root = build_directory(workspace, project);
+    if output.is_none() && root == workspace.0.join("builds") {
+        workspace.ignore_builds(project)?;
+    }
+    let mut reports = Vec::new();
+    let mut staging = Vec::new();
+    let mut moves = Vec::new();
+    for build in builds {
+        let path = output
+            .map(Path::to_owned)
+            .unwrap_or_else(|| root.join(build.platform()).join(build.filename(project)));
+        ensure!(
+            !crate::export::entry_exists(&path)?,
+            "choose an unused build output path, {} exists",
+            path.display()
+        );
+        let parent = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        if output.is_none() {
+            // The configured build directory is inside the game, including on
+            // projects with symlinks in their working tree.
+            for ancestor in parent.ancestors().take_while(|p| *p != workspace.0) {
+                ensure!(
+                    !ancestor.is_symlink(),
+                    "build directory cannot contain a symlink"
+                );
+            }
+        }
+        fs::create_dir_all(parent)?;
+        let temporary = tempfile::Builder::new()
+            .prefix(".rgine-export-")
+            .tempdir_in(parent)?;
+        let staged = temporary
+            .path()
+            .join(path.file_name().context("choose a build output path")?);
+        ensure!(
+            build
+                .symbols
+                .as_ref()
+                .is_none_or(|folder| !folder.starts_with(&path)),
+            "keep the symbols outside the package"
+        );
+        let host = host.filter(|_| build.name.is_none() || build.target.is_web());
+        let mut report = build.export(workspace, project, engine, host, &staged, progress)?;
+        if let Some(folder) = report["downloads"]["folder"].as_str() {
+            moves.push((temporary.path().join(folder), parent.join(folder)));
+        }
+        moves.push((staged, path.clone()));
+        report["path"] = json!(path);
+        report["sourceRevision"] = json!(source.revision);
+        reports.push((path, report));
+        staging.push(temporary);
+    }
+    let (journal, _lock) = workspace.write_lock()?;
+    ensure!(
+        !journal.join("pending.json").try_exists()?,
+        "interrupted edit, retry apply or run rgine recover"
+    );
+    let manifest = workspace.edit_path("game.toml")?;
+    if bump {
+        ensure!(
+            fs::read(&manifest)?.as_slice() == source.sources["game.toml"].as_ref(),
+            "game.toml changed while the build was running, rerun the build"
+        );
+    }
+    for (_, destination) in &moves {
+        ensure!(
+            !crate::export::entry_exists(destination)?,
+            "choose an unused build output path, {} exists",
+            destination.display()
+        );
+    }
+    let mut published = 0;
+    let commit = (|| -> Result<()> {
+        for (staged, path) in &moves {
+            fs::rename(staged, path)?;
+            published += 1;
+        }
+        if let Some(next) = versioned {
+            atomic_write(&manifest, &next.sources["game.toml"])?;
+        }
+        Ok(())
+    })();
+    if let Err(error) = commit {
+        for (staged, path) in moves[..published].iter().rev() {
+            fs::rename(path, staged).context("could not roll back build publication")?;
+        }
+        return Err(error);
+    }
+    Ok(reports
+        .into_iter()
+        .map(|(path, mut report)| {
+            report["warnings"] = json!(Vec::from_iter(workspace.export_warning(&path)));
+            report
+        })
+        .collect())
+}
+
 pub fn run_profile(
     workspace: &Workspace,
     name: &str,
     target: Option<ExportTarget>,
     web_host_override: Option<&Path>,
     allow_override: bool,
+    keep_version: bool,
 ) -> Result<Value> {
     let project = workspace.load()?;
     let builds = Selection::named(&project, name, target)?;
@@ -268,36 +452,18 @@ pub fn run_profile(
         allow_override,
         builds[0].mode == BuildMode::Release,
     )?;
-    let dir = workspace.artifacts()?.join("builds");
-    let staging = tempfile::Builder::new()
-        .prefix(&format!(".{name}-"))
-        .tempdir_in(&dir)?;
-    let basename = staging
-        .path()
-        .file_name()
-        .and_then(|name| name.to_str())
-        .and_then(|name| name.strip_prefix('.'))
-        .context("invalid build directory")?;
-    let output = dir.join(basename);
-    let mut artifacts = Vec::new();
-    for build in builds {
-        let host = web_host_override.filter(|_| build.target.is_web());
-        let file = build.output_name();
-        let mut report = build.export(
-            workspace,
-            &project,
-            &engine,
-            host,
-            &staging.path().join(file),
-            &Progress::default(),
-        )?;
-        report["path"] = json!(output.join(file));
-        artifacts.push(report);
-    }
-    ensure!(
-        !crate::export::entry_exists(&output)?,
-        "build directory already exists"
-    );
-    fs::rename(staging.path(), &output)?;
-    Ok(json!({"profile":name, "revision":project.revision, "path":output, "artifacts":artifacts}))
+    let artifacts = publish(
+        workspace,
+        &project,
+        &builds,
+        &engine,
+        PublishOptions {
+            host: web_host_override,
+            output: None,
+            keep_version,
+        },
+        &Progress::default(),
+    )?;
+    Ok(json!({"profile":name, "revision":artifacts[0]["revision"],
+        "path":build_directory(workspace, &project), "artifacts":artifacts}))
 }

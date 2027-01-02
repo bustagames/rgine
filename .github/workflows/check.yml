@@ -34,7 +34,7 @@ jobs:
           build_root=$(mktemp -d)
           trap 'rm -rf "$build_root"' EXIT
           target/debug/rgine --project fixtures/contracts modules build --target linux
-          target/debug/rgine --project fixtures/contracts export --development --target linux --output "$build_root/game"
+          target/debug/rgine --project fixtures/contracts export --development --keep-version --target linux --output "$build_root/game"
           cd "$build_root"
           timeout 60s xvfb-run -a game/bin/rgine-player --window-frames 12 > frame-report.json
           python3 -c 'import json; report=json.load(open("frame-report.json")); assert report["backend"]=="Vulkan" and report["presentedFrames"]==12, report'

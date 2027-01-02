@@ -55,7 +55,7 @@ def main():
         run(GALLERY, "modules", "build", "--target", "web")
         with tempfile.TemporaryDirectory(prefix="meadow-web-", dir=GALLERY / ".rgine") as folder:
             package = Path(folder) / "web"
-            run(GALLERY, "export", "--development", "--output", package)
+            run(GALLERY, "export", "--development", "--keep-version", "--output", package)
             for probe in ("test-gallery-meadow", "test-verdant"):
                 subprocess.run(["node", f"tools/{probe}.mjs", package],
                                cwd=ROOT, check=True, timeout=300)

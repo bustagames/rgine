@@ -162,7 +162,7 @@ def web():
             if "[[modules]]" in (Path(project) / "game.toml").read_text(encoding="utf8"):
                 for options in ((), ("--target", "web")):
                     run(CLI, "--project", project, "modules", "build", *options, timeout=1800)
-            export = [CLI, "--project", project, "export", "--development", "--itch", "--output"]
+            export = [CLI, "--project", project, "export", "--development", "--keep-version", "--itch", "--output"]
             run(*export, archive, capture=True)
             run(PYTHON, "tools/test-itch-package.py", archive)
             run(PYTHON, "tools/check-tree.py", "--zip", archive)
@@ -179,7 +179,7 @@ def web():
                 package.extractall(folder)
             if project == "fixtures/contracts":
                 static = root / "static"
-                run(CLI, "--project", project, "export", "--development", "--output", static, capture=True)
+                run(CLI, "--project", project, "export", "--development", "--keep-version", "--output", static, capture=True)
                 files = lambda path: {p.name: p.read_bytes() for p in path.iterdir()}
                 loose, packed = files(static), files(folder)
                 # The two manifests name different targets and so different builds.
@@ -201,7 +201,7 @@ def web():
         inspected = root / "inspected"
         run(CLI, "--project", "fixtures/physics", "modules", "build", "--target", "web",
             "--inspector", timeout=1800)
-        run(CLI, "--project", "fixtures/physics", "export", "--development", "--inspector",
+        run(CLI, "--project", "fixtures/physics", "export", "--development", "--keep-version", "--inspector",
             "--output", inspected, capture=True)
         run("node", "tools/test-inspector.mjs", inspected, timeout=240 * PATIENCE)
     run(PYTHON, "tools/test-modules.py", "--web", timeout=3600)

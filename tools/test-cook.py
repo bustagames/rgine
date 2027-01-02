@@ -212,7 +212,7 @@ path = "sheet.png"
             if path == clean:
                 shutil.rmtree(clean / ".rgine")
             command(path, "modules", "build", "--target", "web")
-            result = command(path, "export", "--development", "--itch")
+            result = command(path, "export", "--development", "--keep-version", "--itch")
             assert result["cook"]["bundle"] == report["bundle"]
             packages.append(Path(result["path"]).read_bytes())
         assert packages[0] == packages[1]

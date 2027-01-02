@@ -101,7 +101,7 @@ Keep the game and engine in separate repositories. For local development, siblin
 
 `rgine engines list` shows every engine version on this computer, its size and the projects that use it. `rgine engines clean --apply` frees the space of old builds without breaking those games, and `rgine engines prune --apply` removes the versions that no project uses. See [installed engines](docs/architecture.md#installed-engines).
 
-`tools/check` still includes legacy fixture contracts and will fail until they are ported. Use `python3 tools/test-rust-gameplay.py` for the current gameplay smoke route, and `tools/build-web` to build the portable browser runtime. For local iteration, `rgine export --development` writes to `.rgine/builds/web` by default; add `--itch` to create `.rgine/builds/itch-html5.zip` with `index.html` at the ZIP root. See the [web and itch.io target](docs/architecture.md#graphics-and-export-targets) and [license policy](docs/architecture.md#dependency-licenses) before adding a dependency.
+`tools/check` still includes legacy fixture contracts and will fail until they are ported. Use `python3 tools/test-rust-gameplay.py` for the current gameplay smoke route, and `tools/build-web` to build the portable browser runtime. By default, `rgine export --development` writes a versioned package under the game's `builds/web/` directory. Add `--itch` for a ZIP with `index.html` at its root. Each successful build advances the game patch version and build number. See the [build defaults and overrides](docs/architecture.md#game-builds) and [license policy](docs/architecture.md#dependency-licenses).
 
 Run `python3 tools/build-manager.py ../game` to browse and launch built games
 or start a build with a named profile or custom options. See the

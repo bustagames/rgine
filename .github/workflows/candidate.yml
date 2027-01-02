@@ -31,7 +31,7 @@ jobs:
           target/debug/rgine --project "$project" cook --target web --compare-cache > target/candidate-evidence/cook-web.json
           scratch="$(mktemp -d "$PWD/target/candidate-repeat-XXXXXX")"
           trap 'rm -rf "$scratch"' EXIT
-          target/debug/rgine --project "$project" export --itch --output "$scratch/gallery.zip" --symbols target/pages-symbols
+          target/debug/rgine --project "$project" export --keep-version --itch --output "$scratch/gallery.zip" --symbols target/pages-symbols
           python3 tools/check-tree.py --zip target/candidate-packages/gallery.zip
           python3 tools/test-itch-package.py target/candidate-packages/gallery.zip --compare "$scratch/gallery.zip" --report target/candidate-evidence/itch.json
       - uses: actions/upload-artifact@v7.0.2

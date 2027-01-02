@@ -504,6 +504,11 @@ others. The gallery uses tags for optional filtering; a Pocket tag is optional.
 Keep old checkpoint records readable while moving their content and Rust scene
 owners out of the former grouped layout.
 
+**Game build defaults.** Publish versioned artifacts under the project's
+`builds/<platform>/` so they can be found and cleaned up independently of
+engine caches. Advance the game's patch and build number once on successful
+publication. A project can override the directory or manage versions itself.
+
 **Development storage.** Repeated engine and isolated module builds filled the
 current checkout while both installed engine versions were still used by active
 projects. Keep the checkouts and saved build products; trim intermediate Cargo

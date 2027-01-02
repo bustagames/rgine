@@ -207,16 +207,16 @@ def exercise(process, game, engine, server, commit):
     result = job["result"]
     manifest = json.loads(read(result["manifestUri"]))
     package = Path(result["path"])
-    assert package.parent == game / ".rgine/builds"
+    assert package.parent == game / "builds/web"
     with zipfile.ZipFile(package) as archive:
         assert archive.testzip() is None and manifest == json.loads(archive.read("project.json"))
-    assert manifest["buildProfile"] == "release" and manifest["revision"] == revision
+    assert manifest["buildProfile"] == "release" and manifest["revision"] == result["revision"]
     assert manifest["engine"]["commit"] == commit and not manifest["engine"]["override"]
     assert "reference" not in str(manifest["files"])
     subprocess.run(["python3", ROOT / "tools/test-itch-package.py", package], check=True)
     # Changing the linked engine after the server started must invalidate release builds.
     (engine / "dirty.txt").write_text("intentional fixture-only change")
-    failed = wait(tool("build_export", operation="dirty", **build))
+    failed = wait(tool("build_export", operation="dirty", **dict(build, revision=result["revision"])))
     assert failed["status"] == "failed" and "uncommitted" in failed["error"], failed
     assert list(package.parent.iterdir()) == [package]
     print("Codex discovery, edit, reload, test, capability-aware direct and job profiles, job cancellation, release ZIP and manifest read passed", commit)

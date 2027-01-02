@@ -150,11 +150,8 @@ impl DesktopBuild<'_> {
             target != DesktopTarget::IosDevice || distribution.ios_bundle_id.is_some(),
             "device exports need distribution.ios_bundle_id to match the provisioning profile"
         );
-        let app_version = distribution
-            .version
-            .as_deref()
-            .unwrap_or(env!("CARGO_PKG_VERSION"));
-        let build_number = distribution.build_number.unwrap_or(1);
+        let app_version = distribution.application_version();
+        let build_number = distribution.application_build_number();
         let mac_identity =
             (!development && target == DesktopTarget::Macos && cfg!(target_os = "macos"))
                 .then(|| std::env::var_os("RGINE_MACOS_SIGNING_IDENTITY"))
@@ -316,7 +313,7 @@ impl DesktopBuild<'_> {
                 target.label()
             );
         }
-        let entry = if target == DesktopTarget::IosDevice {
+        let mut entry = if target == DesktopTarget::IosDevice {
             let payload = staging.path().join("Payload");
             signing::run(
                 Command::new("ditto")
@@ -338,7 +335,13 @@ impl DesktopBuild<'_> {
             !export::entry_exists(output)?,
             "choose an unused build output path"
         );
-        fs::rename(staging.path(), output)?;
+        if target == DesktopTarget::IosDevice && output.extension().is_some_and(|ext| ext == "ipa")
+        {
+            fs::rename(staging.path().join(&entry), output)?;
+            entry = output.file_name().unwrap().to_string_lossy().into_owned();
+        } else {
+            fs::rename(staging.path(), output)?;
+        }
         let mut report = json!({"target":target.name(),"targetArch":architecture,"revision":project.revision,"path":output,
         "buildId":index["buildId"],
         "entrypoint":entry,"buildProfile":profile,"packageFiles":entries.len(),

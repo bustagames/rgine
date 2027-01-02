@@ -103,7 +103,7 @@ fn tools() -> Value {
         tool::<Empty>("icon_preview","Write PNGs of the game's icon in Android's circle, square and squircle masks, and as the PC app shows it. The same project always gives the same images."),
         tool::<crate::android_device::Request>("android_device","List ADB devices or inspect a running Android package with recent process logs, CPU, memory, and Android UI frame statistics."),
         tool::<ExplainError>("error_explain","Find engine functions behind error text copied from an exported game. Uses the symbols that the export kept for the same build ID."),
-        tool::<jobs::Build>("build_export","Queue a web build, desktop package, Android APK or App Bundle, iOS Simulator app, or provisioned device IPA under .rgine/builds. Native exports require a player built for the target. Poll job_status."),
+        tool::<jobs::Build>("build_export","Queue a versioned game build under builds/<platform> by default. Native exports require a player built for the target. Poll job_status."),
         tool::<jobs::NamedBuild>("build_export_profile","Queue one target from a named project build profile at the given project revision. Inspect build-profiles to discover mode, targets and options."),
         tool::<jobs::Request>("job_start","Queue an asynchronous replay, profile, cook or native module build for one project revision. Reuse operation only for an identical retry within this session."),
         tool::<jobs::Handle>("job_status","Read progress, status and final result for a job in this session."),

@@ -384,6 +384,7 @@ impl AndroidBuild<'_> {
         } else {
             ("android", "Game.apk")
         };
+        let flat = self.output.extension() == Path::new(entrypoint).extension();
         let parent = self
             .output
             .parent()
@@ -411,14 +412,17 @@ impl AndroidBuild<'_> {
             .save_id
             .as_deref()
             .unwrap_or(&bundle.manifest.name);
-        let id = profile_settings.android_application_id.unwrap_or_else(|| {
-            format!(
-                "org.rgine.game.p{}",
-                &blake3::hash(identity.as_bytes()).to_hex()[..16]
-            )
-        });
-        let app_version = profile_settings.version.as_deref().unwrap_or("1.0.0");
-        let build_number = profile_settings.build_number.unwrap_or(1);
+        let id = profile_settings
+            .android_application_id
+            .clone()
+            .unwrap_or_else(|| {
+                format!(
+                    "org.rgine.game.p{}",
+                    &blake3::hash(identity.as_bytes()).to_hex()[..16]
+                )
+            });
+        let app_version = profile_settings.application_version();
+        let build_number = profile_settings.application_build_number();
         let mut index = json!({"bundleFormat":rgine_runtime::formats::PACKAGE_FORMAT,
             "target":target,"targetArch":"aarch64","revision":project.revision,
             "name":bundle.manifest.name,"files":files,"grids":bundle.stream["grids"],
@@ -526,7 +530,15 @@ impl AndroidBuild<'_> {
             !export::entry_exists(self.output)?,
             "choose an unused build output path"
         );
-        fs::rename(staging.path(), self.output)?;
+        let entrypoint = if flat {
+            // The signed artifact already contains the notices. An APK's
+            // separate incremental-install signature is optional.
+            fs::rename(&artifact, self.output)?;
+            self.output.file_name().unwrap().to_string_lossy()
+        } else {
+            fs::rename(staging.path(), self.output)?;
+            entrypoint.into()
+        };
         let mut report = json!({"target":target,"targetArch":"aarch64","revision":project.revision,
             "path":self.output,"buildId":index["buildId"],"entrypoint":entrypoint,"buildProfile":profile,"signature":signature,
             "applicationId":id,"applicationVersion":app_version,"buildNumber":build_number,

@@ -110,8 +110,10 @@ open questions and assumptions in [the interview](docs/interview.md).
   Retain assets only through explicit ownership with observable memory budgets.
 - Version original game assets, import settings and per-target texture, audio
   and quality profiles in the game. Cook optimized, reproducible outputs for
-  each target. Put caches, staging, exports, captures, logs, profiles, temporary
-  files and edit journals under the game's ignored `.rgine/` directory.
+  each target. Put caches, captures, logs, profiles and edit journals under
+  the game's ignored `.rgine/` directory. Publish versioned packages under
+  `builds/<platform>/` by default, with temporary export staging beside the
+  destination. See [game builds](docs/architecture.md#game-builds) for overrides.
 - Keep migration adapters versioned and test them against original synthetic
   fixtures. Support Unity, Godot and Unreal through documented source subsets
   and interchange formats. Preserve IDs and report approximations, unsupported

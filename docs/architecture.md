@@ -294,7 +294,8 @@ installation that includes Tk. The manager uses the engine checkout's
 compiled CLI, or the executable passed with `--cli`. Project pin checks
 and consent for a dirty or mismatched engine use the same rules as CLI builds.
 
-Open a project to see its profiles and artifacts under `.rgine/builds`.
+Open a project to see its profiles and artifacts in its [game builds directory](#game-builds).
+Older exports under `.rgine/builds` also appear in the list.
 The list includes platform, profile, mode and whether the source revision
 matches the open project. Select a named profile to build all configured
 targets or one target. Custom builds expose target, development or release
@@ -343,14 +344,41 @@ The inspector build skips browser save storage. Ordinary packages omit the
 sidebar and its WebAssembly bindings, and export rejects an inspector host
 when packaging an ordinary build. Release profiles cannot request the inspector.
 
+## Game builds
+
+CLI exports, named profiles, MCP and the build manager publish to
+`builds/<platform>/<game-id>-<version>-build<number>` in the game project by
+default. The platform folders are `web`, `windows`, `macos`, `linux`, `android`
+and `ios`. Use the project's save ID when present, or a filename derived from
+its title. An Android APK, for example, lands directly at
+`builds/android/puzzle-game-1.2.4-build18.apk`. App bundles, iOS device packages
+and itch archives use `.aab`, `.ipa` and `.zip` respectively. macOS and iOS
+Simulator use `.app` bundles. Static web, Linux and Windows use directories.
+Separate asset downloads sit alongside the build that uses them.
+
+Each successful build increments the patch version and build number in
+`game.toml`. One named build profile increments them once, and all its
+targets share the resulting version. Module compilation, cooking and tests
+leave the version alone. When no version is set, the starting values are
+`1.0.0` and build `1` before the first increment. Failed and cancelled exports
+leave both values intact. Published builds are never overwritten.
+
+Projects can set `distribution.build_directory` to a relative directory and
+`distribution.auto_increment = false` to manage versions themselves. CLI
+`export --output` overrides the path for one export. `export --keep-version`
+and `build --keep-version` preserve the current version for a reproducible
+export. MCP build requests accept `keepVersion` for the same purpose. Rgine
+adds an ignore rule for its default `builds/` directory. Add your own ignore
+rule when choosing a custom directory.
+
 ## Per-project generated workspace
 
-Treat `<game>/.rgine/` as the game's disposable engine workspace, similar to Unity's `Library` directory. The engine creates and adds `/.rgine/` to the game's `.gitignore` when it first writes generated state. Keep authored scenes, scripts, UI, original assets, import settings, target profiles, and `rgine.lock` in their normal version-controlled project locations. Keep generated import data, cooked asset variants, temporary build staging, edit journals, logs, captures, profiles, and build packages under `.rgine/`:
+Treat `<game>/.rgine/` as the game's disposable engine workspace. The engine creates and adds `/.rgine/` to the game's `.gitignore` when it first writes generated state. Keep authored scenes, scripts, UI, original assets, import settings, target profiles, and `rgine.lock` in their normal version-controlled project locations. Published packages use the [game builds directory](#game-builds). Hidden export staging directories sit beside their destination for same-filesystem publication. Rgine cleans them when the export exits normally or with an error. Other generated state lives under `.rgine/`:
 
 | Directory | Contents | Safe to remove? |
 | --- | --- | --- |
 | `cache/` | Derived import metadata and cooked-asset cache, keyed by source hashes, importer versions, settings, and target profile | Yes; regenerated from tracked sources and settings |
-| `builds/` | Native/web build trees and upload packages | Yes; rebuild when needed |
+| `builds/` | Legacy exports and internal playtest builds | Yes; rebuild when needed |
 | `captures/` | Preview and CLI screenshots | Yes; evidence can be regenerated |
 | `logs/`, `profiles/` | Local diagnostics and performance results | Yes; retain separately when they are regression evidence |
 | `temp/` | In-progress importer/exporter staging | Yes, when no engine job is running |
@@ -791,7 +819,7 @@ point `RGINE_ANDROID_DEBUG_KEYSTORE` at a stable Android debug key.
 and signs the AAB with JDK tools. The APK stores its player
 compressed and Android extracts it on installation, so any Build Tools version works. Set `distribution.android_target_sdk` to the required store or device
 target. The defaults are 34 for the APK and 35 for the bundle. The AAB is a
-store or bundletool input. Use `adb install -r Game.apk` to update an installed
+store or bundletool input. Use `adb install -r path/to/build.apk` to update an installed
 APK while retaining its local data.
 An APK can only replace an installed app signed with the same certificate.
 For Play-delivered upgrades, keep the app signing key used by Play consistent
@@ -1315,13 +1343,13 @@ game/              authored files, in version control
     audio/         WAV clips
     fonts/         game fonts
   source/          editable originals such as .blend files
-.rgine/            generated files, ignored by version control
-  builds/          builds and exports
+.rgine/            caches, previews and other generated files
+builds/            versioned packages, organized by platform
 ```
 
 The [Rgine Gallery](../samples/gallery/README.md) uses this layout with one folder per sample.
 
-- Builds and exports go to [`.rgine/builds/`](#per-project-generated-workspace) unless you choose another output. The engine adds `/.rgine/` to the project's `.gitignore` when it first writes there. Check any custom export path with `rgine validate` and the export report's `warnings` field.
+- Published packages use the [game build defaults](#game-builds). Check any custom export path with `rgine validate` and the export report's `warnings` field.
 - Create a folder only when it has files. Large games can group by feature inside these folders, such as `game/scenes/town/` and `game/scripts/town/`.
 - A project with several small games can give each one a folder that repeats these types, such as `game/puzzle/scenes/`. Put files that more than one game uses in `game/shared/`.
 - Paths appear in `game.toml` and in the `script` field of each scene. They are relative to the project root, not to the file that contains them.

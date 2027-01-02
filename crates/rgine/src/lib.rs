@@ -126,6 +126,9 @@ enum Command {
         target: Option<rgine_runtime::ExportTarget>,
         #[arg(long)]
         web_host: Option<PathBuf>,
+        /// Rebuild using the version and build number already in game.toml.
+        #[arg(long)]
+        keep_version: bool,
     },
     /// Cook and package a game build for the selected target.
     Export {
@@ -149,8 +152,12 @@ enum Command {
         /// Show the engine version in the bottom-left corner of a web export.
         #[arg(long)]
         version_label: bool,
+        /// Override the versioned output under the project's builds/<platform> directory.
         #[arg(long)]
         output: Option<PathBuf>,
+        /// Rebuild using the version and build number already in game.toml.
+        #[arg(long)]
+        keep_version: bool,
         /// Folder that keeps script lines and player symbols by build ID. Releases use the
         /// project's symbols folder by default. A development export writes them only here.
         #[arg(long)]
@@ -320,6 +327,7 @@ pub fn main() -> Result<()> {
         profile,
         target,
         web_host,
+        keep_version,
     } = &args.command
     {
         let result = build::run_profile(
@@ -328,6 +336,7 @@ pub fn main() -> Result<()> {
             *target,
             web_host.as_deref(),
             args.allow_engine_override,
+            *keep_version,
         )?;
         println!("{}", serde_json::to_string_pretty(&result)?);
         return Ok(());
@@ -507,6 +516,7 @@ pub fn main() -> Result<()> {
         Command::BuildProfiles => {
             let project = workspace.load()?;
             json!({"revision":project.revision,"profiles":project.manifest.build_profiles,
+                "buildDirectory":build::build_directory(&workspace, &project),
                 "pendingExportTargets":build::PENDING_EXPORT_TARGETS})
         }
         Command::Verify { .. } | Command::ExplainError { .. } => unreachable!(),
@@ -519,6 +529,7 @@ pub fn main() -> Result<()> {
             inspector,
             version_label,
             output,
+            keep_version,
             symbols,
             host,
         } => {
@@ -548,16 +559,19 @@ pub fn main() -> Result<()> {
                 },
                 symbols,
             };
-            let output = output
-                .unwrap_or_else(|| workspace.0.join(".rgine/builds").join(build.output_name()));
-            build.export(
+            build::publish(
                 &workspace,
                 &workspace.load()?,
+                &[build],
                 &engine_status,
-                host.as_deref(),
-                &output,
+                build::PublishOptions {
+                    host: host.as_deref(),
+                    output: output.as_deref(),
+                    keep_version,
+                },
                 &jobs::Progress::default(),
             )?
+            .remove(0)
         }
         Command::Link { .. } => unreachable!("handled before project verification"),
         Command::Test {

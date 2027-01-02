@@ -57,6 +57,12 @@ pub enum Orientation {
 #[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Distribution {
+    /// Relative root for published builds. Defaults to `builds`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub build_directory: Option<String>,
+    /// Automatically advance the patch and build number when publishing. Defaults to true.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto_increment: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub android_application_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -77,7 +83,30 @@ pub struct Distribution {
 }
 
 impl Distribution {
+    pub fn application_version(&self) -> &str {
+        self.version.as_deref().unwrap_or("1.0.0")
+    }
+
+    pub fn application_build_number(&self) -> u32 {
+        self.build_number.unwrap_or(1)
+    }
+
+    pub fn build_directory(&self) -> &str {
+        self.build_directory.as_deref().unwrap_or("builds")
+    }
+
     pub(crate) fn validate(&self) -> Result<()> {
+        ensure!(
+            self.build_directory.as_deref().is_none_or(|path| {
+                !path.contains(['\\', ':', '\0'])
+                    && path.split('/').all(|part| {
+                        !part.is_empty()
+                            && !matches!(part, "." | "..")
+                            && !part.eq_ignore_ascii_case(".git")
+                    })
+            }),
+            "distribution.build_directory must be a project-relative directory"
+        );
         ensure!(
             self.android_application_id
                 .as_deref()

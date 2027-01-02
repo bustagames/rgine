@@ -330,14 +330,9 @@ impl WebBuild<'_> {
         "localization":manifest.localization,"icons":crate::cook::page_icons(project)?,"reportEmail":manifest.report_email,
         "buildProfile":if development {"development"} else {"release"}});
         crate::asset_packs::add_index(&mut index, packs, None);
-        if let Some(distribution) = &project.manifest.distribution {
-            if let Some(version) = &distribution.version {
-                index["applicationVersion"] = json!(version);
-            }
-            if let Some(number) = distribution.build_number {
-                index["buildNumber"] = json!(number);
-            }
-        }
+        let distribution = project.manifest.distribution.clone().unwrap_or_default();
+        index["applicationVersion"] = json!(distribution.application_version());
+        index["buildNumber"] = json!(distribution.application_build_number());
         if let Some(settings) = &manifest.input {
             index["inputBindings"] = json!(settings.resolve(&manifest.actions)?);
         }
@@ -396,7 +391,8 @@ impl WebBuild<'_> {
             "packageFiles":artifact_count,
             "uncompressedBytes":uncompressed_size,
             "engine":engine,
-            "buildProfile":if development {"development"} else {"release"}
+            "buildProfile":if development {"development"} else {"release"},
+            "applicationVersion":index["applicationVersion"],"buildNumber":index["buildNumber"]
         });
         if let Some(limit) = limit {
             result["maxUncompressedBytes"] = json!(limit);

@@ -127,7 +127,7 @@ path = "lake.png"
 
         def export(target, name, **options):
             output = self.root.parent / name
-            return output, self.invoke("export", "--development", "--target", target,
+            return output, self.invoke("export", "--development", "--keep-version", "--target", target,
                                        "--host", host, "--output", output, **options)
 
         output, report = export("windows", "native")
@@ -647,8 +647,9 @@ version_label = true
         self.assertEqual([item["target"] for item in result["artifacts"]],
                          ["web-static", "itch-html5-zip"])
         static, zipped = [Path(item["path"]) for item in result["artifacts"]]
-        builds = self.root / ".rgine/builds"
-        self.assertTrue(any(parent.samefile(builds) for parent in static.parents))
+        builds = self.root / "builds/web"
+        self.assertTrue(static.parent.samefile(builds))
+        self.assertTrue(zipped.parent.samefile(builds))
         with zipfile.ZipFile(zipped) as archive:
             web = json.loads((static / "project.json").read_text())
             itch = json.loads(archive.read("project.json"))
@@ -657,14 +658,17 @@ version_label = true
             for manifest in (web, itch):
                 self.assertEqual(manifest["buildProfileName"], "playtest")
                 self.assertEqual(manifest["buildProfile"], "development")
+                self.assertEqual(manifest["applicationVersion"], "1.0.1")
+                self.assertEqual(manifest["buildNumber"], 2)
                 self.assertNotIn("build_profiles", manifest)
             self.assertNotIn(b"build_profiles", archive.read(itch["files"]["game.toml"]))
         subset = self.invoke("build", "--profile", "playtest", "--target", "web-static",
                              "--web-host", host)
         self.assertEqual([item["target"] for item in subset["artifacts"]], ["web-static"])
+        self.assertEqual(subset["artifacts"][0]["applicationVersion"], "1.0.2")
         self.invoke("build", "--profile", "playtest", "--target", "macos", reject="not in build profile")
         published = set(builds.iterdir())
-        original = self.manifest
+        original = (self.root / "game.toml").read_text()
         smaller = min(artifact["uncompressedBytes"] for artifact in result["artifacts"])
         self.manifest = original.replace('["web-static", "itch-html5-zip"]',
                                          '["itch-html5-zip", "web-static"]')
@@ -672,6 +676,7 @@ version_label = true
         self.write()
         self.invoke("build", "--profile", "playtest", "--web-host", host, reject="size budget exceeded")
         self.assertEqual(set(builds.iterdir()), published)
+        self.assertEqual((self.root / "game.toml").read_text(), self.manifest)
 
         self.manifest = original.replace('"development"', '"release"')
         self.write()
@@ -685,6 +690,46 @@ version_label = true
         self.manifest = native.replace("options.itch-html5-zip", "options.macos")
         self.write()
         self.invoke("validate", reject="version label requires a web target")
+
+    def test_versioned_game_builds(self):
+        host = self.root.parent / "host"
+        host.mkdir()
+        for name in ("rgine_render.js", "rgine_render_bg.wasm", "NOTICES.txt"):
+            (host / name).write_text("synthetic export host")
+        self.manifest += '''
+[distribution]
+version = "2.5.7"
+build_number = 41
+'''
+        self.write()
+        arguments = ("export", "--development", "--host", host)
+        first = self.invoke(*arguments)
+        path = Path(first["path"])
+        self.assertTrue(path.parent.samefile(self.root / "builds/web"))
+        self.assertTrue(path.name.endswith("-2.5.8-build42"))
+        self.assertIn("/builds/", (self.root / ".gitignore").read_text())
+        index = json.loads((path / "project.json").read_text())
+        self.assertEqual((index["applicationVersion"], index["buildNumber"]), ("2.5.8", 42))
+        self.assertEqual(self.invoke("validate")["revision"], index["revision"])
+        second = self.invoke(*arguments, "--itch")
+        self.assertTrue(Path(second["path"]).name.endswith("-2.5.9-build43.zip"))
+        self.assertIn('version = "2.5.9"', (self.root / "game.toml").read_text())
+        authored = (self.root / "game.toml").read_text()
+        self.invoke("export", "--development", "--host", self.root / "missing", reject="build the browser host")
+        self.assertEqual((self.root / "game.toml").read_text(), authored)
+
+        (self.root / "game.toml").write_text(authored + '''
+auto_increment = false
+build_directory = "out/local"
+''')
+        custom = self.invoke(*arguments)
+        self.assertTrue(Path(custom["path"]).parent.samefile(self.root / "out/local/web"))
+        self.assertEqual((custom["applicationVersion"], custom["buildNumber"]), ("2.5.9", 43))
+        self.invoke(*arguments, reject="unused build output path")
+        (self.root / "game.toml").write_text(authored)
+        fixed = self.invoke(*arguments, "--keep-version", "--output", self.root / "fixed")
+        self.assertEqual((fixed["applicationVersion"], fixed["buildNumber"]), ("2.5.9", 43))
+        self.assertEqual((self.root / "game.toml").read_text(), authored)
 
     def test_m2_38_version_label(self):
         host = self.root.parent / "host"
@@ -731,7 +776,7 @@ version_label = true
         source.write_bytes(original)
         expected = self.invoke("test", "--scenario", "reflow")
         destination = self.root.parent / "modules.zip"
-        arguments = ("export", "--development", "--itch")
+        arguments = ("export", "--development", "--keep-version", "--itch")
         report = self.invoke(*arguments, "--output", destination)
         repeated = self.root.parent / "repeat.zip"
         self.invoke(*arguments, "--output", repeated)
@@ -1255,6 +1300,13 @@ messages = { price = "Buy the brass lantern for 250:coin: and 3:bar: now" }
                     self.assertEqual(exact["signature"], "adhoc" if sys.platform == "darwin" else "unsigned")
                 export(actual - 1, f"{target}-over", reject=f"package needs {actual} bytes, limit is {actual - 1}")
                 self.assertFalse((self.root / f".rgine/builds/{target}-over").exists())
+                manifest.write_text(source)
+                default = self.invoke("export", "--development", "--target", target, "--host", host)
+                package = Path(default["path"])
+                self.assertTrue(package.parent.samefile(self.root / "builds" / target))
+                suffix = ".app" if target == "macos" else ""
+                self.assertTrue(package.name.endswith(f"-1.0.1-build2{suffix}"))
+                self.assertTrue((package / default["entrypoint"]).is_file())
 
     def test_m2_5_project_budget_rejects_oversize_before_publication(self):
         self.copy_project("fixtures/contracts")
@@ -1851,7 +1903,14 @@ targets = ["android"]
         self.assertEqual(built["target"], "android")
         self.assertEqual(built["buildProfileName"], "android-dev")
         self.assertEqual(built["applicationId"], report["applicationId"])
-        self.assertTrue((Path(built["path"]) / "Game.apk").is_file())
+        built_apk = Path(built["path"])
+        self.assertTrue(built_apk.is_file())
+        self.assertTrue(built_apk.parent.samefile(self.root / "builds/android"))
+        self.assertTrue(built_apk.name.endswith(f"-{built['applicationVersion']}-build{built['buildNumber']}.apk"))
+        with zipfile.ZipFile(built_apk) as apk:
+            index = json.loads(apk.read("assets/rgine/project.json"))
+            self.assertEqual(index["applicationVersion"], built["applicationVersion"])
+            self.assertEqual(index["buildNumber"], built["buildNumber"])
         manifest.write_text(manifest.read_text() + "\n[budgets.android]\nmax_uncompressed_bytes = 1\n")
         oversized = self.root / ".rgine/builds/oversized"
         self.invoke("export", "--development", "--target", "android", "--output", oversized,

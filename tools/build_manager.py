@@ -10,7 +10,6 @@ import shutil
 import struct
 import subprocess
 from urllib.parse import unquote, urlsplit
-from uuid import uuid4
 from zipfile import BadZipFile, ZipFile
 
 
@@ -81,6 +80,13 @@ def inspect_artifact(path):
                 return None
             with archive.open("project.json") as stream:
                 return "itch-html5-zip", read_index(stream), None
+    if path.is_file():
+        for target, (filename, manifest) in MOBILE_PACKAGES.items():
+            if path.suffix.lower() == Path(filename).suffix and plain_file(path):
+                with ZipFile(path) as archive, archive.open(manifest) as stream:
+                    index = read_index(stream)
+                if index.get("target") == target:
+                    return target, index, path
     if not path.is_dir():
         return None
     if all(plain_file(path / name) for name in WEB_FILES):
@@ -155,13 +161,11 @@ def compatibility(target, index, entrypoint):
     return True, ""
 
 
-def discover(project, revision):
-    root = project / ".rgine/builds"
-    if not root.is_dir() or root.resolve() != root:
-        return []
+def discover(project, revision, directory=None):
+    roots = dict.fromkeys((directory or project / "builds", project / ".rgine/builds"))
     artifacts = []
 
-    def visit(path, grouped=False):
+    def visit(root, path, grouped=False):
         if path.name.startswith(".") or path.is_symlink():
             return
         try:
@@ -171,7 +175,7 @@ def discover(project, revision):
         if artifact is None:
             if not grouped and path.is_dir():
                 for child in path.iterdir():
-                    visit(child, grouped=True)
+                    visit(root, child, grouped=True)
             return
         target, index, entrypoint = artifact
         compatible, reason = compatibility(target, index, entrypoint)
@@ -189,14 +193,17 @@ def discover(project, revision):
             "modified": path.stat().st_mtime_ns,
         })
 
-    for child in root.iterdir():
-        visit(child)
+    for root in roots:
+        if root.is_dir() and root.resolve() == root:
+            for child in root.iterdir():
+                visit(root, child)
     return sorted(artifacts, key=lambda item: (-item["modified"], item["id"]))
 
 
 def catalog(cli, project, override=False):
     report = invoke(cli, project, "build-profiles", override=override)
-    report["artifacts"] = discover(project, report["revision"])
+    report["artifacts"] = discover(project, report["revision"],
+                                   Path(report.get("buildDirectory", project / "builds")))
     return report
 
 
@@ -204,10 +211,8 @@ def build_project(cli, project, profile, target, mode, encrypt, override, inspec
     if profile:
         options = ("--target", target) if target else ()
         return invoke(cli, project, "build", "--profile", profile, *options, override=override)
-    extension = {"macos": ".app", "ios": ".app", "itch-html5-zip": ".zip"}.get(target, "")
-    output = project / ".rgine/builds" / f"custom-{target}-{uuid4().hex[:12]}{extension}"
     web = target in {"web-static", "itch-html5-zip"}
-    options = ["export", "--target", "web" if web else target, "--output", str(output)]
+    options = ["export", "--target", "web" if web else target]
     if mode == "development":
         options.append("--development")
     if target == "itch-html5-zip":

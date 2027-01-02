@@ -173,7 +173,7 @@ def main():
     else:
         with tempfile.TemporaryDirectory(dir="target") as temporary:
             folder = Path(temporary) / "game"
-            subprocess.run([*cli, "export", "--development", "--output", folder],
+            subprocess.run([*cli, "export", "--development", "--keep-version", "--output", folder],
                            check=True, stdout=subprocess.PIPE, timeout=180)
             check(cli, folder, routes, manifest["tests"].values())
 

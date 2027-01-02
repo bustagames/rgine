@@ -64,9 +64,9 @@ def build(itch_output=None):
     site = WORK / "site"
     # Keep the symbols of earlier builds: players can still report their errors.
     if itch_output is not None:
-        run(*cli, "export", "--itch", "--output", itch_output,
+        run(*cli, "export", "--keep-version", "--itch", "--output", itch_output,
             "--symbols", ROOT / "target/pages-symbols")
-    run(*cli, "export", "--version-label", "--output", site / "play",
+    run(*cli, "export", "--keep-version", "--version-label", "--output", site / "play",
         "--symbols", ROOT / "target/pages-symbols")
     return site
 

@@ -14,7 +14,7 @@ for (const profile of ["development", "release"]) {
     const output = join(root, profile);
     const options = profile === "release" ? ["--symbols", join(root, "symbols")] : [];
     execFileSync("target/debug/rgine",
-        ["--project", "fixtures/failures", "export", "--development", ...options, "--output", output]);
+        ["--project", "fixtures/failures", "export", "--development", "--keep-version", ...options, "--output", output]);
     // A release export needs a clean pinned engine. The page reads only this field.
     const index = JSON.parse(await readFile(join(output, "project.json")));
     index.buildProfile = profile;

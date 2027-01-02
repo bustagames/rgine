@@ -6,13 +6,14 @@ use std::{collections::BTreeMap, fs, path::Path, process::Command};
 
 const WORKSPACE: &str = "/.rgine/";
 const SYMBOLS: &str = "/symbols/";
+const BUILDS: &str = "/builds/";
 
 /// Rules of a new project. Folder rules apply only to the project root, so they never hide
 /// authored files in `game/`.
 const NEW_PROJECT: [(&str, &[&str]); 5] = [
     (
-        "Builds, exports, caches, captures and logs of the engine",
-        &[WORKSPACE],
+        "Builds, caches, captures and logs of the engine",
+        &[WORKSPACE, BUILDS],
     ),
     (
         "Settings and session records of this computer",
@@ -31,7 +32,6 @@ const NEW_PROJECT: [(&str, &[&str]); 5] = [
         "Exports to other folders",
         &[
             "/build/",
-            "/builds/",
             "/dist/",
             "/export/",
             "/exports/",
@@ -101,6 +101,18 @@ pub(super) fn add_workspace_rule(root: &Path) -> Result<()> {
 }
 
 impl Workspace {
+    pub(crate) fn ignore_builds(&self, project: &Project) -> Result<()> {
+        if project
+            .sources
+            .keys()
+            .any(|path| path.starts_with("builds/"))
+            || self.ignores(&self.0.join("builds/probe")) == Some(true)
+        {
+            return Ok(());
+        }
+        add_rules(&self.0, &[("", &[BUILDS])])
+    }
+
     /// Ignore the default symbols folder before a release writes to it.
     pub(crate) fn ignore_symbols(&self, project: &Project) -> Result<()> {
         let authored = project
@@ -139,7 +151,7 @@ impl Workspace {
         }
         let path = slashes(path);
         Some(format!(
-            "Git does not ignore the export {path}. Add /{path} to .gitignore, or export to .rgine/builds/"
+            "Git does not ignore the export {path}. Add /{path} to .gitignore, or use the default export directory"
         ))
     }
 
@@ -221,7 +233,9 @@ fn generated(path: &str) -> Option<String> {
                 .unwrap_or(parts.len());
             Some(folder(&parts[..end]))
         }
-        _ if name.ends_with(".apk") || name.ends_with(".ipa") => Some(path.to_owned()),
+        _ if name.ends_with(".apk") || name.ends_with(".aab") || name.ends_with(".ipa") => {
+            Some(path.to_owned())
+        }
         _ => None,
     }
 }

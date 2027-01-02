@@ -31,6 +31,8 @@ pub struct Build {
     encrypt_assets: bool,
     #[serde(default)]
     inspector: bool,
+    #[serde(default, rename = "keepVersion")]
+    keep_version: bool,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -40,6 +42,8 @@ pub struct NamedBuild {
     operation: String,
     target: ExportTarget,
     profile_name: String,
+    #[serde(default)]
+    keep_version: bool,
 }
 
 #[derive(Deserialize, Serialize, JsonSchema)]
@@ -94,12 +98,16 @@ enum Task {
         encrypt_assets: bool,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         inspector: bool,
+        #[serde(rename = "keepVersion", skip_serializing_if = "std::ops::Not::not")]
+        keep_version: bool,
     },
     #[schemars(skip)]
     #[serde(skip_deserializing)]
     ExportProfile {
         target: ExportTarget,
         profile_name: String,
+        #[serde(rename = "keepVersion", skip_serializing_if = "std::ops::Not::not")]
+        keep_version: bool,
     },
 }
 
@@ -111,6 +119,7 @@ impl From<NamedBuild> for Request {
             task: Task::ExportProfile {
                 target: build.target,
                 profile_name: build.profile_name,
+                keep_version: build.keep_version,
             },
         }
     }
@@ -127,6 +136,7 @@ impl From<Build> for Request {
                 harden: b.harden,
                 encrypt_assets: b.encrypt_assets,
                 inspector: b.inspector,
+                keep_version: b.keep_version,
             },
         }
     }
@@ -253,6 +263,7 @@ impl Job {
                 harden,
                 encrypt_assets,
                 inspector,
+                ..
             } => Some(Selection {
                 name: None,
                 target: *target,
@@ -268,6 +279,7 @@ impl Job {
             Task::ExportProfile {
                 target,
                 profile_name,
+                ..
             } => Selection::named(&project, profile_name, Some(*target))?.pop(),
             _ => None,
         };
@@ -276,19 +288,26 @@ impl Job {
             .is_some_and(|build| build.mode == BuildMode::Release);
         let engine = toolchain::verify_project(&workspace.0, allow_override, release)?;
         if let Some(build) = build {
-            let output = workspace.artifacts()?.join("builds").join(format!(
-                "{}{}",
-                self.id,
-                build.suffix()
-            ));
-            let mut report = build.export(
+            let keep_version = match &self.request.task {
+                Task::Export { keep_version, .. } | Task::ExportProfile { keep_version, .. } => {
+                    *keep_version
+                }
+                _ => unreachable!(),
+            };
+            let host = host.filter(|_| build.target.is_web() && !build.options.inspector);
+            let mut report = crate::build::publish(
                 workspace,
                 &project,
+                &[build],
                 &engine,
-                host.filter(|_| build.target.is_web() && !build.options.inspector),
-                &output,
+                crate::build::PublishOptions {
+                    host,
+                    output: None,
+                    keep_version,
+                },
                 &progress,
-            )?;
+            )?
+            .remove(0);
             report["manifestUri"] = json!(self.uri());
             return Ok(report);
         }
